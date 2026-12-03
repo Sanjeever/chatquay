@@ -226,6 +226,9 @@
   <data name="CurrentProviderSetting.PlaceholderText" xml:space="preserve">
     <value>选择 Provider</value>
   </data>
+  <data name="RefreshModelsButton.Content" xml:space="preserve">
+    <value>刷新模型</value>
+  </data>
   <data name="CurrentModelSetting.Header" xml:space="preserve">
     <value>当前模型</value>
   </data>

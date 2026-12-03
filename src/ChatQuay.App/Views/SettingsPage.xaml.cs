@@ -243,6 +243,11 @@ public sealed partial class SettingsPage : Page
             ? ViewModel.Providers.FirstOrDefault(provider => provider.Id == id)
             : null;
 
+    private async void RefreshModels_Click(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.RefreshModelsAsync();
+    }
+
     private async void AddAssistant_Click(object sender, RoutedEventArgs e)
     {
         await ShowAssistantDialogAsync(existing: null);

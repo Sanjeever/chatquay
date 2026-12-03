@@ -226,6 +226,9 @@
   <data name="CurrentProviderSetting.PlaceholderText" xml:space="preserve">
     <value>Select a provider</value>
   </data>
+  <data name="RefreshModelsButton.Content" xml:space="preserve">
+    <value>Refresh models</value>
+  </data>
   <data name="CurrentModelSetting.Header" xml:space="preserve">
     <value>Current model</value>
   </data>

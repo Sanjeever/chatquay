@@ -3,6 +3,7 @@ using ChatQuay.App.Services;
 using ChatQuay.Core.Conversations;
 using ChatQuay.Core.Models;
 using ChatQuay.Core.Providers;
+using ChatQuay.Infrastructure.Providers;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 
@@ -47,6 +48,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ProviderService _providerService;
     private readonly AssistantService _assistantService;
+    private readonly ModelDiscoveryService _modelDiscovery;
     private readonly AppSettingsService _settings;
     private readonly ILocalizer _localizer;
     private readonly ILogger<SettingsViewModel> _logger;
@@ -56,12 +58,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(
         ProviderService providerService,
         AssistantService assistantService,
+        ModelDiscoveryService modelDiscovery,
         AppSettingsService settings,
         ILocalizer localizer,
         ILogger<SettingsViewModel> logger)
     {
         _providerService = providerService;
         _assistantService = assistantService;
+        _modelDiscovery = modelDiscovery;
         _settings = settings;
         _localizer = localizer;
         _logger = logger;
@@ -248,6 +252,40 @@ public sealed partial class SettingsViewModel : ObservableObject
             _logger.LogError(ex, "Failed to save a provider.");
             ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
             return ProviderSaveResult.Fail(null);
+        }
+    }
+
+    public async Task RefreshModelsAsync(CancellationToken cancellationToken = default)
+    {
+        if (SelectedProvider is not { } provider)
+        {
+            return;
+        }
+
+        try
+        {
+            var models = await _modelDiscovery.ListModelsAsync(provider, cancellationToken).ConfigureAwait(true);
+            if (models.Count == 0)
+            {
+                ErrorOccurred?.Invoke(this, _localizer.Get("ErrorLoadFailed"));
+                return;
+            }
+
+            var draft = new ProviderDraft(
+                provider.Id,
+                provider.Name,
+                provider.BaseUrl,
+                provider.DefaultModel,
+                models,
+                provider.ProviderType);
+
+            await _providerService.SaveAsync(draft, newApiKey: null, cancellationToken).ConfigureAwait(true);
+            await ReloadProvidersAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to refresh models for provider {ProviderId}.", provider.Id);
+            ErrorOccurred?.Invoke(this, _localizer.Get("ErrorLoadFailed"));
         }
     }
 
