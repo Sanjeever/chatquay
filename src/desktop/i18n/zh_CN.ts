@@ -259,10 +259,6 @@
         <translation>服务商</translation>
     </message>
     <message>
-        <source>Assistant</source>
-        <translation>助手</translation>
-    </message>
-    <message>
         <source>Name</source>
         <translation>名称</translation>
     </message>
@@ -273,10 +269,6 @@
     <message>
         <source>Endpoint</source>
         <translation>端点</translation>
-    </message>
-    <message>
-        <source>New API key</source>
-        <translation>新 API 密钥</translation>
     </message>
     <message>
         <source>Current provider</source>
@@ -303,8 +295,40 @@
         <translation>获取模型列表</translation>
     </message>
     <message>
+        <source>Edit provider</source>
+        <translation>编辑服务商</translation>
+    </message>
+    <message>
+        <source>Edit assistant</source>
+        <translation>编辑助手</translation>
+    </message>
+    <message>
+        <source>Add provider</source>
+        <translation>添加服务商</translation>
+    </message>
+    <message>
+        <source>Add assistant</source>
+        <translation>添加助手</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API 密钥</translation>
+    </message>
+    <message>
+        <source>Leave blank to keep the current key</source>
+        <translation>留空以保留现有密钥</translation>
+    </message>
+    <message>
         <source>System prompt</source>
         <translation>系统提示词</translation>
+    </message>
+    <message>
+        <source>Advanced options</source>
+        <translation>高级选项</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>模型列表</translation>
     </message>
     <message>
         <source>Temperature</source>
@@ -352,6 +376,18 @@
     <message>
         <source>Add assistant</source>
         <translation>添加助手</translation>
+    </message>
+    <message>
+        <source>No providers yet</source>
+        <translation>尚未添加服务商</translation>
+    </message>
+    <message>
+        <source>No assistants yet</source>
+        <translation>尚未添加助手</translation>
+    </message>
+    <message>
+        <source>Current provider</source>
+        <translation>当前服务商</translation>
     </message>
     <message>
         <source>Edit</source>
@@ -402,6 +438,10 @@
         <translation>可执行程序</translation>
     </message>
     <message>
+        <source>Arguments</source>
+        <translation>启动参数</translation>
+    </message>
+    <message>
         <source>Arguments, one per line</source>
         <translation>启动参数，每行一个</translation>
     </message>
@@ -416,6 +456,13 @@
     <message>
         <source>Delete this assistant?</source>
         <translation>删除此助手？</translation>
+    </message>
+</context>
+<context>
+    <name>Sheet</name>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
     </message>
 </context>
 <context>

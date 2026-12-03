@@ -178,7 +178,8 @@ ApplicationWindow {
                 ListView {
                     id: thread
                     objectName: "messageList"
-                    anchors.fill: parent
+                    anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                    width: workspace.readingWidth
                     visible: count > 0
                     clip: true
                     reuseItems: true
@@ -203,8 +204,7 @@ ApplicationWindow {
                         }
                     }
                     delegate: MessageView {
-                        x: (thread.width - width) / 2
-                        width: workspace.readingWidth
+                        width: thread.width
                         onEditRequested: (seq, value) => {
                             win.confirmAction(qsTr("Edit and replace subsequent messages?"), () => {
                                 win.editing = seq
@@ -249,7 +249,7 @@ ApplicationWindow {
         id: providerForm
         anchors.centerIn: parent
         width: Math.min(560, win.width - 48)
-        height: Math.min(660, win.height - 48)
+        height: Math.min(550, win.height - 48)
     }
     FileDialog {
         id: fileDialog
@@ -281,6 +281,6 @@ ApplicationWindow {
         id: settings
         anchors.centerIn: parent
         width: Math.min(700, win.width - 48)
-        height: Math.min(630, win.height - 48)
+        height: Math.min(550, win.height - 48)
     }
 }

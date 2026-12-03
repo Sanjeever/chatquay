@@ -45,7 +45,7 @@ WorkspaceButton {
             spacing: 8
             enabled: !backend.busy && !button.chat.is_configured
             Label { text: qsTr("Assistant"); color: Theme.muted }
-            ComboBox {
+            Choice {
                 id: assistant
                 Layout.fillWidth: true
                 model: [{id: "", name: qsTr("Default assistant")}].concat(backend.assistants)
@@ -57,7 +57,7 @@ WorkspaceButton {
                 }
             }
             Label { text: qsTr("Provider"); color: Theme.muted; Layout.topMargin: 4 }
-            ComboBox {
+            Choice {
                 id: provider
                 Layout.fillWidth: true
                 model: backend.providers
@@ -65,7 +65,7 @@ WorkspaceButton {
                 onActivated: button.updateModels("")
             }
             Label { text: qsTr("Model"); color: Theme.muted; Layout.topMargin: 4 }
-            ComboBox { id: modelPicker; Layout.fillWidth: true; editable: true; Accessible.name: qsTr("Model") }
+            Choice { id: modelPicker; Layout.fillWidth: true; editable: true; Accessible.name: qsTr("Model") }
         }
     }
 }

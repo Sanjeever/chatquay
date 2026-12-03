@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 
-Dialog {
+Sheet {
     id: form
     property bool isProvider
     property var record: ({})
@@ -24,7 +24,9 @@ Dialog {
         topP.text = record.top_p ?? "";
         output.text = record.max_output_tokens ?? "";
         context.text = record.context_token_limit ?? "";
+        advanced.checked = false;
         form.open();
+        name.forceActiveFocus();
     }
     function draft() {
         return {
@@ -45,7 +47,7 @@ Dialog {
         };
     }
     modal: true
-    title: isProvider ? qsTr("Provider") : qsTr("Assistant")
+    title: record.id ? (isProvider ? qsTr("Edit provider") : qsTr("Edit assistant")) : (isProvider ? qsTr("Add provider") : qsTr("Add assistant"))
     onClosed: key.clear()
     Connections {
         target: backend
@@ -60,128 +62,94 @@ Dialog {
         }
     }
     contentItem: ColumnLayout {
+        spacing: 14
         ScrollView {
+            id: scroll
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
+            clip: true
             ColumnLayout {
-                width: parent.width
-                Label {
-                    text: qsTr("Name")
-                }
-                TextField {
-                    id: name
+                width: scroll.availableWidth
+                spacing: 14
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 14
+                    rowSpacing: 13
                     Layout.fillWidth: true
-                    maximumLength: 200
+                    Label { text: qsTr("Name") }
+                    Field { id: name; Accessible.name: qsTr("Name"); Layout.fillWidth: true; maximumLength: 200 }
+                    Label { visible: form.isProvider; text: qsTr("Protocol") }
+                    Choice {
+                        id: protocol
+                        visible: form.isProvider
+                        Layout.fillWidth: true
+                        model: ["Chat Completions", "Responses", "Messages"]
+                    }
+                    Label { visible: form.isProvider; text: qsTr("Endpoint") }
+                    Field { id: endpoint; visible: form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("Endpoint"); placeholderText: "https://…/v1" }
+                    Label { visible: form.isProvider; text: qsTr("API key") }
+                    Field {
+                        id: key
+                        visible: form.isProvider
+                        Layout.fillWidth: true
+                        echoMode: TextInput.Password
+                        Accessible.name: qsTr("API key")
+                        placeholderText: form.record.id ? qsTr("Leave blank to keep the current key") : ""
+                    }
+                    Label { visible: !form.isProvider; text: qsTr("Provider") }
+                    Choice {
+                        id: assistantProvider
+                        visible: !form.isProvider
+                        Layout.fillWidth: true
+                        textRole: "name"
+                        model: [{ id: "", name: qsTr("Current provider") }].concat(backend.providers)
+                    }
+                    Label { text: qsTr("Default model") }
+                    Field { id: model; Layout.fillWidth: true; Accessible.name: qsTr("Default model") }
+                    Item { visible: form.isProvider; implicitHeight: 1 }
+                    WorkspaceButton {
+                        visible: form.isProvider
+                        enabled: !backend.busy && endpoint.text.trim().length > 0
+                        text: qsTr("Discover models")
+                        glyph: "stack"
+                        framed: true
+                        onClicked: backend.discover(form.draft(), key.text)
+                    }
                 }
-                Label {
-                    visible: form.isProvider
-                    text: qsTr("Protocol")
-                }
-                ComboBox {
-                    id: protocol
-                    visible: form.isProvider
-                    model: ["Chat Completions", "Responses", "Messages"]
-                }
-                Label {
-                    visible: form.isProvider
-                    text: qsTr("Endpoint")
-                }
-                TextField {
-                    id: endpoint
-                    visible: form.isProvider
-                    Layout.fillWidth: true
-                    placeholderText: "https://…/v1"
-                }
-                TextField {
-                    id: key
-                    visible: form.isProvider
-                    Layout.fillWidth: true
-                    echoMode: TextInput.Password
-                    placeholderText: qsTr("New API key")
-                }
-                Label {
-                    visible: !form.isProvider
-                    text: qsTr("Provider")
-                }
-                ComboBox {
-                    id: assistantProvider
-                    visible: !form.isProvider
-                    textRole: "name"
-                    model: [
-                        {
-                            id: "",
-                            name: qsTr("Current provider")
-                        }
-                    ].concat(backend.providers)
-                }
-                Label {
-                    text: qsTr("Default model")
-                }
-                TextField {
-                    id: model
-                    Layout.fillWidth: true
-                }
-                Label {
-                    visible: form.isProvider
-                    text: qsTr("Reasoning effort")
-                }
-                ComboBox {
-                    id: effort
-                    visible: form.isProvider
-                    model: [qsTr("Provider default"), "none", "low", "high", "max"]
-                }
-                TextArea {
-                    id: models
-                    visible: form.isProvider
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Model IDs, one per line")
-                }
-                Button {
-                    visible: form.isProvider
-                    enabled: !backend.busy
-                    text: qsTr("Discover models")
-                    onClicked: backend.discover(form.draft(), key.text)
-                }
-                Label {
-                    visible: !form.isProvider
-                    text: qsTr("System prompt")
-                }
-                TextArea {
-                    id: prompt
-                    visible: !form.isProvider
-                    Layout.fillWidth: true
-                    wrapMode: TextEdit.Wrap
+                Label { visible: !form.isProvider; text: qsTr("System prompt") }
+                NotesField { id: prompt; visible: !form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("System prompt") }
+                Rectangle { implicitHeight: 1; color: Theme.line; Layout.fillWidth: true; Layout.topMargin: 4 }
+                WorkspaceButton {
+                    id: advanced
+                    checkable: true
+                    glyph: checked ? "chevron" : "right"
+                    text: qsTr("Advanced options")
+                    foreground: Theme.muted
                 }
                 GridLayout {
-                    visible: !form.isProvider
+                    visible: advanced.checked
+                    Layout.fillWidth: true
                     columns: 2
-                    Label {
-                        text: qsTr("Temperature")
+                    columnSpacing: 14
+                    rowSpacing: 10
+                    Label { visible: form.isProvider; text: qsTr("Reasoning effort") }
+                    Choice {
+                        id: effort
+                        visible: form.isProvider
+                        Layout.fillWidth: true
+                        model: [qsTr("Provider default"), "none", "low", "high", "max"]
                     }
-                    TextField {
-                        id: temperature
-                        placeholderText: "0–2"
-                    }
-                    Label {
-                        text: "Top P"
-                    }
-                    TextField {
-                        id: topP
-                        placeholderText: "0–1"
-                    }
-                    Label {
-                        text: qsTr("Max output tokens")
-                    }
-                    TextField {
-                        id: output
-                    }
-                    Label {
-                        text: qsTr("Context token limit")
-                    }
-                    TextField {
-                        id: context
-                    }
+                    Label { visible: form.isProvider; text: qsTr("Models"); Layout.alignment: Qt.AlignTop }
+                    NotesField { id: models; Layout.fillWidth: true; visible: form.isProvider; placeholderText: qsTr("Model IDs, one per line") }
+                    Label { visible: !form.isProvider; text: qsTr("Temperature") }
+                    Field { visible: !form.isProvider; id: temperature; Layout.fillWidth: true; placeholderText: "0–2" }
+                    Label { visible: !form.isProvider; text: "Top P" }
+                    Field { visible: !form.isProvider; id: topP; Layout.fillWidth: true; placeholderText: "0–1" }
+                    Label { visible: !form.isProvider; text: qsTr("Max output tokens") }
+                    Field { visible: !form.isProvider; id: output; Layout.fillWidth: true }
+                    Label { visible: !form.isProvider; text: qsTr("Context token limit") }
+                    Field { visible: !form.isProvider; id: context; Layout.fillWidth: true }
                 }
             }
         }
@@ -190,15 +158,15 @@ Dialog {
             text: Errors.message(backend.error)
             Layout.fillWidth: true
             wrapMode: Text.Wrap
+            color: Theme.danger
         }
         RowLayout {
-            Layout.alignment: Qt.AlignRight
-            Button {
-                text: qsTr("Cancel")
-                onClicked: form.close()
-            }
-            Button {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            WorkspaceButton { text: qsTr("Cancel"); onClicked: form.close() }
+            WorkspaceButton {
                 text: qsTr("Save")
+                primary: true
                 enabled: !backend.busy && name.text.trim().length && (!form.isProvider || (model.text.trim().length && endpoint.text.trim().length))
                 onClicked: form.isProvider ? backend.saveProvider(form.draft(), key.text) : backend.saveAssistant(form.draft())
             }
