@@ -22,13 +22,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\src\ChatQuay.App\Strings\en-US\Resources.resw" Link="Localization\en-US\Resources.resw" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\ChatQuay.App\Strings\zh-CN\Resources.resw" Link="Localization\zh-CN\Resources.resw" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\ChatQuay.App\Strings\Resources.resx" Link="Localization\en-US\Resources.resx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\ChatQuay.App\Strings\Resources.zh-CN.resx" Link="Localization\zh-CN\Resources.resx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <None
-        Include="..\..\src\ChatQuay.App\**\*.xaml"
+        Include="..\..\src\ChatQuay.App\**\*.axaml"
         Exclude="..\..\src\ChatQuay.App\bin\**;..\..\src\ChatQuay.App\obj\**"
         Link="Xaml\%(RecursiveDir)%(Filename)%(Extension)"
         CopyToOutputDirectory="PreserveNewest" />

@@ -74,37 +74,42 @@ public sealed class LocalizationTests
     }
 
     [Fact]
-    public void EveryXamlUidHasMatchingResources()
+    public void EveryXamlLocalizationKeyHasMatchingResources()
     {
         var resources = Load("en-US");
         var xamlRoot = Path.Combine(AppContext.BaseDirectory, "Xaml");
         Assert.True(Directory.Exists(xamlRoot), $"XAML files were not copied to {xamlRoot}.");
 
-        var files = Directory.GetFiles(xamlRoot, "*.xaml", SearchOption.AllDirectories);
+        var files = Directory.GetFiles(xamlRoot, "*.axaml", SearchOption.AllDirectories);
         Assert.NotEmpty(files);
 
-        var uidPattern = new Regex("x:Uid=\"(?<uid>[^\"]+)\"", RegexOptions.Compiled);
+        var keyPattern = new Regex(
+            "\\{loc:Tr\\s+(?:'(?<quoted>[^']+)'|(?<bare>[A-Za-z0-9_.]+))\\s*\\}",
+            RegexOptions.Compiled);
         var missing = new List<string>();
 
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);
-            foreach (Match match in uidPattern.Matches(text))
+            foreach (Match match in keyPattern.Matches(text))
             {
-                var uid = match.Groups["uid"].Value;
-                if (!resources.Keys.Any(key => key.StartsWith(uid + ".", StringComparison.Ordinal)))
+                var key = match.Groups["quoted"].Success
+                    ? match.Groups["quoted"].Value
+                    : match.Groups["bare"].Value;
+
+                if (!resources.ContainsKey(key))
                 {
-                    missing.Add($"{Path.GetFileName(file)}: {uid}");
+                    missing.Add($"{Path.GetFileName(file)}: {key}");
                 }
             }
         }
 
-        Assert.True(missing.Count == 0, $"x:Uid values without resources: {string.Join(", ", missing)}");
+        Assert.True(missing.Count == 0, $"XAML localization keys without resources: {string.Join(", ", missing)}");
     }
 
     private static Dictionary<string, string> Load(string culture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Localization", culture, "Resources.resw");
+        var path = Path.Combine(AppContext.BaseDirectory, "Localization", culture, "Resources.resx");
         Assert.True(File.Exists(path), $"Resource file not found: {path}");
 
         var document = XDocument.Load(path);
