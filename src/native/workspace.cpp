@@ -81,7 +81,7 @@ void Workspace::saveAssistant(Row d) {
     if (id.isEmpty()) id = newId();
     auto now = ticks();
     db.query("insert into assistants(id,name,system_prompt,provider_id,model,temperature,top_p,max_output_tokens,context_token_limit,created_at,updated_at) "
-             "values(?,?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set name=excluded.name,system_prompt=excluded.system_prompt,provider_id=excluded.provider_id,"
+             "values(?,?,coalesce(?,''),?,?,?,?,?,?,?,?) on conflict(id) do update set name=excluded.name,system_prompt=excluded.system_prompt,provider_id=excluded.provider_id,"
              "model=excluded.model,temperature=excluded.temperature,top_p=excluded.top_p,max_output_tokens=excluded.max_output_tokens,"
              "context_token_limit=excluded.context_token_limit,updated_at=excluded.updated_at",
              {id,required(d,"name"),d.value("system_prompt",""),d.value("provider_id"),d.value("model"),
@@ -155,7 +155,7 @@ Row Workspace::prepareTurn(const QString &chatId,const QString &provider,const Q
                     title = part.value("Text").toString(part.value("FileName").toString()).simplified().left(60);
                     if (!title.isEmpty()) break;
                 }
-                db.query("update conversations set title=? where id=?",{title,chatId});
+                if (!title.isEmpty()) db.query("update conversations set title=? where id=?",{title,chatId});
             }
         }
     });

@@ -35,5 +35,6 @@ private:
     std::function<void(const QByteArray &)> receive;
     QByteArray line, data;
     bool skipLf = false;
+    bool firstLine = true;
 };
 }

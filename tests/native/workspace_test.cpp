@@ -20,6 +20,10 @@ private slots:
         QCOMPARE(w.db.page(id,10,20).size(),1);
         QCOMPARE(history(w.db,chat,Api::Chat).size(),2);
         QVERIFY_THROWS_EXCEPTION(std::runtime_error,w.saveAssistant({{"name","bad"},{"temperature",99}}));
+        auto imageChat = w.db.createChat();
+        QJsonArray image{QJsonObject{{"type","image"},{"MediaType","image/png"},{"DataUri","data:image/png;base64,AQ=="}}};
+        w.prepareTurn(imageChat,provider,"m",{},image,-1);
+        QCOMPARE(w.db.page(imageChat,10,1).size(),1);
     }
 };
 QTEST_GUILESS_MAIN(WorkspaceTest)

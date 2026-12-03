@@ -7,7 +7,7 @@ private slots:
     void framing() {
         QList<QByteArray> events;
         Sse s([&](auto v){ events.append(v); });
-        for (auto c : QByteArray(":hi\r\ndata: 你\rdata: two\r\n\r\ndata: EOF")) s.feed(QByteArray(1,c));
+        for (auto c : QByteArray("\xef\xbb\xbf" "data: 你\r:hi\r\ndata: two\r\n\r\ndata: EOF")) s.feed(QByteArray(1,c));
         s.finish();
         QCOMPARE(events,(QList<QByteArray>{"你\ntwo","EOF"}));
     }

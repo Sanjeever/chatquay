@@ -25,6 +25,10 @@ QUrl endpoint(const QString &base, Api api, bool models) {
     return url;
 }
 void Sse::endLine() {
+    if (firstLine) {
+        firstLine = false;
+        if (line.startsWith("\xef\xbb\xbf")) line.remove(0,3);
+    }
     if (line.isEmpty()) {
         if (!data.isEmpty()) { data.chop(1); receive(data); data.clear(); }
     } else if (line == "data" || line.startsWith("data:")) {
