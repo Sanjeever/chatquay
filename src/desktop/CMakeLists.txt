@@ -9,11 +9,37 @@ target_link_libraries(chatquay_ui PUBLIC chatquay_core Qt6::Quick Qt6::QuickCont
 qt_add_executable(ChatQuay MACOSX_BUNDLE WIN32 main.cpp)
 target_link_libraries(ChatQuay PRIVATE chatquay_ui chatquay_uiplugin)
 qt_add_translations(ChatQuay TS_FILES i18n/zh_CN.ts RESOURCE_PREFIX /i18n)
+get_filename_component(qt_target_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
+find_path(qt_catalogs qtbase_zh_CN.qm HINTS "${qt_target_prefix}/translations"
+    "${qt_target_prefix}/share/qt/translations" "${qt_target_prefix}/share/qt6/translations"
+    NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+qt_add_resources(ChatQuay qt_catalogs PREFIX /i18n BASE "${qt_catalogs}"
+    FILES "${qt_catalogs}/qtbase_zh_CN.qm" "${qt_catalogs}/qtdeclarative_zh_CN.qm")
 set_target_properties(ChatQuay PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER io.chatquay.desktop
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION} MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
 install(TARGETS ChatQuay BUNDLE DESTINATION . RUNTIME DESTINATION bin)
-qt_generate_deploy_qml_app_script(TARGET ChatQuay OUTPUT_SCRIPT deploy_script)
-install(SCRIPT ${deploy_script})
+if(APPLE)
+    set(notice_dir ChatQuay.app/Contents/Resources)
+else()
+    set(notice_dir share/ChatQuay)
+endif()
+install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.md DESTINATION ${notice_dir})
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/licenses DESTINATION ${notice_dir})
+get_filename_component(qt_data_root "${qt_catalogs}/.." ABSOLUTE)
+install(DIRECTORY "${qt_data_root}/sbom/" DESTINATION "${notice_dir}/sbom" OPTIONAL
+    FILES_MATCHING PATTERN "qtbase*.spdx" PATTERN "qtdeclarative*.spdx" PATTERN "qtimageformats*.spdx"
+    PATTERN "qtshadertools*.spdx" PATTERN "qtsvg*.spdx" PATTERN "qttranslations*.spdx")
+if(NOT CMAKE_CROSSCOMPILING)
+    qt_generate_deploy_qml_app_script(TARGET ChatQuay OUTPUT_SCRIPT deploy_script)
+    install(SCRIPT ${deploy_script})
+elseif(MINGW)
+    find_path(qt_target_data NAMES qml/QtQuick/qmldir
+        HINTS "${qt_target_prefix}/share/qt6" "${qt_target_prefix}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    find_program(qml_scanner qmlimportscanner
+        HINTS "${QT_HOST_PATH}/libexec" "${QT_HOST_PATH}/share/qt/libexec" NO_DEFAULT_PATH REQUIRED)
+    configure_file(${PROJECT_SOURCE_DIR}/cmake/StageMinGW.cmake.in StageMinGW.cmake @ONLY)
+    install(SCRIPT ${CMAKE_CURRENT_BINARY_DIR}/StageMinGW.cmake)
+endif()
 if(BUILD_TESTING)
     add_test(NAME desktop_smoke COMMAND ChatQuay --smoke-test)
     set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

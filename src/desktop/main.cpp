@@ -22,8 +22,9 @@ int main(int argc,char **argv) {
     if (scratch && !scratch->isValid()) return 3;
     const auto root = scratch ? scratch->path() : qEnvironmentVariable("CHATQUAY_DATA_DIR",QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
     Controller controller(QDir(root).filePath("chatquay.db"));
-    QTranslator chinese;
-    if (!chinese.load(":/i18n/zh_CN.qm")) return 2;
+    QTranslator chinese,baseChinese,quickChinese;
+    if (!chinese.load(":/i18n/zh_CN.qm") || !baseChinese.load(":/i18n/qtbase_zh_CN.qm")
+        || !quickChinese.load(":/i18n/qtdeclarative_zh_CN.qm")) return 2;
     QQmlApplicationEngine engine;
     bool translated = false;
     QObject::connect(&controller,&Controller::stateChanged,&engine,[&]{
@@ -31,8 +32,10 @@ int main(int argc,char **argv) {
         const bool zh = settings.value("language") == "zh-CN";
         if (zh != translated) {
             translated = zh;
-            if (zh) app.installTranslator(&chinese);
-            else app.removeTranslator(&chinese);
+            for (auto *catalog : {&baseChinese,&quickChinese,&chinese}) {
+                if (zh) app.installTranslator(catalog);
+                else app.removeTranslator(catalog);
+            }
             QLocale::setDefault(zh ? QLocale("zh_CN") : QLocale("en_US"));
             engine.retranslate();
         }

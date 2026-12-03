@@ -1,0 +1,39 @@
+name: Native desktop
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            arch: clang_64
+          - os: windows-2022
+            arch: win64_msvc2022_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: ${{ matrix.arch }}
+          cache: true
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel 3
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Stage runtime
+        run: cmake --install build --config Release --prefix dist
+      - name: Run installed Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath dist/bin/ChatQuay.exe -ArgumentList '--smoke-test' -Wait -PassThru
+          exit $app.ExitCode
+      - name: Run installed macOS application
+        if: runner.os == 'macOS'
+        run: dist/ChatQuay.app/Contents/MacOS/ChatQuay --smoke-test
