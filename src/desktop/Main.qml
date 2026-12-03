@@ -11,6 +11,17 @@ ApplicationWindow {
     minimumHeight: 520
     visible: true
     title: "ChatQuay"
+    color: Theme.canvas
+    font.pixelSize: 14
+    palette.window: Theme.canvas
+    palette.windowText: Theme.ink
+    palette.base: Theme.surface
+    palette.text: Theme.ink
+    palette.button: Theme.surface
+    palette.buttonText: Theme.ink
+    palette.highlight: Theme.accent
+    palette.highlightedText: Theme.onAccent
+    palette.placeholderText: Theme.muted
     property var chat: backend.current
     property int editing: -1
     property var attachments: []
@@ -76,65 +87,16 @@ ApplicationWindow {
         anchors.fill: parent
         handle: Rectangle {
             implicitWidth: 1
-            color: palette.mid
+            color: Theme.line
         }
-        Pane {
-            SplitView.preferredWidth: 228
-            SplitView.minimumWidth: 176
-            SplitView.maximumWidth: 360
-            padding: 12
-            background: Rectangle {
-                color: palette.alternateBase
-            }
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 10
-                Label {
-                    text: "ChatQuay"
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    Layout.topMargin: 6
-                }
-                Button {
-                    text: qsTr("New conversation")
-                    Layout.fillWidth: true
-                    enabled: !backend.busy
-                    onClicked: {
-                        win.clearDraft();
-                        backend.newChat();
-                    }
-                }
-                ListView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    reuseItems: true
-                    model: backend.chats
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        width: ListView.view.width
-                        text: modelData.title || qsTr("New conversation")
-                        contentItem: Label {
-                            text: parent.text
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        highlighted: modelData.id === win.chat.id
-                        enabled: !backend.busy
-                        onClicked: {
-                            win.clearDraft();
-                            backend.selectChat(modelData.id);
-                        }
-                    }
-                }
-                Button {
-                    text: qsTr("Settings")
-                    Layout.fillWidth: true
-                    enabled: !backend.busy
-                    onClicked: settings.open()
-                }
-            }
+        Sidebar {
+            SplitView.preferredWidth: 242
+            SplitView.minimumWidth: 190
+            SplitView.maximumWidth: 340
+            currentId: win.chat.id || ""
+            onCreateRequested: { win.clearDraft(); backend.newChat(); }
+            onSelectRequested: id => { win.clearDraft(); backend.selectChat(id); }
+            onSettingsRequested: settings.open()
         }
         Pane {
             SplitView.fillWidth: true

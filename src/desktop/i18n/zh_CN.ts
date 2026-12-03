@@ -87,10 +87,6 @@
         <translation>新对话</translation>
     </message>
     <message>
-        <source>Settings</source>
-        <translation>设置</translation>
-    </message>
-    <message>
         <source>Conversation actions</source>
         <translation>对话操作</translation>
     </message>
@@ -382,6 +378,21 @@
     <message>
         <source>Delete this assistant?</source>
         <translation>删除此助手？</translation>
+    </message>
+</context>
+<context>
+    <name>Sidebar</name>
+    <message>
+        <source>New conversation</source>
+        <translation>新对话</translation>
+    </message>
+    <message>
+        <source>Conversations</source>
+        <translation>对话记录</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
     </message>
 </context>
 </TS>

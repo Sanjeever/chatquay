@@ -1,9 +1,10 @@
 qt_add_library(chatquay_ui STATIC controller.cpp messagemodel.cpp)
-set_source_files_properties(Errors.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Errors.qml Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(chatquay_ui URI ChatQuay VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ChatQuay
     SOURCES markdown.h markdown.cpp
-    QML_FILES Main.qml MessageView.qml SettingsDialog.qml ProfileDialog.qml Errors.qml)
+    QML_FILES Main.qml MessageView.qml SettingsDialog.qml ProfileDialog.qml Errors.qml
+        Theme.qml Glyph.qml Action.qml Sidebar.qml)
 target_include_directories(chatquay_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(chatquay_ui PUBLIC chatquay_core Qt6::Quick Qt6::QuickControls2)
 qt_add_executable(ChatQuay MACOSX_BUNDLE WIN32 main.cpp)
