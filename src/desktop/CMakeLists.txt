@@ -38,7 +38,9 @@ elseif(MINGW)
     find_program(qml_scanner qmlimportscanner
         HINTS "${QT_HOST_PATH}/libexec" "${QT_HOST_PATH}/share/qt/libexec" NO_DEFAULT_PATH REQUIRED)
     configure_file(${PROJECT_SOURCE_DIR}/cmake/StageMinGW.cmake.in StageMinGW.cmake @ONLY)
-    install(SCRIPT ${CMAKE_CURRENT_BINARY_DIR}/StageMinGW.cmake)
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/StageMinGW-$<CONFIG>.cmake"
+        INPUT "${CMAKE_CURRENT_BINARY_DIR}/StageMinGW.cmake")
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/StageMinGW-$<CONFIG>.cmake")
 endif()
 if(BUILD_TESTING)
     add_test(NAME desktop_smoke COMMAND ChatQuay --smoke-test)
