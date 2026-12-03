@@ -31,8 +31,8 @@ Keep the installed directory together. It includes the Qt libraries, platform pl
 
 ## Chat
 
-1. Open **Settings → Providers → Add provider**. Choose Chat Completions, Responses or Messages and enter a base URL, model ID and optional API key. The matching full endpoint URL also works. Remote servers require HTTPS. Local servers can use HTTP.
-2. Select a provider and model in a new conversation. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
+1. Choose **Add provider** in the empty conversation. To manage existing connections, open **Settings → Providers**. Choose Chat Completions, Responses or Messages and enter a base URL, model ID and optional API key. The matching full endpoint URL also works. Remote servers require HTTPS. Local servers can use HTTP.
+2. Open the model selector at the top right of a new conversation to choose its assistant, provider and model. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
 3. Send text, UTF-8 documents or PNG, JPEG, WebP and GIF attachments. Replies stream incrementally. Stop keeps the partial answer. The message menu supports copying, editing, regeneration and truncation.
 
 Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. Math and Mermaid source remain readable as text. The history list loads the newest 32 messages and fetches older pages on demand.
