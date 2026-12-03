@@ -158,12 +158,15 @@ Item {
                     color: Theme.ink
                     font.pixelSize: 15
                     property string markdown: row.body
+                    property bool dark: Theme.dark
                     Markdown {
                         id: renderer
                     }
-                    Component.onCompleted: renderer.render(textDocument, markdown)
+                    Component.onCompleted: renderer.render(textDocument, markdown, dark)
                     onMarkdownChanged: if (renderer)
-                        renderer.render(textDocument, markdown)
+                        renderer.render(textDocument, markdown, dark)
+                    onDarkChanged: if (renderer)
+                        renderer.render(textDocument, markdown, dark)
                     onLinkActivated: link => backend.openLink(link)
                 }
             }

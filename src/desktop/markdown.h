@@ -5,5 +5,5 @@ class Markdown : public QObject {
     Q_OBJECT
     QML_ELEMENT
 public:
-    Q_INVOKABLE void render(QQuickTextDocument *view, const QString &source);
+    Q_INVOKABLE void render(QQuickTextDocument *view, const QString &source, bool dark);
 };
