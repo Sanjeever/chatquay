@@ -10,7 +10,7 @@ AbstractButton {
     property bool selected: false
     property bool alignLeft: false
     property int glyphSize: 17
-    property color foreground: !enabled ? Theme.muted : primary ? Theme.onAccent : selected ? Theme.accent : Theme.ink
+    property color foreground: !enabled ? Theme.muted : primary ? Theme.accentText : selected ? Theme.accent : Theme.ink
     implicitWidth: labelRow.implicitWidth + (text ? 26 : 16)
     implicitHeight: 34
     hoverEnabled: true
@@ -21,7 +21,8 @@ AbstractButton {
     ToolTip.delay: 450
     background: Rectangle {
         radius: 8
-        color: control.primary ? (control.hovered && control.enabled ? Theme.accentHover : Theme.accent)
+        color: control.primary && !control.enabled ? Theme.hover
+              : control.primary ? (control.hovered ? Theme.accentHover : Theme.accent)
               : control.selected ? Theme.selected : control.down || control.hovered ? Theme.hover
               : control.framed ? Theme.surface : "transparent"
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0

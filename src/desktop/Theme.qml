@@ -13,6 +13,6 @@ QtObject {
     readonly property color muted: dark ? "#acb9b5" : "#586861"
     readonly property color accent: dark ? "#96d8b7" : "#246347"
     readonly property color accentHover: dark ? "#ade4c8" : "#1d533c"
-    readonly property color onAccent: dark ? "#142a21" : "#ffffff"
+    readonly property color accentText: dark ? "#142a21" : "#ffffff"
     readonly property color danger: dark ? "#ffb1a4" : "#a0392c"
 }

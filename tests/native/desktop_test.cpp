@@ -29,7 +29,7 @@ static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
 class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
-    void draftSurvivesConversationSwitch() {
+    void onboardingAndConversationDrafts() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));
         QQmlApplicationEngine engine;
@@ -43,6 +43,14 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         const auto first = controller.current().value("id").toString();
         QVERIFY(!first.isEmpty());
+        auto *connectButton = root->findChild<QObject *>("firstProviderButton");
+        QVERIFY(connectButton);
+        auto *surface = connectButton->property("background").value<QObject *>();
+        QVERIFY(surface);
+        const QColor textColor = connectButton->property("foreground").value<QColor>();
+        const QColor surfaceColor = surface->property("color").value<QColor>();
+        QVERIFY2(qAbs(qGray(textColor.rgb()) - qGray(surfaceColor.rgb())) > 120,
+                 qPrintable(textColor.name() + " on " + surfaceColor.name()));
         QVERIFY(composer->setProperty("text", "An unfinished thought"));
         controller.newChat();
         QTRY_VERIFY(!controller.busy());

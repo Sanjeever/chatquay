@@ -20,7 +20,7 @@ ApplicationWindow {
     palette.button: Theme.surface
     palette.buttonText: Theme.ink
     palette.highlight: Theme.accent
-    palette.highlightedText: Theme.onAccent
+    palette.highlightedText: Theme.accentText
     palette.placeholderText: Theme.muted
     property var chat: backend.current
     property int editing: -1
@@ -168,6 +168,7 @@ ApplicationWindow {
                     WorkspaceButton {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 6
+                        objectName: "firstProviderButton"
                         visible: !backend.providers.length
                         primary: true
                         text: qsTr("Add provider")
