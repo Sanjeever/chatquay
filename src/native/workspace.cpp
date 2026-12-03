@@ -7,9 +7,40 @@
 #include <QStringDecoder>
 namespace cq {
 WorkspaceState Workspace::state() {
-    return {db.query("select * from conversations order by updated_at desc,id"),
+    auto chats = db.query("select * from conversations order by updated_at desc,id");
+    if (chats.isEmpty()) {
+        auto id = db.createChat();
+        chats = db.query("select * from conversations where id=?",{id});
+    }
+    return {chats,
             db.query("select * from providers order by name,id"),
             db.query("select * from assistants order by name,id"), db.settings()};
+}
+void Workspace::renameChat(const QString &id,const QString &title) {
+    if (title.trimmed().isEmpty()) throw std::runtime_error("Required field is empty");
+    db.query("update conversations set title=?,updated_at=? where id=?",{title.trimmed(),ticks(),id});
+}
+void Workspace::deleteChat(const QString &id) {
+    db.query("delete from conversations where id=?",{id});
+}
+void Workspace::truncate(const QString &id,qint64 sequence) {
+    db.query("delete from messages where conversation_id=? and sequence>=?",{id,sequence});
+}
+void Workspace::reply(const Row &chat,const std::function<QString(const QString &)> &readSecret,
+                      const std::atomic_bool &stop,const Delta &delta) {
+    auto providers = db.query("select * from providers where id=?",{chat.value("provider_id")});
+    if (providers.isEmpty()) throw std::runtime_error("Configured provider is missing");
+    auto config = providers.first();
+    auto key = readSecret("provider:" + config.value("id").toString());
+    Answer answer;
+    std::exception_ptr failure;
+    try { generate(db,chat,config,key,db.settings(),stop,answer,delta); }
+    catch (...) { failure = std::current_exception(); }
+    auto result = answer.parts();
+    if (!result.isEmpty()) db.transaction([&]{
+        db.append(chat.value("id").toString(),2,result,chat.value("model_id").toString(),answer.usage);
+    });
+    if (failure) std::rethrow_exception(failure);
 }
 static QString required(const Row &r, const QString &key) {
     auto s = r.value(key).toString().trimmed();
@@ -81,7 +112,7 @@ void Workspace::removeProfile(bool provider, const QString &id) {
     });
 }
 Row Workspace::prepareTurn(const QString &chatId,const QString &provider,const QString &model,const QString &assistant,
-                           const QJsonArray &parts,qint64 replaceFrom) {
+                           QJsonArray parts,qint64 replaceFrom) {
     Row chat;
     db.transaction([&] {
         auto chats = db.query("select * from conversations where id=?",{chatId});
@@ -102,7 +133,19 @@ Row Workspace::prepareTurn(const QString &chatId,const QString &provider,const Q
         }
         if (db.query("select id from providers where id=?",{chat.value("provider_id")}).isEmpty())
             throw std::runtime_error("Configured provider is missing");
-        if (replaceFrom >= 0) db.query("delete from messages where conversation_id=? and sequence>=?",{chatId,replaceFrom});
+        if (replaceFrom >= 0) {
+            bool regenerate = parts.isEmpty();
+            auto old = db.query("select content_json from messages where conversation_id=? and sequence=? and role=?",
+                                {chatId,replaceFrom,regenerate ? 2 : 1});
+            if (old.isEmpty()) throw std::runtime_error("Message no longer exists");
+            if (!regenerate) {
+                for (auto v : parseArray(old.first().value("content_json").toString())) {
+                    auto type = v.toObject().value("type");
+                    if (type == "image" || type == "document") parts.append(v);
+                }
+            }
+            truncate(chatId,replaceFrom);
+        }
         if (!parts.isEmpty()) {
             db.append(chatId,1,parts);
             if (chat.value("title").toString().isEmpty()) {

@@ -72,10 +72,6 @@ void Controller::page(Workspace &w,const QString &id,qint64 before,bool previous
 }
 void Controller::refresh(Workspace &w,QString id,bool reload) {
     auto snapshot = w.state();
-    if (snapshot.chats.isEmpty()) {
-        id = w.db.createChat();
-        snapshot.chats = w.db.query("select * from conversations where id=?",{id});
-    }
     Row current = snapshot.chats.first();
     for (const auto &c : snapshot.chats) if (c.value("id") == id) { current = c; break; }
     post([this,snapshot = std::move(snapshot),current] {
@@ -96,19 +92,18 @@ void Controller::older() {
 void Controller::renameChat(QString title) {
     auto id = selected.value("id").toString();
     run([=,this](Workspace &w){
-        if (title.trimmed().isEmpty()) throw std::runtime_error("Required field is empty");
-        w.db.query("update conversations set title=?,updated_at=? where id=?",{title.trimmed(),ticks(),id});
+        w.renameChat(id,title);
         refresh(w,id,false);
     });
 }
 void Controller::deleteChat() {
     auto id = selected.value("id").toString();
-    run([=,this](Workspace &w){w.db.query("delete from conversations where id=?",{id}); refresh(w,{});});
+    run([=,this](Workspace &w){w.deleteChat(id); refresh(w,{});});
 }
 void Controller::truncate(qint64 seq) {
     auto id = selected.value("id").toString();
     run([=,this](Workspace &w){
-        w.db.query("delete from messages where conversation_id=? and sequence>=?",{id,seq});
+        w.truncate(id,seq);
         refresh(w,id);
     });
 }
@@ -117,26 +112,14 @@ void Controller::send(QString text,QList<QUrl> files,QString provider,QString mo
     run([=,this](Workspace &w){
         auto parts = compose(text,files);
         if (parts.isEmpty() && !regenerate) throw std::runtime_error("Message is empty");
-        if (replaceFrom >= 0 && !regenerate) {
-            const auto old = w.db.query("select content_json from messages where conversation_id=? and sequence=? and role=1",{id,replaceFrom});
-            if (old.isEmpty()) throw std::runtime_error("Message no longer exists");
-            for (auto v : parseArray(old.first().value("content_json").toString())) {
-                auto type = v.toObject().value("type");
-                if (type == "image" || type == "document") parts.append(v);
-            }
-        }
         auto chat = w.prepareTurn(id,provider,modelId,assistant,parts,replaceFrom);
         refresh(w,id);
         post([this]{ model.startReply(); emit acceptedTurn(); emit jumpToLatest(); });
-        Answer answer;
-        std::exception_ptr failure;
         try {
-            auto config = w.db.query("select * from providers where id=?",{chat.value("provider_id")}).first();
-            auto key = readSecret("provider:" + config.value("id").toString());
             QElapsedTimer frame;
             frame.start();
             QString pendingText,pendingThought;
-            generate(w.db,chat,config,key,w.db.settings(),cancelled,answer,[&](auto &t,auto &r){
+            w.reply(chat,readSecret,cancelled,[&](auto &t,auto &r){
                 pendingText += t;
                 pendingThought += r;
                 if (frame.elapsed() >= 40) {
@@ -144,11 +127,8 @@ void Controller::send(QString text,QList<QUrl> files,QString provider,QString mo
                     frame.restart();
                 }
             });
-        } catch (...) { failure = std::current_exception(); }
-        auto result = answer.parts();
-        if (!result.isEmpty()) w.db.transaction([&]{w.db.append(id,2,result,chat.value("model_id").toString(),answer.usage);});
+        } catch (...) { refresh(w,id); throw; }
         refresh(w,id);
-        if (failure) std::rethrow_exception(failure);
     },true);
 }
 void Controller::edit(Task task) {
