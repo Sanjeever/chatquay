@@ -113,7 +113,7 @@ Row Store::append(const QString &chat, int role, const QJsonArray &parts, const 
     return query("select * from messages where id=?", {id}).first();
 }
 void Store::setSetting(const QString &key, const QString &value) {
-    query("insert into settings values(?,?) on conflict(key) do update set value=excluded.value", {key,value});
+    query("insert into settings values(?,coalesce(?,'')) on conflict(key) do update set value=excluded.value", {key,value});
 }
 Row Store::settings() {
     Row result;

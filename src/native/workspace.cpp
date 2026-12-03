@@ -1,0 +1,142 @@
+#include "workspace.h"
+#include "secrets.h"
+#include <cmath>
+#include <QFile>
+#include <QFileInfo>
+#include <QMimeDatabase>
+#include <QStringDecoder>
+namespace cq {
+WorkspaceState Workspace::state() {
+    return {db.query("select * from conversations order by updated_at desc,id"),
+            db.query("select * from providers order by name,id"),
+            db.query("select * from assistants order by name,id"), db.settings()};
+}
+static QString required(const Row &r, const QString &key) {
+    auto s = r.value(key).toString().trimmed();
+    if (s.isEmpty()) throw std::runtime_error("Required field is empty");
+    return s;
+}
+void Workspace::saveProvider(Row d, const QString &key) {
+    auto name = required(d,"name"), model = required(d,"default_model"), base = required(d,"base_url");
+    auto type = required(d,"provider_type");
+    endpoint(base,apiFor(type));
+    auto id = d.value("id").toString();
+    if (id.isEmpty()) id = newId();
+    auto models = d.value("models").toStringList();
+    models.prepend(model);
+    models.removeAll({});
+    models.removeDuplicates();
+    auto now = ticks();
+    db.transaction([&]{
+        db.query("insert into providers(id,name,provider_type,base_url,default_model,models_json,created_at,updated_at) values(?,?,?,?,?,?,?,?) "
+                 "on conflict(id) do update set name=excluded.name,provider_type=excluded.provider_type,base_url=excluded.base_url,"
+                 "default_model=excluded.default_model,models_json=excluded.models_json,updated_at=excluded.updated_at",
+                 {id,name,type,base,model,compact(QJsonArray::fromStringList(models)),now,now});
+        db.setSetting("effort:" + id,d.value("effort").toString());
+        if (!key.isEmpty()) secrets::write("provider:" + id,key);
+    });
+}
+static QVariant numeric(const Row &d,const QString &key,double min,double max,bool integer) {
+    auto value = d.value(key).toString().trimmed();
+    if (value.isEmpty()) return {};
+    bool ok;
+    double number = value.toDouble(&ok);
+    if (!ok || !std::isfinite(number) || number < min || number > max || (integer && std::floor(number) != number))
+        throw std::runtime_error("Invalid generation parameter");
+    return number;
+}
+void Workspace::saveAssistant(Row d) {
+    auto id = d.value("id").toString();
+    if (id.isEmpty()) id = newId();
+    auto now = ticks();
+    db.query("insert into assistants(id,name,system_prompt,provider_id,model,temperature,top_p,max_output_tokens,context_token_limit,created_at,updated_at) "
+             "values(?,?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set name=excluded.name,system_prompt=excluded.system_prompt,provider_id=excluded.provider_id,"
+             "model=excluded.model,temperature=excluded.temperature,top_p=excluded.top_p,max_output_tokens=excluded.max_output_tokens,"
+             "context_token_limit=excluded.context_token_limit,updated_at=excluded.updated_at",
+             {id,required(d,"name"),d.value("system_prompt",""),d.value("provider_id"),d.value("model"),
+              numeric(d,"temperature",0,2,false),numeric(d,"top_p",0,1,false),numeric(d,"max_output_tokens",1,2147483647,true),
+              numeric(d,"context_token_limit",1,2147483647,true),now,now});
+}
+void Workspace::savePreferences(const Row &draft, const QString &searchKey) {
+    static const QStringList allowed{"language","theme","current_provider_id","current_model","current_assistant_id","web_search_provider",
+                                     "mcp_enabled","mcp_command","mcp_arguments_json"};
+    if (draft.contains("mcp_arguments_json")) {
+        for (const auto &arg : parseArray(draft.value("mcp_arguments_json").toString()))
+            if (!arg.isString()) throw std::runtime_error("Invalid MCP arguments");
+    }
+    if (draft.value("mcp_enabled") == "true") required(draft,"mcp_command");
+    db.transaction([&] {
+        for (const auto &key : allowed) if (draft.contains(key)) db.setSetting(key,draft.value(key).toString());
+        auto search = draft.value("web_search_provider").toString();
+        if (!searchKey.isEmpty() && (search == "brave" || search == "tavily")) secrets::write("websearch:" + search,searchKey);
+    });
+}
+void Workspace::removeProfile(bool provider, const QString &id) {
+    db.transaction([&] {
+        if (provider) {
+            db.query("delete from providers where id=?",{id});
+            db.query("delete from settings where key=?",{"effort:" + id});
+            secrets::remove("provider:" + id);
+        } else db.query("delete from assistants where id=?",{id});
+    });
+}
+Row Workspace::prepareTurn(const QString &chatId,const QString &provider,const QString &model,const QString &assistant,
+                           const QJsonArray &parts,qint64 replaceFrom) {
+    Row chat;
+    db.transaction([&] {
+        auto chats = db.query("select * from conversations where id=?",{chatId});
+        if (chats.isEmpty()) throw std::runtime_error("Conversation no longer exists");
+        chat = chats.first();
+        if (!chat.value("is_configured").toBool()) {
+            if (provider.isEmpty() || model.trimmed().isEmpty()) throw std::runtime_error("Select a provider and model");
+            auto assistants = db.query("select * from assistants where id=?",{assistant});
+            Row a = assistants.value(0);
+            db.query("update conversations set provider_id=?,model_id=?,assistant_id=?,system_prompt=?,temperature=?,top_p=?,"
+                     "max_output_tokens=?,context_token_limit=?,is_configured=1 where id=?",
+                {provider,model.trimmed(),a.value("id"),a.value("system_prompt"),a.value("temperature"),a.value("top_p"),
+                 a.value("max_output_tokens"),a.value("context_token_limit"),chatId});
+            chat = db.query("select * from conversations where id=?",{chatId}).first();
+            db.setSetting("current_provider_id",provider);
+            db.setSetting("current_model",model.trimmed());
+            db.setSetting("current_assistant_id",assistant);
+        }
+        if (db.query("select id from providers where id=?",{chat.value("provider_id")}).isEmpty())
+            throw std::runtime_error("Configured provider is missing");
+        if (replaceFrom >= 0) db.query("delete from messages where conversation_id=? and sequence>=?",{chatId,replaceFrom});
+        if (!parts.isEmpty()) {
+            db.append(chatId,1,parts);
+            if (chat.value("title").toString().isEmpty()) {
+                QString title;
+                for (auto val : parts) {
+                    auto part = val.toObject();
+                    title = part.value("Text").toString(part.value("FileName").toString()).simplified().left(60);
+                    if (!title.isEmpty()) break;
+                }
+                db.query("update conversations set title=? where id=?",{title,chatId});
+            }
+        }
+    });
+    return chat;
+}
+QJsonArray compose(const QString &text,const QList<QUrl> &files) {
+    QJsonArray parts;
+    if (!text.trimmed().isEmpty()) parts.append(QJsonObject{{"type","text"},{"Text",text}});
+    QMimeDatabase types;
+    for (auto &url : files) {
+        QFile f(url.toLocalFile());
+        if (!f.open(QIODevice::ReadOnly)) throw std::runtime_error("Cannot read attachment");
+        auto bytes = f.read(16*1024*1024+1);
+        if (!f.atEnd() || bytes.size()>16*1024*1024) throw std::runtime_error("Attachment exceeds 16 MiB");
+        auto mime = types.mimeTypeForFileNameAndData(f.fileName(),bytes).name();
+        if (QStringList{"image/png","image/jpeg","image/gif","image/webp"}.contains(mime))
+            parts.append(QJsonObject{{"type","image"},{"MediaType",mime},{"DataUri","data:"+mime+";base64,"+QString::fromLatin1(bytes.toBase64())}});
+        else {
+            QStringDecoder decoder(QStringDecoder::Utf8);
+            QString value = decoder(bytes);
+            if (decoder.hasError() || bytes.contains('\0')) throw std::runtime_error("Unsupported attachment");
+            parts.append(QJsonObject{{"type","document"},{"FileName",QFileInfo(f).fileName()},{"MediaType",mime},{"Text",value}});
+        }
+    }
+    return parts;
+}
+}
