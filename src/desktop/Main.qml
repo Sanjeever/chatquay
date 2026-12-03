@@ -282,6 +282,7 @@ ApplicationWindow {
                     Layout.preferredHeight: Math.min(144, Math.max(68, composer.implicitHeight + 4))
                     TextArea {
                         id: composer
+                        objectName: "composer"
                         wrapMode: TextEdit.Wrap
                         placeholderText: qsTr("Message")
                         enabled: !backend.generating
@@ -305,6 +306,7 @@ ApplicationWindow {
                     }
                     Button {
                         id: sendButton
+                        objectName: "sendButton"
                         highlighted: true
                         text: backend.generating ? qsTr("Stop") : qsTr("Send")
                         enabled: backend.generating || (!backend.busy && provider.currentIndex >= 0 && (composer.text.trim().length > 0 || win.attachments.length > 0))

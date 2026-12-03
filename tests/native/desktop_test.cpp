@@ -128,6 +128,11 @@ private slots:
         QTemporaryDir dir;
         auto file = dir.filePath("app.db");
         Controller c(file, [](const QString &) { return QString(); });
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *root = engine.rootObjects().first();
         c.open();
         QTRY_VERIFY(!c.busy());
         c.saveProvider({{"name", "Local"},
@@ -138,7 +143,12 @@ private slots:
         QTRY_VERIFY(!c.busy());
         QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
         auto id = c.providers().first().toMap().value("id").toString();
-        c.send("What time is it?", {}, id, "example", {}, -1, false);
+        auto *composer = root->findChild<QObject *>("composer");
+        auto *sendButton = root->findChild<QObject *>("sendButton");
+        QVERIFY(composer && sendButton);
+        QVERIFY(composer->setProperty("text", "What time is it?"));
+        QTRY_VERIFY(sendButton->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(sendButton, "click"));
         QTRY_VERIFY(!c.busy());
         QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
         QCOMPARE(requests.size(), 2);
