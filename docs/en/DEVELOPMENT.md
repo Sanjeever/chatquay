@@ -6,7 +6,7 @@ This guide covers building, running, testing and extending ChatQuay.
 
 - Windows 11 x64 (the project targets Windows 10 1809+, but this milestone was verified on Windows 11).
 - .NET 10 SDK. Verify with `dotnet --list-sdks`; the solution uses `global.json` with roll-forward to the latest .NET 10 feature band.
-- Microsoft Edge WebView2 Runtime. Windows 11 usually includes it; check for `C:\Program Files (x86)\Microsoft\EdgeWebView\Application`.
+- Microsoft Edge WebView2 Runtime. Windows 11 usually includes it; verify the runtime is installed if WebView2 fails to initialize.
 - Network access to NuGet. If you use a proxy, configure it for your shell before restore.
 - Optional: Visual Studio with the Windows application development workload for debugging, but the .NET CLI is sufficient to restore, build, test and run.
 - No separate Windows App SDK runtime installation is needed for development: `WindowsAppSDKSelfContained` is enabled and the required native binaries are copied to the output.

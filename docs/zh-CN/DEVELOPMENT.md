@@ -6,7 +6,7 @@
 
 - Windows 11 x64（项目目标最低 Windows 10 1809，但本里程碑只在 Windows 11 上验证）。
 - .NET 10 SDK。使用 `dotnet --list-sdks` 检查；解决方案的 `global.json` 允许前滚到最新的 .NET 10 功能带。
-- Microsoft Edge WebView2 Runtime。Windows 11 通常已包含；检查 `C:\Program Files (x86)\Microsoft\EdgeWebView\Application`。
+- Microsoft Edge WebView2 Runtime。Windows 11 通常已包含；WebView2 初始化失败时请确认已安装运行时。
 - 可访问 NuGet 的网络。如果使用代理，请在 restore 前为当前 shell 配置代理。
 - 可选：安装带 Windows 应用开发工作负载的 Visual Studio 用于调试。使用 .NET CLI 即可完成还原、构建、测试和运行。
 - 开发时无需单独安装 Windows App SDK 运行时：项目启用了 `WindowsAppSDKSelfContained`，所需原生组件会复制到输出目录。
