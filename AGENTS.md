@@ -12,7 +12,7 @@ Do not copy, port, or adapt source code, assets, images, or other copyrighted co
 
 - C# 14, .NET 10, WinUI 3, Windows App SDK 2.7 (unpackaged, x64, self-contained Windows App SDK).
 - MVVM with CommunityToolkit.Mvvm, DI with Microsoft.Extensions.Hosting.
-- EF Core 10 with SQLite; Markdig 1.6; WebView2 for the message renderer; xUnit.
+- EF Core 10 with SQLite; Markdig 1.6; ModelContextProtocol 1.4.2; WebView2; vendored KaTeX/Mermaid; xUnit.
 - Central package management lives in `Directory.Packages.props`. Do not add preview versions.
 - Target framework: `net10.0-windows10.0.26100.0` for the app; `net10.0` for Core, Infrastructure and tests.
 
@@ -54,6 +54,9 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - `ChatQuay.Core` must not reference WinUI or Windows-only APIs.
 - `ChatQuay.Infrastructure` must not reference WinUI. Provider wire formats stay behind `ILlmProvider` adapters and are registered through `ProviderRegistry`.
 - ViewModels do not perform database or HTTP work directly; they call Core/Infrastructure services.
+- Tool execution goes through `IChatTool` and the `ChatGenerationService` loop. ViewModels must not invoke tool HTTP endpoints or processes directly.
+- MCP servers are user-configured local processes. Do not auto-install, auto-approve, or run unknown commands on the user's behalf.
+- Web search keys use `ISecretStore`; they must never enter SQLite or logs.
 - All I/O is async and accepts a `CancellationToken` where it can run long. Never block the UI thread.
 - Streaming uses `IAsyncEnumerable<ChatStreamEvent>`; do not buffer a full response before showing it.
 - One WebView2 instance renders the whole conversation (`ChatWebView`). Do not create one WebView2 per message.
@@ -77,7 +80,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - API keys only go through `ISecretStore` (Windows Credential Manager). Never store keys in SQLite, logs, crash reports or UI state.
 - Validate user-provided endpoints with `EndpointValidator`: absolute http/https only, HTTPS required for remote hosts, no credentials, query or fragment.
 - Send `Authorization` only when a key exists.
-- Treat model output as untrusted. `MarkdownRenderer` disables raw HTML and filters unsafe URL schemes; the WebView2 page additionally uses a strict CSP and blocks navigation/downloads/permissions. Do not weaken these protections without a review.
+- Treat model output as untrusted. `MarkdownRenderer` disables raw HTML and filters unsafe URL schemes; the WebView2 page additionally uses a strict CSP and blocks navigation/downloads/permissions. The CSP allows inline styles only because KaTeX and Mermaid need them; scripts stay local and `connect-src` remains `none`. Do not weaken these protections without a review.
 - Logs are structured JSON lines. Log error status and diagnostic details, never secrets or full API keys.
 - User-facing errors must be localized; raw provider details stay in logs.
 
@@ -101,7 +104,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 
 - MIT-compatible licenses only. Do not introduce GPL or AGPL dependencies without explicit approval.
 - Check licenses before adding a package and update `THIRD-PARTY-NOTICES.md`.
-- Vendored assets must ship their license notice; highlight.js is BSD-3-Clause and is stored locally under `Assets/Web`.
+- Vendored assets must ship their license notice; highlight.js is BSD-3-Clause, and KaTeX/Mermaid are MIT. All are stored locally under `Assets/Web`.
 - Package versions are pinned centrally in `Directory.Packages.props`.
 
 ## Git
@@ -114,7 +117,10 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 
 - Unpackaged x64 build only; no MSIX packaging or installer yet.
 - Language changes take effect after restart.
-- Provider and model selection is global, not per conversation.
-- Markdown images are blocked, and LaTeX/Mermaid are not implemented.
+- Provider and model selection is snapshotted per conversation on the first send; new conversations use the global defaults and the selected assistant.
+- Document attachments extract plain text only; PDF/DOCX/PPTX/EPUB parsing is not implemented.
+- Tool calls and results are not persisted; only final assistant text and reasoning are stored. Tools run without an approval dialog.
+- MCP supports one local stdio server; there is no HTTP MCP transport or per-tool approval.
+- Remote Markdown images are blocked. Locally attached images render through data URIs, and KaTeX/Mermaid assets are bundled locally.
 - WebView2 Runtime must be present; the Windows App SDK runtime is self-contained.
 - A fatal WinUI exception can surface as a stowed exception (`0xC000027B`) in native code. Check `%LOCALAPPDATA%\ChatQuay\logs\crash.log` and `chatquay-*.log` first.

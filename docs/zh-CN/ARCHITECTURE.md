@@ -1,11 +1,11 @@
 # 架构
 
-本文档描述 ChatQuay MVP 的架构，包括项目边界、领域模型、Provider 流式生成、持久化、消息渲染、本地化与安全决策。
+本文档描述 ChatQuay 当前架构，包括项目边界、领域模型、Provider 流式生成、工具调用、持久化、消息渲染、本地化与安全决策。
 
 ## 目标
 
 - 使用 WinUI 3 构建真正的 Windows 原生桌面应用，而不是网页外壳。
-- 保持小型模块化单体，可在不重写的前提下扩展到工具调用、MCP、Agent 与多模态内容。
+- 保持小型模块化单体，分离 Provider、工具、MCP 与多模态内容。
 - Provider 适配器相互独立，不强迫所有 API 使用完全相同的网络协议。
 - 从架构层面处理国际化与安全，而不是后续补充。
 
@@ -76,11 +76,16 @@ WinUI 3 应用：
 
 ## 领域模型
 
-`Message` 的内容由 `ContentPart` 列表组成。MVP 只创建 `TextContentPart`，但抽象与 JSON 判别器为图片、音频和工具负载预留了扩展空间。消息以 JSON 持久化，新增内容类型不需要修改数据库结构。
+`Message` 的内容由 `ContentPart` 列表组成：文本、推理、图片 data URI、提取后的文档文本，以及工具调用与工具结果。消息以 JSON 持久化，新增内容类型不需要修改数据库结构。
 
-`ChatMessage` 是持久化消息面向 Provider 的投影，只包含角色与内容。`ChatRequest` 增加模型与可选生成参数。`ChatStreamEvent` 是封闭的事件集合：
+`Assistant` 保存可复用的系统提示词、可选的 Provider/模型默认值、生成参数和上下文中限。会话在首次发送时快照这些值，后续修改全局设置或助手不会改写历史。
+
+`ChatMessage` 是持久化消息面向 Provider 的投影，包含角色与内容。`ChatRequest` 增加模型、可选生成参数和工具定义。`ChatStreamEvent` 是封闭的事件集合：
 
 - `TextDelta`
+- `ReasoningDelta`
+- `ToolCallStarted`
+- `ToolResultReady`
 - `UsageUpdated`
 - `Completed`
 - `Failed`
@@ -89,15 +94,16 @@ WinUI 3 应用：
 
 ## Provider 处理流程
 
-1. `ChatViewModel` 收集 Provider、模型与当前消息。
-2. `ChatGenerationService` 通过 `ProviderRegistry` 解析适配器，并把消息映射为 `ChatMessage`。
-3. `OpenAiCompatibleProvider` 向 `{baseUrl}/chat/completions` 发送 `stream: true`、`stream_options.include_usage: true` 的请求。
+1. `ChatViewModel` 收集 Provider、模型、当前消息与工具列表。
+2. `ChatGenerationService` 通过 `ProviderRegistry` 解析适配器，把消息映射为 `ChatMessage`，并通过 `ContextWindow` 裁剪旧轮次。
+3. `OpenAiCompatibleProvider` 向 `{baseUrl}/chat/completions` 发送 `stream: true`、`stream_options.include_usage: true` 的请求；`AnthropicProvider` 向 `{baseUrl}/messages` 发送带 `anthropic-version` 的 Messages API 请求。
 4. 使用 `HttpCompletionOption.ResponseHeadersRead` 读取响应，`SseParser` 增量解析。
-5. 每个 JSON 块转换为 `ChatStreamEvent`，支持仅包含 Usage 的块与 `[DONE]`。
+5. 每个块转换为 `ChatStreamEvent`，支持文本、推理、Usage、工具调用增量、`[DONE]` 与 Anthropic 停止事件。
 6. HTTP 状态码映射为 `ChatErrorKind`（`Authentication`、`RateLimit`、`InvalidRequest`、`Server`、`Network`、`InvalidResponse`），并解析 Provider 错误体用于诊断。
-7. ViewModel 累积增量文本，最多每 80 毫秒向 WebView 推送一次渲染后的 HTML，最后持久化完整或部分助手消息。
+7. 模型请求工具时，循环通过 `IChatTool` 执行工具，发出 `ToolCallStarted`/`ToolResultReady`，把助手工具调用与工具结果追加到消息列表，再发起后续补全。循环最多 8 步。
+8. ViewModel 累积增量文本，最多每 80 毫秒向 WebView 推送一次渲染后的 HTML，最后持久化完整或部分助手消息。工具调用与结果不会持久化。
 
-注册表允许后续增加 Anthropic、Google 或使用其他协议的本地服务适配器，而无需改动 UI 或领域模型。
+`OpenAiCompatibleProvider` 与 `AnthropicProvider` 通过 `ProviderRegistry` 注册；`ModelDiscoveryService` 为两种协议调用 `/models`。
 
 ## 持久化
 
@@ -110,8 +116,16 @@ providers(
   id TEXT PK, name, provider_type, base_url, default_model,
   models_json, created_at INTEGER, updated_at INTEGER)
 
+assistants(
+  id TEXT PK (GUID), name, system_prompt, provider_id, model,
+  temperature REAL, top_p REAL, max_output_tokens, context_token_limit,
+  created_at INTEGER, updated_at INTEGER)
+
 conversations(
-  id TEXT PK (GUID), title, created_at INTEGER, updated_at INTEGER)
+  id TEXT PK (GUID), title, created_at INTEGER, updated_at INTEGER,
+  assistant_id, provider_id, model_id, system_prompt,
+  temperature REAL, top_p REAL, max_output_tokens, context_token_limit,
+  is_configured INTEGER)
 
 messages(
   id TEXT PK (GUID), conversation_id TEXT FK, sequence INTEGER,
@@ -138,14 +152,17 @@ settings(key TEXT PK, value TEXT)
 整个聊天区域只有一个 `ChatWebView`。该控件：
 
 - 从映射到 `Assets/Web` 的虚拟主机加载 `https://chatquay.local/chat.html`。
-- 禁用 Host Objects、Web Messages、脚本对话框、滑动导航、自动填充与浏览器快捷键，保留默认右键菜单用于复制。
+- 禁用 Host Objects、脚本对话框、滑动导航、自动填充与浏览器快捷键，保留默认右键菜单用于复制。
+- 仅为一个经过来源校验的小型动作协议（`edit`、`regenerate`、`delete`）启用 Web Messages。
 - 拒绝权限请求、取消下载，并阻止虚拟主机之外的导航；HTTP(S) 链接交给默认浏览器打开。
-- 使用严格 CSP：禁止远程资源、内联脚本、图片与网络连接。
-- 暴露小型 JS API（`clear`、`addMessage`、`updateMessage`、`endMessage`、`removeMessage`、`scrollToBottom`、`setLanguage`）。
+- 使用严格 CSP：禁止远程资源、内联脚本与网络连接。`img-src` 允许 `self` 与 `data:` 以显示本地附件；`style-src` 允许内联样式，因为 KaTeX 与 Mermaid 需要。
+- 暴露小型 JS API（`clear`、`addMessage`、`updateMessage`、`endMessage`、`removeMessage`、`scrollToBottom`、`setLanguage`、`setActionLabels`）。
 
-渲染器接收 `MarkdownRenderer` 生成的 HTML。Markdig 启用 `DisableHtml()`，危险链接协议被替换；与 CSP、导航拦截共同构成纵深防御。
+渲染器接收 `MarkdownRenderer` 生成的 HTML。Markdig 启用 `DisableHtml()`，危险链接协议被替换；KaTeX 渲染数学定界符，Mermaid 渲染 `language-mermaid` 代码块，资源全部本地打包。与 CSP、导航拦截共同构成纵深防御。
 
-流式更新在 ViewModel 中合并到约每秒 12 帧，避免每个 Token 都触发完整 Markdown 解析与 WebView 往返。
+流式更新在 ViewModel 中合并到约每秒 12 帧，避免每个 Token 都触发完整 Markdown 解析与 WebView 往返。数学公式与 Mermaid 只在持久化消息和流式结束时渲染。
+
+工具执行进度以本地化状态行追加到推理区域；工具调用与结果不会持久化。
 
 ## 国际化
 
@@ -163,7 +180,8 @@ settings(key TEXT PK, value TEXT)
 - 只在创建 Provider 请求时读取 API Key；没有密钥时不发送 `Authorization`。
 - 日志为 JSON 行且不包含密钥。Provider 错误细节截断后用于诊断。
 - Markdown 视为不可信内容：禁用原始 HTML、替换危险协议、CSP 限制全部资源、WebView2 阻止导航/下载/权限请求。
-- 应用不进行后台网络请求，只有用户发送消息时才发起请求。
+- 工具执行只发生在当前轮次。内置时间工具无副作用；`web_search` 使用 Windows 凭据管理器中的 Tavily 或 Brave 密钥；MCP 只启动用户本地配置的 stdio 命令。工具输出按不可信模型输入处理。
+- 应用不进行后台网络请求，只有用户发起生成时才进行 Provider、搜索或 MCP 调用。
 
 ## 日志与故障处理
 
@@ -176,15 +194,18 @@ settings(key TEXT PK, value TEXT)
 
 - 单元测试使用 `MockHttpMessageHandler`，不依赖网络或真实凭据。
 - SSE 解析测试覆盖多行 data、注释、CRLF 与 EOF 刷新。
-- Provider 测试覆盖请求结构、流式顺序、Usage、错误映射、异常 JSON 与取消。
+- Provider 测试覆盖 OpenAI 兼容与 Anthropic 两种协议的请求结构、流式顺序、推理、工具调用、Usage、错误映射、异常 JSON 与取消。
+- 工具循环测试验证执行、结果回放与后续请求；上下文窗口测试验证裁剪顺序与图片成本。
 - 持久化测试使用内存 SQLite 并应用真实迁移。
 - 本地化测试加载实际 resw 与链接的 XAML 文件。
 - Markdown 测试验证 HTML 转义、URL 过滤、表格与代码块。
 
 ## 取舍与后续工作
 
-- Provider/模型选择是全局的，不是会话级的。这简化了 MVP，后续可增加会话级快照。
-- 尚未提供系统提示词与助手配置。
-- 消息内容 JSON 已为多模态预留，但 UI 与 Provider 适配器目前只处理文本。
+- 会话在首次发送时快照生成设置；新会话使用全局默认值与用户选中的助手。这样全局设置变化不会改写历史。
+- 图片以 data URI 保存在消息 JSON 中；文本文档提取为纯文本。PDF/DOCX/PPTX/EPUB 解析属于后续工作。
+- 工具调用与结果不会持久化，只保存最终助手文本和推理内容，后续轮次无法回放工具上下文。
+- MCP 只支持一个本地 stdio 服务器，没有逐工具审批。HTTP 传输、OAuth 与多服务器属于后续工作。
+- 上下文裁剪使用保守的字符估算，而不是模型专属 tokenizer。
 - 单个 WebView 渲染整个会话；超长会话依赖 HTML 滚动而非 UI 虚拟化。后续可做消息虚拟化或改为原生消息列表配合单条渲染器。
 - 没有 MSIX 打包。当前为自包含 Windows App SDK 的非打包 x64 应用。

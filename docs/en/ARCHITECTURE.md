@@ -1,11 +1,11 @@
 # Architecture
 
-This document describes the MVP architecture of ChatQuay. It covers the project boundaries, domain model, provider streaming, persistence, rendering, localization and security decisions.
+This document describes the current architecture of ChatQuay. It covers the project boundaries, domain model, provider streaming, tools, persistence, rendering, localization and security decisions.
 
 ## Goals
 
 - A real native Windows desktop application using WinUI 3, not a web shell.
-- A small modular monolith that can grow toward tools, MCP, agents and multimodal content without rewrites.
+- A small modular monolith that keeps provider, tool, MCP and multimodal concerns separated.
 - Provider adapters that do not force every API behind one wire format.
 - Localization and security treated as architecture, not as later polish.
 
@@ -76,11 +76,16 @@ WinUI 3 application:
 
 ## Domain model
 
-`Message` stores content as a list of `ContentPart` objects. The MVP only creates `TextContentPart`, but the abstraction and JSON discriminator leave room for images, audio and tool payloads. Messages are persisted as JSON, so new part types do not require a schema change.
+`Message` stores content as a list of `ContentPart` objects: text, reasoning, image data URIs, extracted document text, and tool calls/results. Messages are persisted as JSON, so new part types do not require a schema change.
 
-`ChatMessage` is the provider-facing projection of a persisted message and contains only role and content. `ChatRequest` adds the model and optional generation parameters. `ChatStreamEvent` is a closed set of events:
+`Assistant` holds a reusable system prompt, optional provider/model defaults, generation parameters and a context token budget. A `Conversation` snapshots those values on the first send, so later global or assistant changes do not rewrite history.
+
+`ChatMessage` is the provider-facing projection of a persisted message and contains role and content. `ChatRequest` adds the model, optional generation parameters and tool definitions. `ChatStreamEvent` is a closed set of events:
 
 - `TextDelta`
+- `ReasoningDelta`
+- `ToolCallStarted`
+- `ToolResultReady`
 - `UsageUpdated`
 - `Completed`
 - `Failed`
@@ -89,15 +94,16 @@ Cancellation is represented by `OperationCanceledException`, not by a stream eve
 
 ## Provider pipeline
 
-1. `ChatViewModel` gathers the provider, model and current messages.
-2. `ChatGenerationService` resolves the adapter through `ProviderRegistry` and maps messages to `ChatMessage` objects.
-3. `OpenAiCompatibleProvider` POSTs to `{baseUrl}/chat/completions` with `stream: true` and `stream_options.include_usage: true`.
+1. `ChatViewModel` gathers the provider, model, current messages and tool list.
+2. `ChatGenerationService` resolves the adapter through `ProviderRegistry`, maps messages to `ChatMessage` objects, and trims older turns through `ContextWindow`.
+3. `OpenAiCompatibleProvider` POSTs to `{baseUrl}/chat/completions` with `stream: true` and `stream_options.include_usage: true`. `AnthropicProvider` POSTs to `{baseUrl}/messages` with `anthropic-version` and streams Messages API events.
 4. The response is consumed with `HttpCompletionOption.ResponseHeadersRead`; the body is parsed incrementally by `SseParser`.
-5. Each JSON chunk is translated into `ChatStreamEvent`s. Usage-only chunks and `[DONE]` are supported.
+5. Each chunk is translated into `ChatStreamEvent`s. Text, reasoning, usage, tool-call deltas, `[DONE]` and Anthropic stop events are handled.
 6. HTTP status codes are mapped to `ChatErrorKind` values (`Authentication`, `RateLimit`, `InvalidRequest`, `Server`, `Network`, `InvalidResponse`). Provider error bodies are parsed for diagnostics.
-7. The ViewModel appends deltas to a buffer and pushes rendered HTML to the WebView at most every 80 ms, then persists the final or partial assistant message.
+7. When the model requests tools, the loop executes them through `IChatTool`, yields `ToolCallStarted`/`ToolResultReady`, appends the assistant tool call and tool result messages, and requests a follow-up completion. The loop is capped at eight steps.
+8. The ViewModel appends deltas to a buffer and pushes rendered HTML to the WebView at most every 80 ms, then persists the final or partial assistant message. Tool calls and results are not persisted.
 
-The registry allows additional adapters later (Anthropic, Google, local servers with different protocols) without changing the UI or the domain model.
+`OpenAiCompatibleProvider` and `AnthropicProvider` are registered through `ProviderRegistry`. `ModelDiscoveryService` calls `/models` for both protocols.
 
 ## Persistence
 
@@ -110,8 +116,16 @@ providers(
   id TEXT PK, name, provider_type, base_url, default_model,
   models_json, created_at INTEGER, updated_at INTEGER)
 
+assistants(
+  id TEXT PK (GUID), name, system_prompt, provider_id, model,
+  temperature REAL, top_p REAL, max_output_tokens, context_token_limit,
+  created_at INTEGER, updated_at INTEGER)
+
 conversations(
-  id TEXT PK (GUID), title, created_at INTEGER, updated_at INTEGER)
+  id TEXT PK (GUID), title, created_at INTEGER, updated_at INTEGER,
+  assistant_id, provider_id, model_id, system_prompt,
+  temperature REAL, top_p REAL, max_output_tokens, context_token_limit,
+  is_configured INTEGER)
 
 messages(
   id TEXT PK (GUID), conversation_id TEXT FK, sequence INTEGER,
@@ -138,14 +152,17 @@ The shell follows MVVM:
 Only one `ChatWebView` exists for the whole chat surface. The control:
 
 - Loads `https://chatquay.local/chat.html` from a virtual host mapped to `Assets/Web`.
-- Disables host objects, web messages, script dialogs, swipe navigation, autofill and browser accelerators; keeps the default context menu for copy.
+- Disables host objects, script dialogs, swipe navigation, autofill and browser accelerators; keeps the default context menu for copy.
+- Enables web messages only for a small, source-checked action protocol (`edit`, `regenerate`, `delete`).
 - Denies permission requests, cancels downloads, and blocks navigation outside the virtual host. HTTP(S) links are opened in the default browser.
-- Uses a strict CSP: no remote resources, no inline script, no images, no network connections.
-- Exposes a small JS API (`clear`, `addMessage`, `updateMessage`, `endMessage`, `removeMessage`, `scrollToBottom`, `setLanguage`).
+- Uses a strict CSP: no remote resources, no inline script, no network connections. `img-src` allows `self` and `data:` for local attachments; `style-src` allows inline styles because KaTeX and Mermaid require them.
+- Exposes a small JS API (`clear`, `addMessage`, `updateMessage`, `endMessage`, `removeMessage`, `scrollToBottom`, `setLanguage`, `setActionLabels`).
 
-The renderer receives HTML produced by `MarkdownRenderer`. Markdig runs with `DisableHtml()` and unsafe link schemes are replaced. This is defense in depth together with the CSP and navigation blocking.
+The renderer receives HTML produced by `MarkdownRenderer`. Markdig runs with `DisableHtml()` and unsafe link schemes are replaced. KaTeX renders math delimiters and Mermaid renders `language-mermaid` code blocks from locally bundled assets. This is defense in depth together with the CSP and navigation blocking.
 
-Streaming updates are coalesced in the ViewModel to roughly 12 frames per second, avoiding a full markdown parse and WebView round trip per token.
+Streaming updates are coalesced in the ViewModel to roughly 12 frames per second, avoiding a full markdown parse and WebView round trip per token. Math and Mermaid rendering runs only for persisted messages and when streaming finishes.
+
+Tool progress is appended to the reasoning area as localized status lines; tool calls and results are not persisted.
 
 ## Internationalization
 
@@ -163,7 +180,8 @@ Streaming updates are coalesced in the ViewModel to roughly 12 frames per second
 - API keys are retrieved only when a provider request is created; the `Authorization` header is omitted when no key is stored.
 - Logs are JSON lines and never include secrets. Provider error details are truncated for diagnostics.
 - Markdown is treated as untrusted: raw HTML disabled, unsafe URL schemes replaced, CSP restricts all resources, WebView2 navigation/downloads/permissions blocked.
-- The app performs no background network requests. A request occurs only when the user sends a message.
+- Tool execution is explicit to the turn. The built-in time tool has no side effects; `web_search` uses the configured Tavily or Brave key from Windows Credential Manager; MCP starts only the locally configured stdio command. Tool output is treated as untrusted model input.
+- The app performs no background network requests. Provider, search and MCP work happens only during a user-initiated generation.
 
 ## Logging and failure handling
 
@@ -176,15 +194,18 @@ Streaming updates are coalesced in the ViewModel to roughly 12 frames per second
 
 - Unit tests use `MockHttpMessageHandler`; no network or real credentials.
 - SSE parser tests cover multi-line data, comments, CRLF and EOF flush.
-- Provider tests cover request shape, streaming order, usage, error mapping, malformed JSON and cancellation.
+- Provider tests cover request shape, streaming order, reasoning, tool calls, usage, error mapping, malformed JSON and cancellation for OpenAI-compatible and Anthropic protocols.
+- Tool-loop tests verify execution, result replay and follow-up requests. Context-window tests verify trimming order and image cost.
 - Persistence tests use an in-memory SQLite connection and apply real migrations.
 - Localization tests load the actual resw files and linked XAML files.
 - Markdown tests verify HTML escaping, URL filtering, tables and code fences.
 
 ## Tradeoffs and future work
 
-- The provider/model selection is global rather than per conversation. This simplifies the MVP; a future version can add a conversation-level snapshot.
-- No assistant/system prompt configuration yet.
-- Message content JSON is ready for multimodal parts, but the UI and provider adapters only handle text.
+- Conversation generation settings are snapshotted on the first send; new conversations use global defaults and the selected assistant. This avoids rewriting history when global settings change.
+- Attachments store images as data URIs inside message JSON. Text documents are extracted to plain text; PDF/DOCX/PPTX/EPUB parsing is future work.
+- Tool calls and results are not persisted. Only the final assistant text and reasoning are stored, so later turns cannot replay tool context.
+- MCP covers one local stdio server with no per-tool approval. HTTP transports, OAuth and multiple servers are future work.
+- Context trimming uses a conservative character-based estimate instead of a model-specific tokenizer.
 - The single WebView renders the entire conversation; very long conversations rely on HTML scrolling rather than UI virtualization. A future version may virtualize messages or move to a native message list with per-message renderers.
 - No MSIX packaging. The current build is an unpackaged x64 application with a self-contained Windows App SDK.

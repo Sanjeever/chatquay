@@ -12,7 +12,7 @@ ChatQuay 是一款 Windows 原生 LLM 聊天客户端，采用 MIT 协议，独�
 
 - C# 14、.NET 10、WinUI 3、Windows App SDK 2.7（非打包、x64、Windows App SDK 自包含）。
 - MVVM 使用 CommunityToolkit.Mvvm，依赖注入使用 Microsoft.Extensions.Hosting。
-- EF Core 10 + SQLite；Markdig 1.6；WebView2 负责消息渲染；xUnit 测试。
+- EF Core 10 + SQLite；Markdig 1.6；ModelContextProtocol 1.4.2；WebView2；本地打包的 KaTeX/Mermaid；xUnit 测试。
 - 包版本统一由 `Directory.Packages.props` 管理，不引入预览版本。
 - App 目标框架 `net10.0-windows10.0.26100.0`；Core、Infrastructure 与测试目标 `net10.0`。
 
@@ -54,6 +54,9 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - `ChatQuay.Core` 不得引用 WinUI 或 Windows 专属 API。
 - `ChatQuay.Infrastructure` 不得引用 WinUI。各 Provider 的协议差异封装在 `ILlmProvider` 适配器中，通过 `ProviderRegistry` 注册。
 - ViewModel 不直接访问数据库或 HTTP，只调用 Core/Infrastructure 服务。
+- 工具执行统一走 `IChatTool` 与 `ChatGenerationService` 的循环。ViewModel 不得直接调用工具 HTTP 接口或启动进程。
+- MCP 服务器是用户配置的本地进程。不得替用户自动安装、自动批准或运行未知命令。
+- 网页搜索密钥通过 `ISecretStore` 保存，禁止写入 SQLite 或日志。
 - 所有 I/O 使用异步 API；可能长时间运行的操作接收 `CancellationToken`。禁止阻塞 UI 线程。
 - 流式生成使用 `IAsyncEnumerable<ChatStreamEvent>`，禁止等完整响应结束后再显示。
 - 整个会话只使用一个 WebView2 实例（`ChatWebView`），不要为每条消息创建 WebView2。
@@ -77,7 +80,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - API Key 只通过 `ISecretStore`（Windows 凭据管理器）保存，禁止写入 SQLite、日志、崩溃报告或 UI 状态。
 - 使用 `EndpointValidator` 校验用户提供的 Endpoint：只允许绝对 http/https 地址；远程主机必须 HTTPS；禁止凭据、查询参数和片段。
 - 只有存在密钥时才发送 `Authorization`。
-- 模型输出视为不可信内容。`MarkdownRenderer` 禁用原始 HTML 并过滤危险 URL 协议；WebView2 页面额外使用严格 CSP，并阻止导航、下载和权限请求。未经审查不得削弱这些防护。
+- 模型输出视为不可信内容。`MarkdownRenderer` 禁用原始 HTML 并过滤危险 URL 协议；WebView2 页面额外使用严格 CSP，并阻止导航、下载和权限请求。CSP 仅为 KaTeX 和 Mermaid 放开内联样式，脚本仍只允许本地文件，`connect-src` 仍为 `none`。未经审查不得削弱这些防护。
 - 日志为结构化 JSON 行。记录错误状态与诊断信息，禁止记录密钥。
 - 面向用户的错误必须本地化；Provider 原始错误细节只写入日志。
 
@@ -101,7 +104,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 
 - 仅使用与 MIT 兼容的许可证。未经明确批准不得引入 GPL 或 AGPL 依赖。
 - 新增包前检查许可证，并更新 `THIRD-PARTY-NOTICES.md`。
-- 随仓库分发的第三方资源必须保留许可证声明；highlight.js 使用 BSD-3-Clause，存放在 `Assets/Web`。
+- 随仓库分发的第三方资源必须保留许可证声明；highlight.js 使用 BSD-3-Clause，KaTeX 与 Mermaid 使用 MIT，均存放在 `Assets/Web`。
 - 包版本统一固定在 `Directory.Packages.props`。
 
 ## Git
@@ -114,7 +117,10 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 
 - 仅提供非打包 x64 构建，尚无 MSIX 打包或安装程序。
 - 切换语言后需重启。
-- Provider 与模型选择是全局设置，不按会话保存。
-- Markdown 图片被阻止，未实现 LaTeX/Mermaid。
+- Provider 与模型选择在会话首次发送时快照；新会话使用全局默认值和用户选中的助手。
+- 文档附件只提取纯文本；尚未实现 PDF/DOCX/PPTX/EPUB 解析。
+- 工具调用与结果不会持久化，只保存最终助手文本和推理内容。工具执行没有审批对话框。
+- MCP 仅支持一个本地 stdio 服务器，没有 HTTP MCP 传输或逐工具审批。
+- 远程 Markdown 图片被阻止。本地附加图片通过 data URI 渲染，KaTeX/Mermaid 资源随应用本地打包。
 - 运行需要 WebView2 Runtime；Windows App SDK 运行时随应用自包含。
 - WinUI 致命异常可能表现为原生 stowed exception（`0xC000027B`）。优先检查 `%LOCALAPPDATA%\ChatQuay\logs\crash.log` 与 `chatquay-*.log`。

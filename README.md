@@ -6,17 +6,21 @@ A native Windows LLM chat client built with C# 14, .NET 10, WinUI 3 and the Wind
 
 ## Status
 
-This repository contains the first MVP milestone: a working WinUI 3 desktop shell, provider configuration, streamed chat, persistent conversations, Markdown rendering, and a bilingual English/Simplified Chinese UI.
+This repository contains the second milestone: a working WinUI 3 desktop chat client with assistants, multiple provider protocols, reasoning display, attachments, tool calling, web search, MCP, and local math/Mermaid rendering.
 
 ## Features
 
 - Native WinUI 3 shell with a NavigationView, Mica backdrop, light/dark/system themes, and a resizable chat layout.
-- OpenAI-compatible Chat Completions provider with a custom base URL, API key, default model, and additional model IDs.
-- Streaming responses over SSE with incremental text, token usage, error mapping, and cancellation.
+- Providers: OpenAI-compatible Chat Completions and native Anthropic Messages, with custom base URLs, API keys, default models and model discovery through `/models`.
+- Assistants: reusable system prompts, default provider/model, temperature, Top P, max output tokens, and a context token budget. Conversations snapshot the chosen settings on the first send.
+- Streaming responses over SSE with incremental text, reasoning deltas, token usage, error mapping, cancellation, and partial-answer persistence.
+- Message actions: copy, edit and resend a user message, regenerate an assistant reply, or delete a message and everything after it.
+- Attachments: images for vision-capable models and text documents. Images are stored as data URIs so they can be replayed and rendered locally.
 - Conversations stored in SQLite through EF Core: create, rename, delete, auto-title from the first message, and restore after restart.
-- Stop generation at any time; partial assistant text is saved instead of discarded.
-- Markdown rendering with headings, lists, tables, block quotes, inline code, fenced code blocks, and local syntax highlighting. No CDN or remote assets are used by the renderer.
-- English and Simplified Chinese UI from day one, following the Windows display language on first run.
+- Markdown rendering with headings, lists, tables, block quotes, inline code, fenced code blocks, local syntax highlighting, KaTeX math and Mermaid diagrams. No CDN or remote assets are used by the renderer.
+- Tool calling loop with two built-in tools (`get_current_time` and `web_search`) and a local MCP stdio server. Web search supports Tavily and Brave with keys in Windows Credential Manager.
+- Context window management: conservative token estimation and trimming of the oldest messages while keeping the system prompt and the newest turn.
+- English and Simplified Chinese UI following the Windows display language on first run.
 - API keys stored in Windows Credential Manager, never in SQLite or logs.
 - Structured JSON-lines logs with crash diagnostics.
 
@@ -91,25 +95,29 @@ See [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) for details.
 
 ## Tests
 
-The test suite currently contains 75 tests covering:
+The test suite currently contains 126 tests covering:
 
 - SSE parsing, including multi-line data, comments and EOF flushing.
-- OpenAI-compatible request serialization and streamed response handling.
+- OpenAI-compatible and Anthropic request serialization, streamed text, reasoning, tool calls, usage and completion.
 - HTTP error mapping, malformed responses, and cancellation.
-- SQLite persistence with EF Core migrations, message ordering, rename/delete.
-- Provider validation, secret handling, and endpoint rules.
+- Tool loop execution, tool result replay, context trimming, and inline `think` tag parsing.
+- SQLite persistence with EF Core migrations, assistants, conversation config snapshots, reasoning, attachments, message ordering, rename/delete and truncation.
+- Provider validation, secret handling, endpoint rules, model discovery and web search request formatting.
 - Markdown HTML safety and rendering.
 - Resource key parity, duplicate detection, XAML `x:Uid` coverage, localizer calls and non-empty translations.
 
 ## Limitations
 
-- No attachments, tool/function calling, MCP, agents, skills, or media generation yet.
-- Markdown images are deliberately blocked; LaTeX and Mermaid are not implemented.
-- Message editing, regeneration and branching are not implemented.
-- The current provider/model selection is global; conversations do not store independent model snapshots.
+- Document attachments currently extract plain text only; PDF, DOCX, PPTX and EPUB parsing is not implemented. Images are supported for vision-capable models.
+- Message branching and multiple saved variants are not implemented. Editing truncates later messages and regeneration replaces the previous reply.
+- Tool calls, tool results and MCP context are not persisted; only the final assistant text and reasoning are stored. Tools run without an approval dialog.
+- MCP support covers one local stdio server at a time, configured by command and arguments. HTTP MCP transports, OAuth and per-tool approval are not implemented.
+- Web search requires a Tavily or Brave API key and runs through the user's account.
+- The context budget uses a conservative character-based estimate rather than a model-specific tokenizer.
+- Remote Markdown images are still blocked by the renderer; locally attached images render normally.
+- No agents, skills, media generation, or image generation yet.
 - Changing the UI language requires an application restart, as WinUI does not reliably re-localize loaded XAML at runtime.
 - Only an unpackaged x64 build is produced; there is no MSIX installer yet.
-- There is no model discovery endpoint integration; model IDs are entered manually.
 
 ## License
 

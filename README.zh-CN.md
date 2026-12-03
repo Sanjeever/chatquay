@@ -6,17 +6,21 @@
 
 ## 当前状态
 
-仓库包含第一个可运行 MVP：WinUI 3 桌面外壳、Provider 配置、流式对话、会话持久化、Markdown 渲染以及中英双语界面。
+仓库包含第二个里程碑：可用的 WinUI 3 桌面聊天客户端，支持助手、多种 Provider 协议、推理展示、附件、工具调用、网页搜索、MCP 以及本地数学公式和 Mermaid 渲染。
 
 ## 功能
 
 - 原生 WinUI 3 外壳：NavigationView、Mica 背景、浅色/深色/跟随系统主题、可调整大小的聊天布局。
-- OpenAI 兼容 Chat Completions Provider：可配置 API 地址、API Key、默认模型和附加模型列表。
-- 基于 SSE 的流式响应：增量文本、Token 用量、错误分类与取消。
+- Provider：OpenAI 兼容 Chat Completions 与原生 Anthropic Messages，可配置 API 地址、API Key、默认模型，并支持通过 `/models` 发现模型。
+- 助手：可复用的系统提示词、默认 Provider/模型、temperature、Top P、最大输出 Token 和上下文中限。会话在首次发送时快照所选设置。
+- 基于 SSE 的流式响应：增量文本、推理内容、Token 用量、错误分类、取消，以及部分回复保存。
+- 消息操作：复制、编辑并重新发送用户消息、重新生成助手回复，或删除该消息及之后的内容。
+- 附件：支持图片（视觉模型）和文本文件。图片以 data URI 保存，便于重放和在本地渲染。
 - 使用 SQLite 和 EF Core 持久化会话：新建、重命名、删除、根据首条消息自动生成标题、重启后恢复。
-- 生成过程中可随时停止，已生成的部分文本会保存而不是丢弃。
-- Markdown 渲染：标题、列表、表格、引用、行内代码、代码块与本地语法高亮，运行时不依赖公共 CDN。
-- 从第一天起支持英文和简体中文，首次启动跟随 Windows 显示语言。
+- Markdown 渲染：标题、列表、表格、引用、行内代码、代码块、本地语法高亮、KaTeX 数学公式和 Mermaid 图表，运行时不依赖公共 CDN。
+- 工具调用循环：内置 `get_current_time` 与 `web_search`，并支持一个本地 MCP stdio 服务器。网页搜索支持 Tavily 和 Brave，密钥保存在 Windows 凭据管理器。
+- 上下文窗口管理：保守估算 Token，裁剪最旧消息，保留系统提示词和最新一轮对话。
+- 支持英文和简体中文，首次启动跟随 Windows 显示语言。
 - API Key 保存在 Windows 凭据管理器，不写入 SQLite 或日志。
 - 结构化 JSON 行日志与崩溃诊断文件。
 
@@ -91,25 +95,29 @@ ChatQuay.App（WinUI 3、MVVM）
 
 ## 测试
 
-当前测试套件共 75 项，覆盖：
+当前测试套件共 126 项，覆盖：
 
 - SSE 解析，包括多行 data、注释与 EOF 刷新。
-- OpenAI 兼容请求序列化与流式响应处理。
+- OpenAI 兼容与 Anthropic 请求序列化、流式文本、推理、工具调用、用量与完成事件。
 - HTTP 错误映射、异常响应与取消。
-- EF Core 迁移下的 SQLite 持久化、消息顺序、重命名与删除。
-- Provider 校验、密钥存储与 Endpoint 规则。
+- 工具循环执行、工具结果回放、上下文裁剪与行内 `think` 标签解析。
+- EF Core 迁移下的 SQLite 持久化、助手、会话配置快照、推理、附件、消息顺序、重命名/删除与截断。
+- Provider 校验、密钥存储、Endpoint 规则、模型发现与网页搜索请求格式。
 - Markdown HTML 安全与渲染。
 - 资源键一致性、重复键检测、XAML `x:Uid` 覆盖、代码本地化调用与空翻译检测。
 
 ## 功能限制
 
-- 尚未实现附件、工具调用/Function Calling、MCP、Agent、Skills 与媒体生成。
-- Markdown 图片被主动阻止；未实现 LaTeX 与 Mermaid。
-- 不支持消息编辑、重新生成与分支。
-- 当前 Provider/模型选择是全局的，会话不保存独立的模型快照。
+- 文档附件目前只提取纯文本；尚未实现 PDF、DOCX、PPTX 和 EPUB 解析。图片支持视觉模型。
+- 尚未实现消息分支与多版本保存。编辑会截断后续消息，重新生成会替换上一条回复。
+- 工具调用、工具结果和 MCP 上下文不会持久化，只保存最终的助手文本与推理内容。工具执行没有审批对话框。
+- MCP 一次只支持一个本地 stdio 服务器，通过命令和参数配置。尚未实现 HTTP MCP、OAuth 和逐工具审批。
+- 网页搜索需要 Tavily 或 Brave 的 API Key，并使用用户自己的账户。
+- 上下文预算使用保守的字符估算，而不是模型专属的 tokenizer。
+- 远程 Markdown 图片仍会被渲染器阻止；本地附加图片可以正常显示。
+- 尚未实现 Agent、Skills、媒体生成或图片生成。
 - 切换界面语言需要重启应用，因为 WinUI 不能可靠地重新本地化已加载的 XAML。
 - 仅生成非打包 x64 版本，尚无 MSIX 安装包。
-- 未接入模型发现接口，模型 ID 需手动填写。
 
 ## 许可证
 
