@@ -50,6 +50,45 @@ public sealed class OpenAiRequestSerializerTests
     }
 
     [Fact]
+    public void SerializesImagesAsContentParts()
+    {
+        var message = new ChatMessage(MessageRole.User,
+        [
+            new TextContentPart("look"),
+            new ImageContentPart("image/png", "data:image/png;base64,AAAA"),
+        ]);
+
+        var json = OpenAiRequestSerializer.Serialize(new ChatRequest("m", [message]));
+        using var document = JsonDocument.Parse(json);
+        var content = document.RootElement.GetProperty("messages")[0].GetProperty("content");
+
+        Assert.Equal(JsonValueKind.Array, content.ValueKind);
+        Assert.Equal(2, content.GetArrayLength());
+        Assert.Equal("text", content[0].GetProperty("type").GetString());
+        Assert.Equal("look", content[0].GetProperty("text").GetString());
+        Assert.Equal("image_url", content[1].GetProperty("type").GetString());
+        Assert.Equal(
+            "data:image/png;base64,AAAA",
+            content[1].GetProperty("image_url").GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public void SerializesDocumentsAsInlinedText()
+    {
+        var message = new ChatMessage(MessageRole.User,
+        [
+            new DocumentContentPart("notes.txt", "text/plain", "hello"),
+        ]);
+
+        var json = OpenAiRequestSerializer.Serialize(new ChatRequest("m", [message]));
+        using var document = JsonDocument.Parse(json);
+
+        Assert.Equal(
+            "[notes.txt]\nhello",
+            document.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
+    }
+
+    [Fact]
     public void SerializesGenerationOptionsAndOmitsUnsetValues()
     {
         var request = new ChatRequest("m", [ChatMessage.Text(MessageRole.User, "Hello")])

@@ -99,6 +99,47 @@ public sealed class ConversationService(IConversationRepository repository)
     }
 
     /// <summary>
+    /// Appends a user message with optional image or document parts.
+    /// </summary>
+    public async Task<Message> AppendUserMessageAsync(
+        Conversation conversation,
+        string text,
+        IReadOnlyList<ContentPart> attachments,
+        string? modelId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        ArgumentNullException.ThrowIfNull(attachments);
+
+        List<ContentPart> content = [];
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            content.Add(new TextContentPart(text));
+        }
+
+        content.AddRange(attachments);
+
+        var message = await repository.AppendMessageAsync(
+            conversation.Id,
+            MessageRole.User,
+            content,
+            modelId,
+            usage: null,
+            cancellationToken).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(conversation.Title))
+        {
+            var title = ConversationTitles.FromUserText(text);
+            if (title.Length > 0)
+            {
+                await repository.UpdateTitleAsync(conversation.Id, title, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return message;
+    }
+
+    /// <summary>
     /// Appends an assistant response. Streaming may be stopped early, in which
     /// case the partial text is still stored.
     /// </summary>

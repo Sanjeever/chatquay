@@ -13,7 +13,18 @@ internal sealed record OpenAiRequestPayload(
 
 internal sealed record OpenAiRequestMessage(
     [property: JsonPropertyName("role")] string Role,
-    [property: JsonPropertyName("content")] string Content);
+    [property: JsonPropertyName("content")] object Content);
+
+internal sealed record OpenAiTextContentPart(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("text")] string Text);
+
+internal sealed record OpenAiImageContentPart(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("image_url")] OpenAiImageUrl ImageUrl);
+
+internal sealed record OpenAiImageUrl(
+    [property: JsonPropertyName("url")] string Url);
 
 internal sealed record OpenAiStreamOptions(
     [property: JsonPropertyName("include_usage")] bool IncludeUsage);

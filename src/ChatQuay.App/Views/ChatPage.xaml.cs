@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text;
 using ChatQuay.App.Controls;
 using ChatQuay.App.Services;
 using ChatQuay.App.ViewModels;
@@ -9,8 +10,10 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI.Core;
+using WinRT.Interop;
 
 namespace ChatQuay.App.Views;
 
@@ -21,6 +24,9 @@ public sealed partial class ChatPage : Page
     private readonly NavigationService _navigation;
     private readonly AppPaths _paths;
     private readonly ILogger<ChatPage> _logger;
+
+    private const long MaxImageBytes = 10 * 1024 * 1024;
+    private const long MaxDocumentBytes = 1024 * 1024;
 
     private readonly SemaphoreSlim _renderGate = new(1, 1);
 
@@ -404,6 +410,101 @@ public sealed partial class ChatPage : Page
         finally
         {
             _dialogOpen = false;
+        }
+    }
+
+    private async void AttachButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var window = App.CurrentWindow;
+            if (window is null)
+            {
+                return;
+            }
+
+            var picker = new FileOpenPicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            };
+
+            foreach (var extension in new[]
+                     {
+                         ".png", ".jpg", ".jpeg", ".gif", ".webp",
+                         ".txt", ".md", ".json", ".csv", ".log",
+                         ".xml", ".yaml", ".yml", ".html", ".css",
+                         ".cs", ".py", ".js", ".ts",
+                     })
+            {
+                picker.FileTypeFilter.Add(extension);
+            }
+
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(window));
+            var file = await picker.PickSingleFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            await using var stream = await file.OpenStreamForReadAsync();
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+            var fileExtension = Path.GetExtension(file.Name).ToLowerInvariant();
+
+            var mediaType = fileExtension switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".gif" => "image/gif",
+                ".webp" => "image/webp",
+                _ => null,
+            };
+
+            if (mediaType is not null)
+            {
+                if (bytes.Length > MaxImageBytes)
+                {
+                    OnErrorOccurred(this, _localizer.Get("ErrorAttachmentTooLarge"));
+                    return;
+                }
+
+                var dataUri = $"data:{mediaType};base64,{Convert.ToBase64String(bytes)}";
+                ViewModel.AddAttachment(new PendingAttachment(
+                    file.Name,
+                    new ImageContentPart(mediaType, dataUri)));
+                return;
+            }
+
+            if (bytes.Length > MaxDocumentBytes)
+            {
+                OnErrorOccurred(this, _localizer.Get("ErrorAttachmentTooLarge"));
+                return;
+            }
+
+            if (bytes.AsSpan().IndexOf((byte)0) >= 0)
+            {
+                OnErrorOccurred(this, _localizer.Get("ErrorAttachmentUnsupported"));
+                return;
+            }
+
+            var text = Encoding.UTF8.GetString(bytes);
+            ViewModel.AddAttachment(new PendingAttachment(
+                file.Name,
+                new DocumentContentPart(file.Name, "text/plain", text)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to attach a file.");
+            OnErrorOccurred(this, _localizer.Get("ErrorAttachmentReadFailed"));
+        }
+    }
+
+    private void RemoveAttachment_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is PendingAttachment attachment)
+        {
+            ViewModel.RemoveAttachmentCommand.Execute(attachment);
         }
     }
 

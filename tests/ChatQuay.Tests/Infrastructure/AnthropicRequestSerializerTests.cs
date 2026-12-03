@@ -41,6 +41,28 @@ public sealed class AnthropicRequestSerializerTests
     }
 
     [Fact]
+    public void SerializesImagesAsBase64Blocks()
+    {
+        var message = new ChatMessage(MessageRole.User,
+        [
+            new TextContentPart("look"),
+            new ImageContentPart("image/png", "data:image/png;base64,AAAA"),
+        ]);
+
+        var json = AnthropicRequestSerializer.Serialize(new ChatRequest("m", [message]));
+        using var document = JsonDocument.Parse(json);
+        var content = document.RootElement.GetProperty("messages")[0].GetProperty("content");
+
+        Assert.Equal(JsonValueKind.Array, content.ValueKind);
+        Assert.Equal(2, content.GetArrayLength());
+        Assert.Equal("text", content[0].GetProperty("type").GetString());
+        Assert.Equal("image", content[1].GetProperty("type").GetString());
+        Assert.Equal("base64", content[1].GetProperty("source").GetProperty("type").GetString());
+        Assert.Equal("image/png", content[1].GetProperty("source").GetProperty("media_type").GetString());
+        Assert.Equal("AAAA", content[1].GetProperty("source").GetProperty("data").GetString());
+    }
+
+    [Fact]
     public void MergesConsecutiveSameRoleMessages()
     {
         var request = new ChatRequest("m",

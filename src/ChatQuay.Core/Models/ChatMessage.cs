@@ -10,7 +10,33 @@ public sealed record ChatMessage(MessageRole Role, IReadOnlyList<ContentPart> Co
         new(role, [new TextContentPart(text)]);
 
     /// <summary>
-    /// Concatenated text parts. Non-text parts are ignored for now.
+    /// Provider-facing text. Text parts are concatenated and document parts
+    /// are inlined with their file names so providers receive their contents.
     /// </summary>
-    public string PlainText => string.Concat(Content.OfType<TextContentPart>().Select(part => part.Text));
+    public string PlainText
+    {
+        get
+        {
+            var builder = new System.Text.StringBuilder();
+            foreach (var part in Content)
+            {
+                switch (part)
+                {
+                    case TextContentPart text:
+                        builder.Append(text.Text);
+                        break;
+                    case DocumentContentPart document:
+                        if (builder.Length > 0)
+                        {
+                            builder.Append("\n\n");
+                        }
+
+                        builder.Append('[').Append(document.FileName).Append("]\n").Append(document.Text);
+                        break;
+                }
+            }
+
+            return builder.ToString();
+        }
+    }
 }

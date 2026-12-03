@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Encodings.Web;
 using ChatQuay.App.Services;
 using ChatQuay.Core.Abstractions;
 using ChatQuay.Core.Conversations;
@@ -69,6 +70,10 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public ObservableCollection<string> Models { get; } = [];
 
+    public ObservableCollection<PendingAttachment> Attachments { get; } = [];
+
+    public bool HasAttachments => Attachments.Count > 0;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSend))]
     [NotifyPropertyChangedFor(nameof(HasSelectedConversation))]
@@ -120,7 +125,7 @@ public sealed partial class ChatViewModel : ObservableObject
         HasSelectedConversation &&
         SelectedProvider is not null &&
         !string.IsNullOrWhiteSpace(SelectedModel) &&
-        !string.IsNullOrWhiteSpace(InputText);
+        (!string.IsNullOrWhiteSpace(InputText) || Attachments.Count > 0);
 
     public event EventHandler<DisplayDocument>? ConversationLoaded;
 
@@ -271,6 +276,24 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
+    public void AddAttachment(PendingAttachment attachment)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        Attachments.Add(attachment);
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(CanSend));
+    }
+
+    [RelayCommand]
+    private void RemoveAttachment(PendingAttachment attachment)
+    {
+        if (Attachments.Remove(attachment))
+        {
+            OnPropertyChanged(nameof(HasAttachments));
+            OnPropertyChanged(nameof(CanSend));
+        }
+    }
+
     public async Task RenameConversationAsync(
         ConversationListItem item,
         string title,
@@ -352,18 +375,23 @@ public sealed partial class ChatViewModel : ObservableObject
         }
 
         var text = InputText.Trim();
-        if (text.Length == 0)
+        var attachments = Attachments.Select(attachment => attachment.Part).ToList();
+        if (text.Length == 0 && attachments.Count == 0)
         {
             return;
         }
 
         InputText = string.Empty;
+        Attachments.Clear();
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(CanSend));
         IsGenerating = true;
         _generationCts = new CancellationTokenSource();
 
         try
         {
-            await StreamReplyAsync(conversation, provider, model, text, _generationCts.Token).ConfigureAwait(true);
+            await StreamReplyAsync(conversation, provider, model, text, attachments, _generationCts.Token)
+                .ConfigureAwait(true);
         }
         finally
         {
@@ -380,6 +408,7 @@ public sealed partial class ChatViewModel : ObservableObject
         ProviderConfig provider,
         string model,
         string? userText,
+        IReadOnlyList<ContentPart>? attachments,
         CancellationToken cancellationToken)
     {
         var buffer = new StringBuilder();
@@ -401,7 +430,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 try
                 {
                     userMessage = await _conversationService
-                        .AppendUserMessageAsync(conversation, userText, model)
+                        .AppendUserMessageAsync(conversation, userText, attachments ?? [], model)
                         .ConfigureAwait(true);
                 }
                 catch (Exception ex)
@@ -875,7 +904,7 @@ public sealed partial class ChatViewModel : ObservableObject
         _generationCts = new CancellationTokenSource();
         try
         {
-            await StreamReplyAsync(conversation, provider, model, userText: null, _generationCts.Token)
+            await StreamReplyAsync(conversation, provider, model, userText: null, attachments: null, _generationCts.Token)
                 .ConfigureAwait(true);
         }
         finally
@@ -1114,11 +1143,39 @@ public sealed partial class ChatViewModel : ObservableObject
                 message.Id.ToString("N"),
                 message.Role == MessageRole.User ? "user" : "assistant",
                 _localizer.Get(message.Role == MessageRole.User ? "MessageRoleUser" : "MessageRoleAssistant"),
-                _renderer.ToHtml(message.Text),
+                string.Concat(BuildAttachmentsHtml(message), _renderer.ToHtml(message.Text)),
                 BuildMeta(message),
                 _renderer.ToHtml(message.Reasoning),
                 _localizer.Get("ReasoningSummary")))
             .ToList());
+
+    private static string BuildAttachmentsHtml(Message message)
+    {
+        if (message.Content.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder();
+        foreach (var part in message.Content)
+        {
+            switch (part)
+            {
+                case ImageContentPart image:
+                    builder.Append("<img class=\"attachment-image\" src=\"")
+                        .Append(HtmlEncoder.Default.Encode(image.DataUri))
+                        .Append("\" alt=\"\" />");
+                    break;
+                case DocumentContentPart document:
+                    builder.Append("<div class=\"attachment-document\">")
+                        .Append(HtmlEncoder.Default.Encode(document.FileName))
+                        .Append("</div>");
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private string BuildMeta(Message message)
     {

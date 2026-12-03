@@ -35,20 +35,23 @@ public static class AnthropicRequestSerializer
                 continue;
             }
 
-            var text = message.PlainText;
-            if (string.IsNullOrWhiteSpace(text))
+            var content = BuildContent(message);
+            if (content is string text && text.Length == 0)
             {
                 continue;
             }
 
             var role = message.Role == MessageRole.User ? "user" : "assistant";
-            if (messages.Count > 0 && messages[^1].Role == role)
+            if (messages.Count > 0 &&
+                messages[^1].Role == role &&
+                messages[^1].Content is string previous &&
+                content is string current)
             {
-                messages[^1] = messages[^1] with { Content = string.Concat(messages[^1].Content, "\n\n", text) };
+                messages[^1] = messages[^1] with { Content = string.Concat(previous, "\n\n", current) };
                 continue;
             }
 
-            messages.Add(new AnthropicRequestMessage(role, text));
+            messages.Add(new AnthropicRequestMessage(role, content));
         }
 
         var payload = new AnthropicRequestPayload(
@@ -61,6 +64,61 @@ public static class AnthropicRequestSerializer
             TopP: request.TopP);
 
         return JsonSerializer.Serialize(payload, Options);
+    }
+
+    private static object BuildContent(ChatMessage message)
+    {
+        var images = message.Content.OfType<ImageContentPart>().ToList();
+        if (images.Count == 0)
+        {
+            return message.PlainText;
+        }
+
+        var blocks = new List<object>();
+        var text = message.PlainText;
+        if (text.Length > 0)
+        {
+            blocks.Add(new AnthropicTextBlock("text", text));
+        }
+
+        foreach (var image in images)
+        {
+            if (TryParseDataUri(image.DataUri, out var mediaType, out var data))
+            {
+                blocks.Add(new AnthropicImageBlock(
+                    "image",
+                    new AnthropicImageSource("base64", mediaType, data)));
+            }
+        }
+
+        return blocks;
+    }
+
+    private static bool TryParseDataUri(string dataUri, out string mediaType, out string data)
+    {
+        mediaType = string.Empty;
+        data = string.Empty;
+
+        if (!dataUri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var comma = dataUri.IndexOf(',');
+        if (comma < 0)
+        {
+            return false;
+        }
+
+        var header = dataUri[5..comma];
+        if (!header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        mediaType = header[..^";base64".Length];
+        data = dataUri[(comma + 1)..];
+        return mediaType.Length > 0 && data.Length > 0;
     }
 
     public static string BuildMessagesUrl(string baseUrl)

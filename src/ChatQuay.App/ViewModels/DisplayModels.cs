@@ -1,3 +1,4 @@
+using ChatQuay.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChatQuay.App.ViewModels;
@@ -19,6 +20,11 @@ public sealed record DisplayDocument(IReadOnlyList<DisplayMessage> Messages);
 public sealed record StreamingUpdate(string Html, string ReasoningHtml);
 
 public sealed record ChatMessageAction(string Action, string MessageId);
+
+public sealed record PendingAttachment(string Name, ContentPart Part)
+{
+    public bool IsImage => Part is ImageContentPart;
+}
 
 public sealed partial class ConversationListItem : ObservableObject
 {

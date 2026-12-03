@@ -13,7 +13,20 @@ internal sealed record AnthropicRequestPayload(
 
 internal sealed record AnthropicRequestMessage(
     [property: JsonPropertyName("role")] string Role,
-    [property: JsonPropertyName("content")] string Content);
+    [property: JsonPropertyName("content")] object Content);
+
+internal sealed record AnthropicTextBlock(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("text")] string Text);
+
+internal sealed record AnthropicImageBlock(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("source")] AnthropicImageSource Source);
+
+internal sealed record AnthropicImageSource(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("media_type")] string MediaType,
+    [property: JsonPropertyName("data")] string Data);
 
 internal sealed class AnthropicStreamEvent
 {

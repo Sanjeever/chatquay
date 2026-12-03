@@ -24,6 +24,11 @@ public partial class App : Application
     private IHost? _host;
     private MainWindow? _window;
 
+    /// <summary>
+    /// The active window, used by file pickers that need a window handle.
+    /// </summary>
+    public static Window? CurrentWindow { get; private set; }
+
     public App()
     {
         InitializeComponent();
@@ -50,6 +55,7 @@ public partial class App : Application
             registry.Register(services.GetRequiredService<AnthropicProviderFactory>());
 
             _window = services.GetRequiredService<MainWindow>();
+            CurrentWindow = _window;
             _window.Closed += OnWindowClosed;
             _window.Activate();
         }
@@ -120,6 +126,7 @@ public partial class App : Application
 
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
+        CurrentWindow = null;
         if (_window is not null)
         {
             _window.Closed -= OnWindowClosed;

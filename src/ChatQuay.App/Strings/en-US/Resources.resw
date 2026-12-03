@@ -316,6 +316,21 @@
   <data name="ProviderValidationDefaultModelRequired" xml:space="preserve">
     <value>Enter a default model.</value>
   </data>
+  <data name="AttachButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Attach file</value>
+  </data>
+  <data name="AttachButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Attach file</value>
+  </data>
+  <data name="ErrorAttachmentTooLarge" xml:space="preserve">
+    <value>The file is too large to attach.</value>
+  </data>
+  <data name="ErrorAttachmentUnsupported" xml:space="preserve">
+    <value>This file type is not supported yet.</value>
+  </data>
+  <data name="ErrorAttachmentReadFailed" xml:space="preserve">
+    <value>The file could not be read.</value>
+  </data>
   <data name="MessageActionCopy" xml:space="preserve">
     <value>Copy</value>
   </data>

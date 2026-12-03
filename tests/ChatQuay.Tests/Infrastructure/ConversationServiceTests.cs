@@ -44,6 +44,27 @@ public sealed class ConversationServiceTests
     }
 
     [Fact]
+    public async Task PersistsUserMessageAttachments()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var repository = new ConversationRepository(database.Factory);
+        var service = new ConversationService(repository);
+
+        var conversation = await service.CreateAsync();
+        await service.AppendUserMessageAsync(
+            conversation,
+            "see image",
+            [new ImageContentPart("image/png", "data:image/png;base64,AAAA")],
+            "m");
+
+        var loaded = await service.GetAsync(conversation.Id);
+
+        Assert.Single(loaded!.Messages);
+        Assert.Contains(loaded.Messages[0].Content, part => part is ImageContentPart);
+        Assert.Equal("see image", loaded.Messages[0].Text);
+    }
+
+    [Fact]
     public async Task TruncatesLongTitles()
     {
         await using var database = await TestDatabase.CreateAsync();

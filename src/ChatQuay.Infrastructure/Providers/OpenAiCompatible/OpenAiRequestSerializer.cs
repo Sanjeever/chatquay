@@ -20,7 +20,7 @@ public static class OpenAiRequestSerializer
         var payload = new OpenAiRequestPayload(
             request.Model,
             request.Messages
-                .Select(message => new OpenAiRequestMessage(MapRole(message.Role), message.PlainText))
+                .Select(message => new OpenAiRequestMessage(MapRole(message.Role), BuildContent(message)))
                 .ToList(),
             Stream: true,
             StreamOptions: new OpenAiStreamOptions(IncludeUsage: true),
@@ -33,6 +33,29 @@ public static class OpenAiRequestSerializer
 
     public static string BuildChatCompletionsUrl(string baseUrl) =>
         string.Concat(baseUrl.TrimEnd('/'), "/chat/completions");
+
+    private static object BuildContent(ChatMessage message)
+    {
+        var images = message.Content.OfType<ImageContentPart>().ToList();
+        if (images.Count == 0)
+        {
+            return message.PlainText;
+        }
+
+        var parts = new List<object>();
+        var text = message.PlainText;
+        if (text.Length > 0)
+        {
+            parts.Add(new OpenAiTextContentPart("text", text));
+        }
+
+        foreach (var image in images)
+        {
+            parts.Add(new OpenAiImageContentPart("image_url", new OpenAiImageUrl(image.DataUri)));
+        }
+
+        return parts;
+    }
 
     private static string MapRole(MessageRole role) => role switch
     {

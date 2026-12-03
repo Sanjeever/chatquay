@@ -9,6 +9,8 @@ namespace ChatQuay.Core.Models;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextContentPart), "text")]
 [JsonDerivedType(typeof(ReasoningContentPart), "reasoning")]
+[JsonDerivedType(typeof(ImageContentPart), "image")]
+[JsonDerivedType(typeof(DocumentContentPart), "document")]
 public abstract record ContentPart;
 
 /// <summary>
@@ -21,3 +23,15 @@ public sealed record TextContentPart(string Text) : ContentPart;
 /// not sent back to providers as ordinary message text.
 /// </summary>
 public sealed record ReasoningContentPart(string Text) : ContentPart;
+
+/// <summary>
+/// An image supplied by the user, stored as a data URI so it can be replayed
+/// to vision-capable providers and rendered locally.
+/// </summary>
+public sealed record ImageContentPart(string MediaType, string DataUri) : ContentPart;
+
+/// <summary>
+/// A text document attached to a message. The extracted text is sent to the
+/// provider; the original file is not stored.
+/// </summary>
+public sealed record DocumentContentPart(string FileName, string MediaType, string Text) : ContentPart;
