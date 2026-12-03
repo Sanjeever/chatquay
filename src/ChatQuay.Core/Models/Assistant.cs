@@ -15,7 +15,14 @@ public sealed record Assistant(
     double? TopP,
     int? MaxOutputTokens,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    /// <summary>
+    /// Token budget used when trimming the conversation before a request.
+    /// Null uses the application default.
+    /// </summary>
+    public int? ContextTokenLimit { get; init; }
+}
 
 /// <summary>
 /// Editable assistant fields submitted from the UI.
@@ -28,4 +35,7 @@ public sealed record AssistantDraft(
     string? Model,
     double? Temperature,
     double? TopP,
-    int? MaxOutputTokens);
+    int? MaxOutputTokens)
+{
+    public int? ContextTokenLimit { get; init; }
+}

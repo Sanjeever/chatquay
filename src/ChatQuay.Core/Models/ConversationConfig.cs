@@ -11,4 +11,7 @@ public sealed record ConversationConfig(
     string? SystemPrompt,
     double? Temperature,
     double? TopP,
-    int? MaxOutputTokens);
+    int? MaxOutputTokens)
+{
+    public int? ContextTokenLimit { get; init; }
+}

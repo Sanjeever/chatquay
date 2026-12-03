@@ -29,5 +29,7 @@ public sealed record Conversation(
 
     public int? MaxOutputTokens { get; init; }
 
+    public int? ContextTokenLimit { get; init; }
+
     public bool IsConfigured { get; init; }
 }

@@ -24,6 +24,10 @@ namespace ChatQuay.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("id");
 
+                    b.Property<int?>("ContextTokenLimit")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("context_token_limit");
+
                     b.Property<long>("CreatedAt")
                         .HasColumnType("INTEGER")
                         .HasColumnName("created_at");
@@ -82,6 +86,10 @@ namespace ChatQuay.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("AssistantId")
                         .HasColumnType("TEXT")
                         .HasColumnName("assistant_id");
+
+                    b.Property<int?>("ContextTokenLimit")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("context_token_limit");
 
                     b.Property<long>("CreatedAt")
                         .HasColumnType("INTEGER")

@@ -24,6 +24,8 @@ public sealed class ConversationEntity
 
     public int? MaxOutputTokens { get; set; }
 
+    public int? ContextTokenLimit { get; set; }
+
     public bool IsConfigured { get; set; }
 
     public List<MessageEntity> Messages { get; set; } = [];

@@ -18,6 +18,8 @@ public sealed class AssistantEntity
 
     public int? MaxOutputTokens { get; set; }
 
+    public int? ContextTokenLimit { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

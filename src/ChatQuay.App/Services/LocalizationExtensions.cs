@@ -12,6 +12,7 @@ public static class LocalizationExtensions
             AssistantValidationError.TemperatureOutOfRange => "AssistantValidationTemperature",
             AssistantValidationError.TopPOutOfRange => "AssistantValidationTopP",
             AssistantValidationError.MaxOutputTokensOutOfRange => "AssistantValidationMaxTokens",
+            AssistantValidationError.ContextTokenLimitOutOfRange => "AssistantValidationContextTokens",
             _ => "ErrorUnexpected",
         });
 

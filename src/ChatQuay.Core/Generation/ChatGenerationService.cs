@@ -34,7 +34,9 @@ public sealed class ChatGenerationService(ProviderRegistry registry)
 
         requestMessages.AddRange(messages.Select(message => message.ToChatMessage()));
 
-        var request = new ChatRequest(model.Trim(), requestMessages)
+        var trimmedMessages = ContextWindow.Trim(requestMessages, options?.ContextTokenLimit);
+
+        var request = new ChatRequest(model.Trim(), trimmedMessages)
         {
             Temperature = options?.Temperature,
             TopP = options?.TopP,

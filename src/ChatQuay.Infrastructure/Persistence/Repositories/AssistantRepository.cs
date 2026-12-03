@@ -53,6 +53,7 @@ public sealed class AssistantRepository(IDbContextFactory<ChatQuayDbContext> con
         row.Temperature = assistant.Temperature;
         row.TopP = assistant.TopP;
         row.MaxOutputTokens = assistant.MaxOutputTokens;
+        row.ContextTokenLimit = assistant.ContextTokenLimit;
         row.CreatedAt = assistant.CreatedAt;
         row.UpdatedAt = assistant.UpdatedAt;
 
@@ -76,5 +77,8 @@ public sealed class AssistantRepository(IDbContextFactory<ChatQuayDbContext> con
             entity.TopP,
             entity.MaxOutputTokens,
             entity.CreatedAt,
-            entity.UpdatedAt);
+            entity.UpdatedAt)
+        {
+            ContextTokenLimit = entity.ContextTokenLimit,
+        };
 }

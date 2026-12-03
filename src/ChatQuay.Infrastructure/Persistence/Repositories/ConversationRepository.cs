@@ -90,6 +90,7 @@ public sealed class ConversationRepository(IDbContextFactory<ChatQuayDbContext> 
         entity.Temperature = config.Temperature;
         entity.TopP = config.TopP;
         entity.MaxOutputTokens = config.MaxOutputTokens;
+        entity.ContextTokenLimit = config.ContextTokenLimit;
         entity.IsConfigured = true;
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -212,6 +213,7 @@ public sealed class ConversationRepository(IDbContextFactory<ChatQuayDbContext> 
             Temperature = entity.Temperature,
             TopP = entity.TopP,
             MaxOutputTokens = entity.MaxOutputTokens,
+            ContextTokenLimit = entity.ContextTokenLimit,
             IsConfigured = entity.IsConfigured,
         };
 

@@ -42,6 +42,7 @@ public sealed partial class AssistantEditDialog : ContentDialog
             TemperatureBox.Text = FormatNumber(existing.Temperature);
             TopPBox.Text = FormatNumber(existing.TopP);
             MaxTokensBox.Text = existing.MaxOutputTokens?.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
+            ContextTokensBox.Text = existing.ContextTokenLimit?.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
         }
         else
         {
@@ -58,7 +59,8 @@ public sealed partial class AssistantEditDialog : ContentDialog
 
             if (!TryParseOptionalDouble(TemperatureBox.Text, out var temperature) ||
                 !TryParseOptionalDouble(TopPBox.Text, out var topP) ||
-                !TryParseOptionalInt(MaxTokensBox.Text, out var maxTokens))
+                !TryParseOptionalInt(MaxTokensBox.Text, out var maxTokens) ||
+                !TryParseOptionalInt(ContextTokensBox.Text, out var contextTokens))
             {
                 ErrorText.Text = _localizer.Get("AssistantValidationNumberFormat");
                 ErrorText.Visibility = Visibility.Visible;
@@ -75,7 +77,10 @@ public sealed partial class AssistantEditDialog : ContentDialog
                 ModelBox.Text,
                 temperature,
                 topP,
-                maxTokens);
+                maxTokens)
+            {
+                ContextTokenLimit = contextTokens,
+            };
 
             var result = await _viewModel.SaveAssistantAsync(draft);
             if (!result.Success)

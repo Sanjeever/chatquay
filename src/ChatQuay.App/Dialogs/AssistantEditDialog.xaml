@@ -29,6 +29,8 @@
 
             <TextBox x:Name="MaxTokensBox" x:Uid="AssistantMaxTokensBox" />
 
+            <TextBox x:Name="ContextTokensBox" x:Uid="AssistantContextTokensBox" />
+
             <TextBlock
                 x:Name="ErrorText"
                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"

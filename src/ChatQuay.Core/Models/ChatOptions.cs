@@ -12,4 +12,6 @@ public sealed record ChatOptions
     public double? TopP { get; init; }
 
     public int? MaxOutputTokens { get; init; }
+
+    public int? ContextTokenLimit { get; init; }
 }

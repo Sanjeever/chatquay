@@ -36,6 +36,7 @@ public sealed class ChatQuayDbContext(DbContextOptions<ChatQuayDbContext> option
             entity.Property(assistant => assistant.Temperature).HasColumnName("temperature");
             entity.Property(assistant => assistant.TopP).HasColumnName("top_p");
             entity.Property(assistant => assistant.MaxOutputTokens).HasColumnName("max_output_tokens");
+            entity.Property(assistant => assistant.ContextTokenLimit).HasColumnName("context_token_limit");
             entity.Property(assistant => assistant.CreatedAt).HasColumnName("created_at").HasConversion(DateTimeOffsetConverter);
             entity.Property(assistant => assistant.UpdatedAt).HasColumnName("updated_at").HasConversion(DateTimeOffsetConverter);
             entity.HasIndex(assistant => assistant.UpdatedAt);
@@ -71,6 +72,7 @@ public sealed class ChatQuayDbContext(DbContextOptions<ChatQuayDbContext> option
             entity.Property(conversation => conversation.Temperature).HasColumnName("temperature");
             entity.Property(conversation => conversation.TopP).HasColumnName("top_p");
             entity.Property(conversation => conversation.MaxOutputTokens).HasColumnName("max_output_tokens");
+            entity.Property(conversation => conversation.ContextTokenLimit).HasColumnName("context_token_limit");
             entity.Property(conversation => conversation.IsConfigured).HasColumnName("is_configured");
             entity.HasIndex(conversation => conversation.UpdatedAt);
             entity.HasMany(conversation => conversation.Messages)

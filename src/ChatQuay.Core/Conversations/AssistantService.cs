@@ -9,6 +9,7 @@ public enum AssistantValidationError
     TemperatureOutOfRange,
     TopPOutOfRange,
     MaxOutputTokensOutOfRange,
+    ContextTokenLimitOutOfRange,
 }
 
 public sealed class AssistantValidationException(AssistantValidationError error)
@@ -54,6 +55,11 @@ public sealed class AssistantService(IAssistantRepository repository)
             throw new AssistantValidationException(AssistantValidationError.MaxOutputTokensOutOfRange);
         }
 
+        if (draft.ContextTokenLimit is <= 0)
+        {
+            throw new AssistantValidationException(AssistantValidationError.ContextTokenLimitOutOfRange);
+        }
+
         var existing = Guid.TryParse(draft.Id, out var id)
             ? await repository.GetAsync(id, cancellationToken).ConfigureAwait(false)
             : null;
@@ -69,7 +75,10 @@ public sealed class AssistantService(IAssistantRepository repository)
             draft.TopP,
             draft.MaxOutputTokens,
             existing?.CreatedAt ?? now,
-            now);
+            now)
+        {
+            ContextTokenLimit = draft.ContextTokenLimit,
+        };
 
         await repository.SaveAsync(assistant, cancellationToken).ConfigureAwait(false);
         return assistant;

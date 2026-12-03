@@ -449,6 +449,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 Temperature = conversation.Temperature,
                 TopP = conversation.TopP,
                 MaxOutputTokens = conversation.MaxOutputTokens,
+                ContextTokenLimit = conversation.ContextTokenLimit,
             };
 
             var stopwatch = Stopwatch.StartNew();
@@ -626,7 +627,10 @@ public sealed partial class ChatViewModel : ObservableObject
             assistant?.SystemPrompt ?? string.Empty,
             assistant?.Temperature,
             assistant?.TopP,
-            assistant?.MaxOutputTokens);
+            assistant?.MaxOutputTokens)
+        {
+            ContextTokenLimit = assistant?.ContextTokenLimit,
+        };
 
         await _conversationService.UpdateConfigAsync(conversation.Id, config, cancellationToken).ConfigureAwait(true);
 
@@ -639,6 +643,7 @@ public sealed partial class ChatViewModel : ObservableObject
             Temperature = config.Temperature,
             TopP = config.TopP,
             MaxOutputTokens = config.MaxOutputTokens,
+            ContextTokenLimit = config.ContextTokenLimit,
             IsConfigured = true,
         };
     }
@@ -957,7 +962,10 @@ public sealed partial class ChatViewModel : ObservableObject
                     conversation.SystemPrompt,
                     conversation.Temperature,
                     conversation.TopP,
-                    conversation.MaxOutputTokens);
+                    conversation.MaxOutputTokens)
+                {
+                    ContextTokenLimit = conversation.ContextTokenLimit,
+                };
 
                 await _conversationService.UpdateConfigAsync(conversation.Id, config).ConfigureAwait(true);
                 _currentConversation = conversation with { ProviderId = providerId, ModelId = model };
@@ -986,7 +994,10 @@ public sealed partial class ChatViewModel : ObservableObject
                     conversation.SystemPrompt,
                     conversation.Temperature,
                     conversation.TopP,
-                    conversation.MaxOutputTokens);
+                    conversation.MaxOutputTokens)
+                {
+                    ContextTokenLimit = conversation.ContextTokenLimit,
+                };
 
                 await _conversationService.UpdateConfigAsync(conversation.Id, config).ConfigureAwait(true);
                 _currentConversation = conversation with { ModelId = model };
