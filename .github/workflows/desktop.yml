@@ -19,6 +19,7 @@ jobs:
         with:
           version: '6.8.3'
           arch: ${{ matrix.arch }}
+          modules: qtimageformats
           cache: true
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

@@ -30,7 +30,21 @@ install(DIRECTORY "${qt_data_root}/sbom/" DESTINATION "${notice_dir}/sbom" OPTIO
     FILES_MATCHING PATTERN "qtbase*.spdx" PATTERN "qtdeclarative*.spdx" PATTERN "qtimageformats*.spdx"
     PATTERN "qtshadertools*.spdx" PATTERN "qtsvg*.spdx" PATTERN "qttranslations*.spdx")
 if(NOT CMAKE_CROSSCOMPILING)
-    qt_generate_deploy_qml_app_script(TARGET ChatQuay OUTPUT_SCRIPT deploy_script)
+    if(APPLE)
+        # Deploy the SQLite driver and OS TLS backend without pulling in third-party database clients.
+        set(mac_plugins platforms/libqcocoa.dylib sqldrivers/libqsqlite.dylib
+            tls/libqsecuretransportbackend.dylib imageformats/libqgif.dylib
+            imageformats/libqjpeg.dylib imageformats/libqwebp.dylib)
+        file(GLOB reachability RELATIVE "${qt_data_root}/plugins" "${qt_data_root}/plugins/networkinformation/libq*network*.dylib")
+        list(APPEND mac_plugins ${reachability})
+        set(deploy_options DEPLOY_TOOL_OPTIONS -no-plugins -codesign=-)
+        foreach(plugin IN LISTS mac_plugins)
+            get_filename_component(group "${plugin}" DIRECTORY)
+            install(FILES "${qt_data_root}/plugins/${plugin}" DESTINATION "ChatQuay.app/Contents/PlugIns/${group}")
+            list(APPEND deploy_options "-executable=ChatQuay.app/Contents/PlugIns/${plugin}")
+        endforeach()
+    endif()
+    qt_generate_deploy_qml_app_script(TARGET ChatQuay OUTPUT_SCRIPT deploy_script ${deploy_options})
     install(SCRIPT ${deploy_script})
 elseif(MINGW)
     find_path(qt_target_data NAMES qml/QtQuick/qmldir
