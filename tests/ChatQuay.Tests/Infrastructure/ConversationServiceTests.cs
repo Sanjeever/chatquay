@@ -25,6 +25,25 @@ public sealed class ConversationServiceTests
     }
 
     [Fact]
+    public async Task UpdatingUserMessageRemovesFollowingMessages()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var repository = new ConversationRepository(database.Factory);
+        var service = new ConversationService(repository);
+
+        var conversation = await service.CreateAsync();
+        var user = await service.AppendUserMessageAsync(conversation, "original", null);
+        await service.AppendAssistantMessageAsync(conversation.Id, "reply", "m", null);
+        await service.AppendUserMessageAsync(conversation, "next", null);
+
+        await service.UpdateUserMessageAsync(conversation.Id, user.Id, "edited");
+
+        var loaded = await service.GetAsync(conversation.Id);
+        Assert.Single(loaded!.Messages);
+        Assert.Equal("edited", loaded.Messages[0].Text);
+    }
+
+    [Fact]
     public async Task TruncatesLongTitles()
     {
         await using var database = await TestDatabase.CreateAsync();

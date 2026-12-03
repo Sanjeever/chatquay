@@ -116,6 +116,27 @@ public sealed class ConversationRepositoryTests
     }
 
     [Fact]
+    public async Task DeletesMessagesFromTargetOnward()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var repository = new ConversationRepository(database.Factory);
+
+        var conversation = await repository.CreateAsync();
+        var first = await repository.AppendMessageAsync(conversation.Id, MessageRole.User, [new TextContentPart("one")], null, null);
+        var second = await repository.AppendMessageAsync(conversation.Id, MessageRole.Assistant, [new TextContentPart("two")], null, null);
+        await repository.AppendMessageAsync(conversation.Id, MessageRole.User, [new TextContentPart("three")], null, null);
+
+        await repository.DeleteMessagesFromAsync(conversation.Id, second.Id, includeMessage: false);
+        var afterTail = await repository.GetAsync(conversation.Id);
+        Assert.Equal(2, afterTail!.Messages.Count);
+
+        await repository.DeleteMessagesFromAsync(conversation.Id, second.Id, includeMessage: true);
+        var afterTarget = await repository.GetAsync(conversation.Id);
+        Assert.Single(afterTarget!.Messages);
+        Assert.Equal(first.Id, afterTarget.Messages[0].Id);
+    }
+
+    [Fact]
     public async Task DeleteRemovesConversationAndMessages()
     {
         await using var database = await TestDatabase.CreateAsync();

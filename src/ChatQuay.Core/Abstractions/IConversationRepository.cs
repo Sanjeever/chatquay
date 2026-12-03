@@ -32,4 +32,10 @@ public interface IConversationRepository
         IReadOnlyList<ContentPart> content,
         TokenUsage? usage,
         CancellationToken cancellationToken = default);
+
+    Task DeleteMessagesFromAsync(
+        Guid conversationId,
+        Guid messageId,
+        bool includeMessage,
+        CancellationToken cancellationToken = default);
 }

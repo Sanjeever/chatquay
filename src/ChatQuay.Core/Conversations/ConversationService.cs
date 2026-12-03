@@ -33,6 +33,40 @@ public sealed class ConversationService(IConversationRepository repository)
         repository.UpdateConfigAsync(conversationId, config, cancellationToken);
 
     /// <summary>
+    /// Updates a user message and removes every message that followed it.
+    /// </summary>
+    public async Task UpdateUserMessageAsync(
+        Guid conversationId,
+        Guid messageId,
+        string text,
+        CancellationToken cancellationToken = default)
+    {
+        await repository.UpdateMessageAsync(
+            messageId,
+            [new TextContentPart(text)],
+            usage: null,
+            cancellationToken).ConfigureAwait(false);
+
+        await repository.DeleteMessagesFromAsync(
+            conversationId,
+            messageId,
+            includeMessage: false,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task DeleteFromMessageAsync(
+        Guid conversationId,
+        Guid messageId,
+        CancellationToken cancellationToken = default) =>
+        repository.DeleteMessagesFromAsync(conversationId, messageId, includeMessage: true, cancellationToken);
+
+    public Task DeleteAfterMessageAsync(
+        Guid conversationId,
+        Guid messageId,
+        CancellationToken cancellationToken = default) =>
+        repository.DeleteMessagesFromAsync(conversationId, messageId, includeMessage: false, cancellationToken);
+
+    /// <summary>
     /// Appends a user message and, if the conversation has no title yet,
     /// derives one from the message text.
     /// </summary>

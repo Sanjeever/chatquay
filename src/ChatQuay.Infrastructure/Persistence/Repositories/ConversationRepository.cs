@@ -166,6 +166,42 @@ public sealed class ConversationRepository(IDbContextFactory<ChatQuayDbContext> 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task DeleteMessagesFromAsync(
+        Guid conversationId,
+        Guid messageId,
+        bool includeMessage,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var target = await db.Messages
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                message => message.Id == messageId && message.ConversationId == conversationId,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (target is null)
+        {
+            return;
+        }
+
+        var query = db.Messages.Where(message => message.ConversationId == conversationId);
+        query = includeMessage
+            ? query.Where(message => message.Sequence >= target.Sequence)
+            : query.Where(message => message.Sequence > target.Sequence);
+
+        await query.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+
+        var conversation = await db.Conversations
+            .SingleOrDefaultAsync(row => row.Id == conversationId, cancellationToken)
+            .ConfigureAwait(false);
+        if (conversation is not null)
+        {
+            conversation.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static Conversation MapConversation(ConversationEntity entity, IReadOnlyList<Message> messages) =>
         new(entity.Id, entity.Title, entity.CreatedAt, entity.UpdatedAt, messages)
         {
