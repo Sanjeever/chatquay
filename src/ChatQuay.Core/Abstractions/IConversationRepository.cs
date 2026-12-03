@@ -15,6 +15,8 @@ public interface IConversationRepository
 
     Task UpdateTitleAsync(Guid id, string title, CancellationToken cancellationToken = default);
 
+    Task UpdateConfigAsync(Guid id, ConversationConfig config, CancellationToken cancellationToken = default);
+
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<Message> AppendMessageAsync(

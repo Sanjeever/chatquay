@@ -20,8 +20,27 @@ public sealed class ChatQuayDbContext(DbContextOptions<ChatQuayDbContext> option
 
     public DbSet<SettingEntity> Settings => Set<SettingEntity>();
 
+    public DbSet<AssistantEntity> Assistants => Set<AssistantEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AssistantEntity>(entity =>
+        {
+            entity.ToTable("assistants");
+            entity.HasKey(assistant => assistant.Id);
+            entity.Property(assistant => assistant.Id).HasColumnName("id");
+            entity.Property(assistant => assistant.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
+            entity.Property(assistant => assistant.SystemPrompt).HasColumnName("system_prompt").IsRequired();
+            entity.Property(assistant => assistant.ProviderId).HasColumnName("provider_id").HasMaxLength(64);
+            entity.Property(assistant => assistant.Model).HasColumnName("model").HasMaxLength(200);
+            entity.Property(assistant => assistant.Temperature).HasColumnName("temperature");
+            entity.Property(assistant => assistant.TopP).HasColumnName("top_p");
+            entity.Property(assistant => assistant.MaxOutputTokens).HasColumnName("max_output_tokens");
+            entity.Property(assistant => assistant.CreatedAt).HasColumnName("created_at").HasConversion(DateTimeOffsetConverter);
+            entity.Property(assistant => assistant.UpdatedAt).HasColumnName("updated_at").HasConversion(DateTimeOffsetConverter);
+            entity.HasIndex(assistant => assistant.UpdatedAt);
+        });
+
         modelBuilder.Entity<ProviderEntity>(entity =>
         {
             entity.ToTable("providers");
@@ -45,6 +64,14 @@ public sealed class ChatQuayDbContext(DbContextOptions<ChatQuayDbContext> option
             entity.Property(conversation => conversation.Title).HasColumnName("title").HasMaxLength(200).IsRequired();
             entity.Property(conversation => conversation.CreatedAt).HasColumnName("created_at").HasConversion(DateTimeOffsetConverter);
             entity.Property(conversation => conversation.UpdatedAt).HasColumnName("updated_at").HasConversion(DateTimeOffsetConverter);
+            entity.Property(conversation => conversation.AssistantId).HasColumnName("assistant_id");
+            entity.Property(conversation => conversation.ProviderId).HasColumnName("provider_id").HasMaxLength(64);
+            entity.Property(conversation => conversation.ModelId).HasColumnName("model_id").HasMaxLength(200);
+            entity.Property(conversation => conversation.SystemPrompt).HasColumnName("system_prompt");
+            entity.Property(conversation => conversation.Temperature).HasColumnName("temperature");
+            entity.Property(conversation => conversation.TopP).HasColumnName("top_p");
+            entity.Property(conversation => conversation.MaxOutputTokens).HasColumnName("max_output_tokens");
+            entity.Property(conversation => conversation.IsConfigured).HasColumnName("is_configured");
             entity.HasIndex(conversation => conversation.UpdatedAt);
             entity.HasMany(conversation => conversation.Messages)
                 .WithOne(message => message.Conversation)

@@ -76,6 +76,7 @@ public partial class App : Application
         builder.Services.AddChatQuayInfrastructure(paths);
         builder.Services.AddSingleton<ProviderRegistry>();
         builder.Services.AddSingleton<ConversationService>();
+        builder.Services.AddSingleton<AssistantService>();
         builder.Services.AddSingleton<ChatGenerationService>();
         builder.Services.AddSingleton<ProviderService>();
         builder.Services.AddSingleton<AppSettingsService>();

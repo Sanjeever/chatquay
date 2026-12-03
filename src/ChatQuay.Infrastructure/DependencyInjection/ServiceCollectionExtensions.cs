@@ -31,6 +31,7 @@ public static class ServiceCollectionExtensions
             options.UseSqlite($"Data Source={paths.DatabasePath}"));
 
         services.AddSingleton<IConversationRepository, ConversationRepository>();
+        services.AddSingleton<IAssistantRepository, AssistantRepository>();
         services.AddSingleton<IProviderRepository, ProviderRepository>();
         services.AddSingleton<ISettingsRepository, SettingsRepository>();
         services.AddSingleton<DatabaseInitializer>();

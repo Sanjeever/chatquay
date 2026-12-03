@@ -72,6 +72,28 @@ public sealed class ConversationRepository(IDbContextFactory<ChatQuayDbContext> 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task UpdateConfigAsync(Guid id, ConversationConfig config, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var entity = await db.Conversations.SingleOrDefaultAsync(conversation => conversation.Id == id, cancellationToken).ConfigureAwait(false);
+        if (entity is null)
+        {
+            return;
+        }
+
+        entity.AssistantId = config.AssistantId;
+        entity.ProviderId = config.ProviderId;
+        entity.ModelId = config.ModelId;
+        entity.SystemPrompt = config.SystemPrompt;
+        entity.Temperature = config.Temperature;
+        entity.TopP = config.TopP;
+        entity.MaxOutputTokens = config.MaxOutputTokens;
+        entity.IsConfigured = true;
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
@@ -145,7 +167,17 @@ public sealed class ConversationRepository(IDbContextFactory<ChatQuayDbContext> 
     }
 
     private static Conversation MapConversation(ConversationEntity entity, IReadOnlyList<Message> messages) =>
-        new(entity.Id, entity.Title, entity.CreatedAt, entity.UpdatedAt, messages);
+        new(entity.Id, entity.Title, entity.CreatedAt, entity.UpdatedAt, messages)
+        {
+            AssistantId = entity.AssistantId,
+            ProviderId = entity.ProviderId,
+            ModelId = entity.ModelId,
+            SystemPrompt = entity.SystemPrompt,
+            Temperature = entity.Temperature,
+            TopP = entity.TopP,
+            MaxOutputTokens = entity.MaxOutputTokens,
+            IsConfigured = entity.IsConfigured,
+        };
 
     private static Message MapMessage(MessageEntity entity) =>
         new(

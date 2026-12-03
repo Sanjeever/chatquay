@@ -85,6 +85,37 @@ public sealed class ConversationRepositoryTests
     }
 
     [Fact]
+    public async Task PersistsConversationConfigSnapshot()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var repository = new ConversationRepository(database.Factory);
+
+        var conversation = await repository.CreateAsync();
+        var assistantId = Guid.NewGuid();
+        var config = new ConversationConfig(
+            assistantId,
+            "p1",
+            "m1",
+            "Be concise.",
+            0.5,
+            0.8,
+            1024);
+
+        await repository.UpdateConfigAsync(conversation.Id, config);
+        var loaded = await repository.GetAsync(conversation.Id);
+
+        Assert.NotNull(loaded);
+        Assert.True(loaded!.IsConfigured);
+        Assert.Equal(assistantId, loaded.AssistantId);
+        Assert.Equal("p1", loaded.ProviderId);
+        Assert.Equal("m1", loaded.ModelId);
+        Assert.Equal("Be concise.", loaded.SystemPrompt);
+        Assert.Equal(0.5, loaded.Temperature);
+        Assert.Equal(0.8, loaded.TopP);
+        Assert.Equal(1024, loaded.MaxOutputTokens);
+    }
+
+    [Fact]
     public async Task DeleteRemovesConversationAndMessages()
     {
         await using var database = await TestDatabase.CreateAsync();
