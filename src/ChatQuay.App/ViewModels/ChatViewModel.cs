@@ -379,7 +379,7 @@ public sealed partial class ChatViewModel : ObservableObject
         Conversation conversation,
         ProviderConfig provider,
         string model,
-        string userText,
+        string? userText,
         CancellationToken cancellationToken)
     {
         var buffer = new StringBuilder();
@@ -395,27 +395,34 @@ public sealed partial class ChatViewModel : ObservableObject
                 .ConfigureAwait(true);
             OnPropertyChanged(nameof(CanEditConversationSetup));
 
-            Message userMessage;
-            try
+            if (userText is not null)
             {
-                userMessage = await _conversationService
-                    .AppendUserMessageAsync(conversation, userText, model)
-                    .ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to persist the user message.");
-                ShowError(_localizer.Get("ErrorSaveFailed"));
-                return;
-            }
+                Message userMessage;
+                try
+                {
+                    userMessage = await _conversationService
+                        .AppendUserMessageAsync(conversation, userText, model)
+                        .ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to persist the user message.");
+                    ShowError(_localizer.Get("ErrorSaveFailed"));
+                    return;
+                }
 
-            _currentConversation = conversation with
+                _currentConversation = conversation with
+                {
+                    Messages = [.. conversation.Messages, userMessage],
+                    Title = string.IsNullOrWhiteSpace(conversation.Title)
+                        ? ConversationTitles.FromUserText(userText)
+                        : conversation.Title,
+                };
+            }
+            else
             {
-                Messages = [.. conversation.Messages, userMessage],
-                Title = string.IsNullOrWhiteSpace(conversation.Title)
-                    ? ConversationTitles.FromUserText(userText)
-                    : conversation.Title,
-            };
+                _currentConversation = conversation;
+            }
 
             ConversationTitle = DisplayTitle(_currentConversation);
             if (SelectedConversation is { } item)
@@ -722,6 +729,154 @@ public sealed partial class ChatViewModel : ObservableObject
             {
                 _suppressSelectionSync = false;
             }
+        }
+    }
+
+    public Message? FindMessage(string messageId) =>
+        Guid.TryParseExact(messageId, "N", out var id)
+            ? _currentConversation?.Messages.FirstOrDefault(message => message.Id == id)
+            : null;
+
+    public async Task RegenerateAsync(string messageId)
+    {
+        if (IsGenerating || _currentConversation is not { } conversation)
+        {
+            return;
+        }
+
+        var message = FindMessage(messageId);
+        if (message is null)
+        {
+            ShowError(_localizer.Get("ErrorMessageNotFound"));
+            return;
+        }
+
+        try
+        {
+            if (message.Role == MessageRole.User)
+            {
+                await _conversationService.DeleteAfterMessageAsync(conversation.Id, message.Id).ConfigureAwait(true);
+            }
+            else
+            {
+                await _conversationService.DeleteFromMessageAsync(conversation.Id, message.Id).ConfigureAwait(true);
+            }
+
+            await GenerateFromConversationAsync(conversation.Id).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to regenerate a message.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    public async Task EditAndRegenerateAsync(string messageId, string text)
+    {
+        if (IsGenerating || _currentConversation is not { } conversation)
+        {
+            return;
+        }
+
+        var message = FindMessage(messageId);
+        if (message is null || message.Role != MessageRole.User)
+        {
+            ShowError(_localizer.Get("ErrorMessageNotFound"));
+            return;
+        }
+
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _conversationService
+                .UpdateUserMessageAsync(conversation.Id, message.Id, trimmed)
+                .ConfigureAwait(true);
+            await GenerateFromConversationAsync(conversation.Id).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to edit a message.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    public async Task DeleteFromMessageAsync(string messageId)
+    {
+        if (IsGenerating || _currentConversation is not { } conversation)
+        {
+            return;
+        }
+
+        var message = FindMessage(messageId);
+        if (message is null)
+        {
+            ShowError(_localizer.Get("ErrorMessageNotFound"));
+            return;
+        }
+
+        try
+        {
+            await _conversationService
+                .DeleteFromMessageAsync(conversation.Id, message.Id)
+                .ConfigureAwait(true);
+
+            var reloaded = await _conversationService.GetAsync(conversation.Id).ConfigureAwait(true);
+            if (reloaded is null)
+            {
+                return;
+            }
+
+            _currentConversation = reloaded;
+            ConversationTitle = DisplayTitle(reloaded);
+            RaiseConversationLoaded(BuildDocument(reloaded.Messages));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to delete a message.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    private async Task GenerateFromConversationAsync(Guid conversationId)
+    {
+        var conversation = await _conversationService.GetAsync(conversationId).ConfigureAwait(true);
+        if (conversation is null || conversation.Messages.Count == 0)
+        {
+            return;
+        }
+
+        _currentConversation = conversation;
+        ConversationTitle = DisplayTitle(conversation);
+        ApplyConversationSelection(conversation);
+        RaiseConversationLoaded(BuildDocument(conversation.Messages));
+
+        var provider = conversation.ProviderId is { } providerId
+            ? Providers.FirstOrDefault(candidate => candidate.Id == providerId)
+            : SelectedProvider;
+        var model = conversation.ModelId ?? SelectedModel;
+
+        if (provider is null || string.IsNullOrWhiteSpace(model))
+        {
+            ShowError(_localizer.Get("ErrorNoProviderSelected"));
+            return;
+        }
+
+        IsGenerating = true;
+        _generationCts = new CancellationTokenSource();
+        try
+        {
+            await StreamReplyAsync(conversation, provider, model, userText: null, _generationCts.Token)
+                .ConfigureAwait(true);
+        }
+        finally
+        {
+            _generationCts.Dispose();
+            _generationCts = null;
         }
     }
 

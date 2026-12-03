@@ -304,6 +304,33 @@
   <data name="ProviderValidationDefaultModelRequired" xml:space="preserve">
     <value>请输入默认模型。</value>
   </data>
+  <data name="MessageActionCopy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="MessageActionEdit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="MessageActionRegenerate" xml:space="preserve">
+    <value>重新生成</value>
+  </data>
+  <data name="MessageActionDelete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="EditMessageTitle" xml:space="preserve">
+    <value>编辑消息</value>
+  </data>
+  <data name="EditMessageSendButton.Content" xml:space="preserve">
+    <value>保存并重新发送</value>
+  </data>
+  <data name="DeleteMessageTitle" xml:space="preserve">
+    <value>删除消息？</value>
+  </data>
+  <data name="DeleteMessageMessage" xml:space="preserve">
+    <value>这条消息及其之后的内容都会被删除。</value>
+  </data>
+  <data name="ErrorMessageNotFound" xml:space="preserve">
+    <value>找不到该消息。</value>
+  </data>
   <data name="AssistantPicker.PlaceholderText" xml:space="preserve">
     <value>助手</value>
   </data>

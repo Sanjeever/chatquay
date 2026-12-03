@@ -18,6 +18,8 @@ public sealed record DisplayDocument(IReadOnlyList<DisplayMessage> Messages);
 
 public sealed record StreamingUpdate(string Html, string ReasoningHtml);
 
+public sealed record ChatMessageAction(string Action, string MessageId);
+
 public sealed partial class ConversationListItem : ObservableObject
 {
     public ConversationListItem(Guid id, string title, string updatedLabel)

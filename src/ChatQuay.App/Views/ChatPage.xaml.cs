@@ -55,6 +55,7 @@ public sealed partial class ChatPage : Page
         viewModel.StreamingRemoved += OnStreamingRemoved;
         viewModel.ErrorOccurred += OnErrorOccurred;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ChatWeb.MessageActionRequested += OnMessageActionRequested;
 
         Loaded += OnLoaded;
     }
@@ -71,6 +72,11 @@ public sealed partial class ChatPage : Page
 
             ChatWeb.SetTheme(_settings.Current.Theme);
             await ChatWeb.SetLanguageAsync(_settings.Current.Language.ToCultureCode());
+            await ChatWeb.SetActionLabelsAsync(
+                _localizer.Get("MessageActionCopy"),
+                _localizer.Get("MessageActionEdit"),
+                _localizer.Get("MessageActionRegenerate"),
+                _localizer.Get("MessageActionDelete"));
 
             if (!_initialized)
             {
@@ -130,6 +136,81 @@ public sealed partial class ChatPage : Page
         ErrorInfoBar.Title = _localizer.Get("ErrorTitle");
         ErrorInfoBar.Message = message;
         ErrorInfoBar.IsOpen = true;
+    }
+
+    private async void OnMessageActionRequested(object? sender, ChatMessageAction action)
+    {
+        if (ViewModel.IsGenerating)
+        {
+            return;
+        }
+
+        switch (action.Action)
+        {
+            case "edit":
+                await EditMessageAsync(action.MessageId);
+                break;
+            case "regenerate":
+                await ViewModel.RegenerateAsync(action.MessageId);
+                break;
+            case "delete":
+                await DeleteMessageAsync(action.MessageId);
+                break;
+        }
+    }
+
+    private async Task EditMessageAsync(string messageId)
+    {
+        var message = ViewModel.FindMessage(messageId);
+        if (message is null)
+        {
+            OnErrorOccurred(this, _localizer.Get("ErrorMessageNotFound"));
+            return;
+        }
+
+        var input = new TextBox
+        {
+            Text = message.Text,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 120,
+            MaxHeight = 320,
+        };
+
+        var dialog = new ContentDialog
+        {
+            Title = _localizer.Get("EditMessageTitle"),
+            Content = input,
+            PrimaryButtonText = _localizer.Get("EditMessageSendButton.Content"),
+            CloseButtonText = _localizer.Get("CancelButton.Content"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+        {
+            await ViewModel.EditAndRegenerateAsync(messageId, input.Text);
+        }
+    }
+
+    private async Task DeleteMessageAsync(string messageId)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = _localizer.Get("DeleteMessageTitle"),
+            Content = new TextBlock
+            {
+                Text = _localizer.Get("DeleteMessageMessage"),
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = _localizer.Get("DeleteButton.Content"),
+            CloseButtonText = _localizer.Get("CancelButton.Content"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+        {
+            await ViewModel.DeleteFromMessageAsync(messageId);
+        }
     }
 
     private async Task RunRendererAsync(Func<Task> action)

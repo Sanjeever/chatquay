@@ -68,6 +68,12 @@ public sealed partial class ChatWebView : UserControl
     public Task SetLanguageAsync(string languageCode) =>
         ExecuteScriptAsync($"window.chatquay.setLanguage({JsString(languageCode)});");
 
+    public Task SetActionLabelsAsync(string copy, string edit, string regenerate, string delete) =>
+        ExecuteScriptAsync(
+            $"window.chatquay.setActionLabels({JsString(copy)}, {JsString(edit)}, {JsString(regenerate)}, {JsString(delete)});");
+
+    public event EventHandler<ChatMessageAction>? MessageActionRequested;
+
     private async Task InitializeCoreAsync(string webAssetsDirectory, string userDataDirectory)
     {
         if (!Directory.Exists(webAssetsDirectory))
@@ -108,7 +114,7 @@ public sealed partial class ChatWebView : UserControl
 
             core.Settings.AreDefaultScriptDialogsEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.IsWebMessageEnabled = true;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
@@ -127,6 +133,7 @@ public sealed partial class ChatWebView : UserControl
             core.NewWindowRequested += OnNewWindowRequested;
             core.PermissionRequested += OnPermissionRequested;
             core.DownloadStarting += OnDownloadStarting;
+            core.WebMessageReceived += OnWebMessageReceived;
 
             core.SetVirtualHostNameToFolderMapping(
                 "chatquay.local",
@@ -200,6 +207,43 @@ public sealed partial class ChatWebView : UserControl
     {
         args.Cancel = true;
         args.Handled = true;
+    }
+
+    private void OnWebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        // The page is local and CSP-restricted. Only accept the small action
+        // protocol from the virtual host; everything else is ignored.
+        if (!args.Source.StartsWith(VirtualHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(args.WebMessageAsJson);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("type", out var type) ||
+                type.GetString() != "message-action" ||
+                !root.TryGetProperty("action", out var actionElement) ||
+                !root.TryGetProperty("id", out var idElement))
+            {
+                return;
+            }
+
+            var action = actionElement.GetString();
+            var messageId = idElement.GetString();
+            if (action is not ("edit" or "regenerate" or "delete") || string.IsNullOrWhiteSpace(messageId))
+            {
+                return;
+            }
+
+            MessageActionRequested?.Invoke(this, new ChatMessageAction(action, messageId));
+        }
+        catch (JsonException)
+        {
+            // Malformed messages from the local page are ignored.
+        }
     }
 
     private static void OpenExternal(string uriString)

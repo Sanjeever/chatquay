@@ -3,6 +3,12 @@
 
   const messagesElement = document.getElementById('messages');
   let autoScroll = true;
+  let actionLabels = {
+    copy: 'Copy',
+    edit: 'Edit',
+    regenerate: 'Regenerate',
+    delete: 'Delete'
+  };
 
   function isNearBottom() {
     return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
@@ -129,16 +135,44 @@
     }
   }
 
+  function buildActions(isUser) {
+    const actions = document.createElement('div');
+    actions.className = 'message-actions';
+
+    const definitions = [['copy', actionLabels.copy]];
+    if (isUser) {
+      definitions.push(['edit', actionLabels.edit]);
+    } else {
+      definitions.push(['regenerate', actionLabels.regenerate]);
+    }
+    definitions.push(['delete', actionLabels.delete]);
+
+    definitions.forEach(function (definition) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.action = definition[0];
+      button.textContent = definition[1];
+      actions.appendChild(button);
+    });
+
+    return actions;
+  }
+
   function createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel) {
     const article = document.createElement('article');
     article.id = 'msg-' + id;
     article.className = 'message ' + (roleClass === 'user' ? 'user' : 'assistant');
+    article.dataset.messageId = id;
     article.dataset.reasoningLabel = reasoningLabel || '';
     if (streaming) {
       article.classList.add('streaming');
     }
 
-    article.appendChild(buildHeader(roleLabel, meta));
+    const header = buildHeader(roleLabel, meta);
+    if (!streaming) {
+      header.appendChild(buildActions(roleClass === 'user'));
+    }
+    article.appendChild(header);
 
     if (reasoningHtml) {
       article.appendChild(createReasoning(reasoningHtml, reasoningLabel, streaming));
@@ -152,6 +186,59 @@
     return article;
   }
 
+  function fallbackCopy(text) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      document.execCommand('copy');
+    } finally {
+      area.remove();
+    }
+  }
+
+  function copyMessage(article) {
+    const body = article.querySelector('.markdown');
+    const text = body ? body.innerText : '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(function () {
+        fallbackCopy(text);
+      });
+      return;
+    }
+
+    fallbackCopy(text);
+  }
+
+  messagesElement.addEventListener('click', function (event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) {
+      return;
+    }
+
+    const article = button.closest('.message');
+    if (!article) {
+      return;
+    }
+
+    const action = button.dataset.action;
+    if (action === 'copy') {
+      copyMessage(article);
+      return;
+    }
+
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage({
+        type: 'message-action',
+        action: action,
+        id: article.dataset.messageId
+      });
+    }
+  });
+
   window.chatquay = {
     clear() {
       messagesElement.replaceChildren();
@@ -160,6 +247,22 @@
 
     setLanguage(language) {
       document.documentElement.lang = language || 'en-US';
+    },
+
+    setActionLabels(copy, edit, regenerate, remove) {
+      actionLabels = {
+        copy: copy || actionLabels.copy,
+        edit: edit || actionLabels.edit,
+        regenerate: regenerate || actionLabels.regenerate,
+        delete: remove || actionLabels.delete
+      };
+
+      messagesElement.querySelectorAll('.message-actions button').forEach(function (button) {
+        const label = actionLabels[button.dataset.action];
+        if (label) {
+          button.textContent = label;
+        }
+      });
     },
 
     addMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel) {

@@ -304,6 +304,33 @@
   <data name="ProviderValidationDefaultModelRequired" xml:space="preserve">
     <value>Enter a default model.</value>
   </data>
+  <data name="MessageActionCopy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="MessageActionEdit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="MessageActionRegenerate" xml:space="preserve">
+    <value>Regenerate</value>
+  </data>
+  <data name="MessageActionDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="EditMessageTitle" xml:space="preserve">
+    <value>Edit message</value>
+  </data>
+  <data name="EditMessageSendButton.Content" xml:space="preserve">
+    <value>Save and resend</value>
+  </data>
+  <data name="DeleteMessageTitle" xml:space="preserve">
+    <value>Delete message?</value>
+  </data>
+  <data name="DeleteMessageMessage" xml:space="preserve">
+    <value>This message and everything after it will be removed.</value>
+  </data>
+  <data name="ErrorMessageNotFound" xml:space="preserve">
+    <value>The message could not be found.</value>
+  </data>
   <data name="AssistantPicker.PlaceholderText" xml:space="preserve">
     <value>Assistant</value>
   </data>
