@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 
-ColumnLayout {
+Item {
     id: row
     required property int author
     required property string body
@@ -16,153 +16,220 @@ ColumnLayout {
     signal editRequested(int seq, string value)
     signal regenerateRequested(int seq)
     signal deleteRequested(int seq)
-    spacing: 5
+    readonly property bool outgoing: author === 1
+    implicitHeight: column.implicitHeight + (outgoing ? 22 : 0)
+    TextMetrics {
+        id: measure
+        text: row.outgoing && row.body.length < 100 ? row.body : ""
+        font.pixelSize: 15
+    }
     ListView.onPooled: {
         reasoning.checked = false;
         tools.checked = false;
     }
-    RowLayout {
-        Layout.fillWidth: true
-        Label {
-            text: row.author === 1 ? qsTr("You") : row.author === 2 ? qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
-            font.weight: Font.DemiBold
+    Rectangle {
+        visible: row.outgoing
+        anchors {
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
         }
-        Label {
-            visible: row.tokens > 0
-            text: qsTr("%1 tokens").arg(row.tokens)
-            opacity: 0.65
-        }
-        Item {
+        width: column.width + 28
+        radius: 14
+        color: Theme.selected
+    }
+    ColumnLayout {
+        id: column
+        x: row.outgoing ? row.width - width - 14 : 0
+        y: row.outgoing ? 10 : 0
+        width: row.outgoing ? Math.min(row.width * 0.84 - 28, row.body.length < 100 && !row.images.length && !row.documents.length ? Math.max(96, measure.advanceWidth + 4) : row.width) : row.width
+        spacing: 6
+        RowLayout {
             Layout.fillWidth: true
-        }
-        ToolButton {
-            text: "•••"
-            Accessible.name: qsTr("Message actions")
-            enabled: !backend.busy
-            onClicked: menu.popup()
-            Menu {
-                id: menu
-                MenuItem {
-                    text: qsTr("Copy")
-                    onTriggered: backend.copyText(row.body)
+            spacing: 7
+            Rectangle {
+                visible: !row.outgoing
+                implicitWidth: 25
+                implicitHeight: 25
+                radius: 8
+                color: Theme.selected
+                Glyph {
+                    anchors.centerIn: parent
+                    name: row.author === 2 ? "brand" : "sliders"
+                    width: 17
+                    height: 17
+                    ink: Theme.accent
                 }
-                MenuItem {
-                    text: qsTr("Edit and resend")
-                    visible: row.author === 1
-                    height: visible ? implicitHeight : 0
-                    onTriggered: row.editRequested(row.sequence, row.body)
-                }
-                MenuItem {
-                    text: qsTr("Regenerate")
-                    visible: row.author === 2
-                    height: visible ? implicitHeight : 0
-                    onTriggered: row.regenerateRequested(row.sequence)
-                }
-                MenuItem {
-                    text: qsTr("Delete from here")
-                    onTriggered: row.deleteRequested(row.sequence)
+            }
+            Label {
+                text: row.outgoing ? qsTr("You") : row.author === 2 ? qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
+                font.weight: Font.DemiBold
+                font.pixelSize: 13
+                color: row.outgoing ? Theme.accent : Theme.ink
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+            WorkspaceButton {
+                glyph: "more"
+                implicitHeight: 24
+                hint: qsTr("Message actions")
+                enabled: !backend.busy
+                onClicked: menu.popup()
+                Menu {
+                    id: menu
+                    MenuItem {
+                        text: qsTr("Copy")
+                        onTriggered: backend.copyText(row.body)
+                    }
+                    MenuItem {
+                        text: qsTr("Edit and resend")
+                        visible: row.author === 1
+                        height: visible ? implicitHeight : 0
+                        onTriggered: row.editRequested(row.sequence, row.body)
+                    }
+                    MenuItem {
+                        text: qsTr("Regenerate")
+                        visible: row.author === 2
+                        height: visible ? implicitHeight : 0
+                        onTriggered: row.regenerateRequested(row.sequence)
+                    }
+                    MenuItem {
+                        text: qsTr("Delete from here")
+                        onTriggered: row.deleteRequested(row.sequence)
+                    }
                 }
             }
         }
-    }
-    ToolButton {
-        id: reasoning
-        visible: row.thought.length > 0
-        checkable: true
-        text: qsTr("Reasoning")
-    }
-    TextEdit {
-        visible: reasoning.visible && reasoning.checked
-        Layout.fillWidth: true
-        text: visible ? row.thought : ""
-        textFormat: TextEdit.PlainText
-        readOnly: true
-        selectByMouse: true
-        wrapMode: TextEdit.Wrap
-        color: palette.text
-    }
-    Loader {
-        Layout.fillWidth: true
-        sourceComponent: row.streaming || row.author !== 2 ? plain : formatted
-        Component {
-            id: plain
-            TextEdit {
-                property string content: row.body
-                property int displayed: 0
-                function updateText() {
-                    if (row.streaming && content.length >= displayed)
-                        insert(length, content.slice(displayed));
-                    else
-                        text = content;
-                    displayed = content.length;
-                }
-                onContentChanged: updateText()
-                Component.onCompleted: updateText()
-                textFormat: TextEdit.PlainText
-                readOnly: true
-                wrapMode: TextEdit.Wrap
-                selectByMouse: true
-                color: palette.text
-            }
+        WorkspaceButton {
+            id: reasoning
+            visible: row.thought.length > 0
+            checkable: true
+            glyph: checked ? "chevron" : "right"
+            text: qsTr("Reasoning")
+            implicitHeight: 28
+            foreground: Theme.muted
         }
-        Component {
-            id: formatted
-            TextEdit {
-                id: formattedText
-                objectName: "formattedMessage"
-                readOnly: true
-                selectByMouse: true
-                wrapMode: TextEdit.Wrap
-                color: palette.text
-                property string markdown: row.body
-                Markdown {
-                    id: renderer
-                }
-                Component.onCompleted: renderer.render(textDocument, markdown)
-                onMarkdownChanged: if (renderer)
-                    renderer.render(textDocument, markdown)
-                onLinkActivated: link => backend.openLink(link)
-            }
-        }
-    }
-    Repeater {
-        model: row.documents
-        Label {
-            required property string modelData
-            text: modelData
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
+        TextEdit {
+            visible: reasoning.visible && reasoning.checked
             Layout.fillWidth: true
+            text: visible ? row.thought : ""
+            textFormat: TextEdit.PlainText
+            readOnly: true
+            selectByMouse: true
+            wrapMode: TextEdit.Wrap
+            font.pixelSize: 14
+            color: Theme.muted
         }
-    }
-    Repeater {
-        model: row.images
-        Image {
-            required property string modelData
-            source: modelData
-            sourceSize.width: 640
-            sourceSize.height: 480
-            asynchronous: true
-            cache: false
-            fillMode: Image.PreserveAspectFit
-            Layout.preferredWidth: Math.min(320, row.width)
-            Layout.preferredHeight: Math.min(240, implicitHeight)
+        Loader {
+            visible: row.body.length > 0
+            Layout.fillWidth: true
+            sourceComponent: row.streaming || row.author !== 2 ? plain : formatted
+            Component {
+                id: plain
+                TextEdit {
+                    property string content: row.body
+                    property int displayed: 0
+                    function updateText() {
+                        if (row.streaming && content.length >= displayed)
+                            insert(length, content.slice(displayed));
+                        else
+                            text = content;
+                        displayed = content.length;
+                    }
+                    onContentChanged: updateText()
+                    Component.onCompleted: updateText()
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    color: Theme.ink
+                    font.pixelSize: 15
+                }
+            }
+            Component {
+                id: formatted
+                TextEdit {
+                    id: formattedText
+                    objectName: "formattedMessage"
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    color: Theme.ink
+                    font.pixelSize: 15
+                    property string markdown: row.body
+                    Markdown {
+                        id: renderer
+                    }
+                    Component.onCompleted: renderer.render(textDocument, markdown)
+                    onMarkdownChanged: if (renderer)
+                        renderer.render(textDocument, markdown)
+                    onLinkActivated: link => backend.openLink(link)
+                }
+            }
         }
-    }
-    ToolButton {
-        id: tools
-        visible: row.toolDetails.length > 0
-        checkable: true
-        text: qsTr("Tools")
-    }
-    TextEdit {
-        visible: tools.visible && tools.checked
-        Layout.fillWidth: true
-        text: visible ? row.toolDetails : ""
-        textFormat: TextEdit.PlainText
-        readOnly: true
-        selectByMouse: true
-        wrapMode: TextEdit.Wrap
-        color: palette.text
+        Repeater {
+            model: row.documents
+            Label {
+                required property string modelData
+                text: modelData
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                Layout.fillWidth: true
+            }
+        }
+        Repeater {
+            model: row.images
+            Image {
+                required property string modelData
+                source: modelData
+                sourceSize.width: 640
+                sourceSize.height: 480
+                asynchronous: true
+                cache: false
+                fillMode: Image.PreserveAspectFit
+                Layout.preferredWidth: Math.min(320, row.width)
+                Layout.preferredHeight: Math.min(240, implicitHeight)
+            }
+        }
+        WorkspaceButton {
+            id: tools
+            visible: row.toolDetails.length > 0
+            checkable: true
+            glyph: checked ? "chevron" : "right"
+            text: qsTr("Tools")
+            implicitHeight: 28
+            foreground: Theme.muted
+        }
+        TextEdit {
+            visible: tools.visible && tools.checked
+            Layout.fillWidth: true
+            text: visible ? row.toolDetails : ""
+            textFormat: TextEdit.PlainText
+            readOnly: true
+            selectByMouse: true
+            wrapMode: TextEdit.Wrap
+            font.pixelSize: 13
+            color: Theme.muted
+        }
+        RowLayout {
+            visible: !row.outgoing && (row.body.length > 0 || row.streaming)
+            spacing: 8
+            WorkspaceButton {
+                visible: !row.streaming
+                glyph: "copy"
+                glyphSize: 14
+                implicitHeight: 25
+                hint: qsTr("Copy")
+                foreground: Theme.muted
+                onClicked: backend.copyText(row.body)
+            }
+            Label {
+                visible: row.streaming || row.tokens > 0
+                text: row.streaming ? qsTr("Generating…") : qsTr("%1 tokens").arg(row.tokens)
+                color: Theme.muted
+                font.pixelSize: 12
+            }
+        }
     }
 }

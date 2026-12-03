@@ -220,6 +220,10 @@
         <source>Tools</source>
         <translation>工具调用</translation>
     </message>
+    <message>
+        <source>Generating…</source>
+        <translation>正在生成…</translation>
+    </message>
 </context>
 <context>
     <name>ModelSelector</name>
