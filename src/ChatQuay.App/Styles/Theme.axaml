@@ -1,0 +1,51 @@
+<ResourceDictionary
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#F0F0F2" />
+      <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1B1B1F" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#64646B" />
+      <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#E1E1E4" />
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#12000000" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#0F6CBD" />
+      <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DangerBrush" Color="#C42B1C" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#9D5D00" />
+      <SolidColorBrush x:Key="ErrorBannerBackgroundBrush" Color="#FDE7E9" />
+      <SolidColorBrush x:Key="WarningBannerBackgroundBrush" Color="#FFF4CE" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="AppBackgroundBrush" Color="#1F1F1F" />
+      <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#2B2B2B" />
+      <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F3F3F3" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#ADADB3" />
+      <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#3D3D3D" />
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#18FFFFFF" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#6CB8F6" />
+      <SolidColorBrush x:Key="AccentForegroundBrush" Color="#0B1B2B" />
+      <SolidColorBrush x:Key="DangerBrush" Color="#FF99A4" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#FFD166" />
+      <SolidColorBrush x:Key="ErrorBannerBackgroundBrush" Color="#442726" />
+      <SolidColorBrush x:Key="WarningBannerBackgroundBrush" Color="#433519" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Default">
+      <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#F0F0F2" />
+      <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1B1B1F" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#64646B" />
+      <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#E1E1E4" />
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#12000000" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#0F6CBD" />
+      <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DangerBrush" Color="#C42B1C" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#9D5D00" />
+      <SolidColorBrush x:Key="ErrorBannerBackgroundBrush" Color="#FDE7E9" />
+      <SolidColorBrush x:Key="WarningBannerBackgroundBrush" Color="#FFF4CE" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

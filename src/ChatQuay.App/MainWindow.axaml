@@ -1,0 +1,47 @@
+<Window
+    x:Class="ChatQuay.App.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:ChatQuay.App.Services"
+    Title="{loc:Tr AppTitle}"
+    Width="1180"
+    Height="760"
+    MinWidth="900"
+    MinHeight="560"
+    Background="{DynamicResource AppBackgroundBrush}">
+
+  <Grid ColumnDefinitions="56,*">
+    <Border
+        Grid.Column="0"
+        Padding="8"
+        Background="{DynamicResource LayerFillColorDefaultBrush}"
+        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+        BorderThickness="0,0,1,0">
+      <DockPanel>
+        <StackPanel
+            DockPanel.Dock="Bottom"
+            Spacing="6">
+          <Button
+              x:Name="SettingsButton"
+              Classes="nav"
+              Click="SettingsButton_Click"
+              ToolTip.Tip="{loc:Tr SettingsNavItem.Content}">
+            <Path Classes="navIcon" Data="{StaticResource IconSettings}" />
+          </Button>
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <Button
+              x:Name="ChatButton"
+              Classes="nav active"
+              Click="ChatButton_Click"
+              ToolTip.Tip="{loc:Tr ChatNavItem.Content}">
+            <Path Classes="navIcon" Data="{StaticResource IconChat}" />
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <ContentControl x:Name="ContentHost" Grid.Column="1" />
+  </Grid>
+</Window>

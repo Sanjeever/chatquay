@@ -1,0 +1,14 @@
+<ResourceDictionary
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <StreamGeometry x:Key="IconChat">M4 5 H20 V16 H11 L7 20 V16 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconSettings">M12 8 A4 4 0 1 1 11.99 8 M12 2 V4 M12 20 V22 M2 12 H4 M20 12 H22 M4.9 4.9 L6.3 6.3 M17.7 17.7 L19.1 19.1 M19.1 4.9 L17.7 6.3 M6.3 17.7 L4.9 19.1</StreamGeometry>
+  <StreamGeometry x:Key="IconAdd">M12 5 V19 M5 12 H19</StreamGeometry>
+  <StreamGeometry x:Key="IconAttach">M9 4 V15 A3 3 0 0 0 15 15 V6</StreamGeometry>
+  <StreamGeometry x:Key="IconClose">M6 6 L18 18 M18 6 L6 18</StreamGeometry>
+  <StreamGeometry x:Key="IconEdit">M4 20 L4 16 L16 4 L20 8 L8 20 Z M13 7 L17 11</StreamGeometry>
+  <StreamGeometry x:Key="IconDelete">M4 6 H20 M9 6 V4 H15 V6 M6 6 L7 20 H17 L18 6 M10 10 V17 M14 10 V17</StreamGeometry>
+  <StreamGeometry x:Key="IconRefresh">M20 12 A8 8 0 1 1 17.7 6.4 M20 4 V10 H14</StreamGeometry>
+  <StreamGeometry x:Key="IconMore">M5 12 A1.6 1.6 0 1 1 4.99 12 M12 12 A1.6 1.6 0 1 1 11.99 12 M19 12 A1.6 1.6 0 1 1 18.99 12</StreamGeometry>
+</ResourceDictionary>

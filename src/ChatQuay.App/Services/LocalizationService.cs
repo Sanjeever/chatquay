@@ -1,33 +1,23 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
+using System.Resources;
 using Microsoft.Extensions.Logging;
-using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace ChatQuay.App.Services;
 
 /// <summary>
-/// Reads strings from the app's MRT resources. The default resource context
-/// follows <c>ApplicationLanguages.PrimaryLanguageOverride</c>, which the app
-/// sets from persisted settings before any localized UI is created.
+/// Reads strings from the embedded .resx resources. The current UI culture is
+/// set from persisted settings before any localized UI is created, so the
+/// application still requires a restart after a language change.
 /// </summary>
 public sealed class LocalizationService(ILogger<LocalizationService> logger) : ILocalizer
 {
-    private const int NamedResourceNotFound = unchecked((int)0x80073B17);
-
-    private readonly ResourceLoader _loader = new();
+    private readonly ResourceManager _resources = new(
+        "ChatQuay.App.Strings.Resources",
+        typeof(LocalizationService).Assembly);
 
     public string Get(string key)
     {
-        var value = TryGet(key);
-
-        // MRT stores x:Uid-style keys such as "SaveButton.Content" as a
-        // hierarchy ("SaveButton/Content"). Code that reuses an x:Uid resource
-        // key therefore has to ask for the slash-separated path.
-        if (string.IsNullOrEmpty(value) && key.Contains('.'))
-        {
-            value = TryGet(key.Replace('.', '/'));
-        }
-
+        var value = _resources.GetString(key, CultureInfo.CurrentUICulture);
         if (!string.IsNullOrEmpty(value))
         {
             return value;
@@ -39,16 +29,16 @@ public sealed class LocalizationService(ILogger<LocalizationService> logger) : I
 
     public string Format(string key, params object?[] args) =>
         string.Format(CultureInfo.CurrentCulture, Get(key), args);
+}
 
-    private string? TryGet(string key)
-    {
-        try
-        {
-            return _loader.GetString(key);
-        }
-        catch (COMException ex) when (ex.HResult == NamedResourceNotFound)
-        {
-            return null;
-        }
-    }
+/// <summary>
+/// Lets XAML markup extensions resolve localized strings without a service
+/// locator. The instance is assigned once during application startup.
+/// </summary>
+public static class LocalizationProvider
+{
+    public static ILocalizer? Current { get; set; }
+
+    public static string Get(string key) =>
+        Current?.Get(key) ?? key;
 }
