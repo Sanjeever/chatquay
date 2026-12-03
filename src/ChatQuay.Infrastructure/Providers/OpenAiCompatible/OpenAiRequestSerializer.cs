@@ -8,7 +8,10 @@ namespace ChatQuay.Infrastructure.Providers.OpenAiCompatible;
 /// </summary>
 public static class OpenAiRequestSerializer
 {
-    private static readonly JsonSerializerOptions Options = new();
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
 
     public static string Serialize(ChatRequest request)
     {
@@ -20,7 +23,10 @@ public static class OpenAiRequestSerializer
                 .Select(message => new OpenAiRequestMessage(MapRole(message.Role), message.PlainText))
                 .ToList(),
             Stream: true,
-            StreamOptions: new OpenAiStreamOptions(IncludeUsage: true));
+            StreamOptions: new OpenAiStreamOptions(IncludeUsage: true),
+            Temperature: request.Temperature,
+            TopP: request.TopP,
+            MaxTokens: request.MaxOutputTokens);
 
         return JsonSerializer.Serialize(payload, Options);
     }

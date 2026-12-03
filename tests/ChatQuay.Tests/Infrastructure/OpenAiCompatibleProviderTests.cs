@@ -72,6 +72,27 @@ public sealed class OpenAiCompatibleProviderTests
     }
 
     [Fact]
+    public async Task StreamsReasoningContentBeforeText()
+    {
+        const string body =
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think \"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"}}]}\n\n" +
+            "data: [DONE]\n\n";
+
+        var handler = new MockHttpMessageHandler((_, _) =>
+            Task.FromResult(MockHttpMessageHandler.SseResponse(body)));
+        var provider = CreateProvider(handler);
+
+        var events = await CollectAsync(provider);
+
+        Assert.Collection(
+            events,
+            item => Assert.Equal("think ", Assert.IsType<ChatStreamEvent.ReasoningDelta>(item).Text),
+            item => Assert.Equal("answer", Assert.IsType<ChatStreamEvent.TextDelta>(item).Text),
+            item => Assert.IsType<ChatStreamEvent.Completed>(item));
+    }
+
+    [Fact]
     public async Task SendsBearerTokenAndExpectedRequest()
     {
         var handler = new MockHttpMessageHandler((_, _) =>

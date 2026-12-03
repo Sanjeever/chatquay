@@ -6,7 +6,10 @@ internal sealed record OpenAiRequestPayload(
     [property: JsonPropertyName("model")] string Model,
     [property: JsonPropertyName("messages")] IReadOnlyList<OpenAiRequestMessage> Messages,
     [property: JsonPropertyName("stream")] bool Stream,
-    [property: JsonPropertyName("stream_options")] OpenAiStreamOptions? StreamOptions);
+    [property: JsonPropertyName("stream_options")] OpenAiStreamOptions? StreamOptions,
+    [property: JsonPropertyName("temperature")] double? Temperature,
+    [property: JsonPropertyName("top_p")] double? TopP,
+    [property: JsonPropertyName("max_tokens")] int? MaxTokens);
 
 internal sealed record OpenAiRequestMessage(
     [property: JsonPropertyName("role")] string Role,
@@ -40,6 +43,12 @@ internal sealed class OpenAiDelta
 {
     [JsonPropertyName("content")]
     public string? Content { get; init; }
+
+    [JsonPropertyName("reasoning_content")]
+    public string? ReasoningContent { get; init; }
+
+    [JsonPropertyName("reasoning")]
+    public string? Reasoning { get; init; }
 }
 
 internal sealed class OpenAiUsage

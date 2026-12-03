@@ -49,6 +49,33 @@ public sealed class OpenAiRequestSerializerTests
             document.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
     }
 
+    [Fact]
+    public void SerializesGenerationOptionsAndOmitsUnsetValues()
+    {
+        var request = new ChatRequest("m", [ChatMessage.Text(MessageRole.User, "Hello")])
+        {
+            Temperature = 0.4,
+            TopP = 0.9,
+            MaxOutputTokens = 128,
+        };
+
+        var json = OpenAiRequestSerializer.Serialize(request);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal(0.4, root.GetProperty("temperature").GetDouble());
+        Assert.Equal(0.9, root.GetProperty("top_p").GetDouble());
+        Assert.Equal(128, root.GetProperty("max_tokens").GetInt32());
+
+        var unsetJson = OpenAiRequestSerializer.Serialize(
+            new ChatRequest("m", [ChatMessage.Text(MessageRole.User, "Hello")]));
+        using var unsetDocument = JsonDocument.Parse(unsetJson);
+
+        Assert.False(unsetDocument.RootElement.TryGetProperty("temperature", out _));
+        Assert.False(unsetDocument.RootElement.TryGetProperty("top_p", out _));
+        Assert.False(unsetDocument.RootElement.TryGetProperty("max_tokens", out _));
+    }
+
     [Theory]
     [InlineData("https://api.example.com/v1", "https://api.example.com/v1/chat/completions")]
     [InlineData("https://api.example.com/v1/", "https://api.example.com/v1/chat/completions")]

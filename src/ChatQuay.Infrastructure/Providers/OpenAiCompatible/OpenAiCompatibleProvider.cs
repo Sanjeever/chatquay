@@ -208,6 +208,12 @@ public sealed class OpenAiCompatibleProvider(
 
                     foreach (var choice in chunk.Choices)
                     {
+                        var reasoning = choice.Delta?.ReasoningContent ?? choice.Delta?.Reasoning;
+                        if (!string.IsNullOrEmpty(reasoning))
+                        {
+                            yield return new ChatStreamEvent.ReasoningDelta(reasoning);
+                        }
+
                         if (!string.IsNullOrEmpty(choice.Delta?.Content))
                         {
                             yield return new ChatStreamEvent.TextDelta(choice.Delta.Content);
