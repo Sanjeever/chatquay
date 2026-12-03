@@ -28,7 +28,7 @@ Rectangle {
             }
             Text { text: "ChatQuay"; color: Theme.ink; font.pixelSize: 21; font.weight: Font.DemiBold; font.letterSpacing: -0.8 }
         }
-        Action {
+        WorkspaceButton {
             Layout.fillWidth: true
             implicitHeight: 38
             alignLeft: true
@@ -90,7 +90,7 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 8; Layout.bottomMargin: 8 }
-        Action {
+        WorkspaceButton {
             Layout.fillWidth: true
             alignLeft: true
             glyph: "settings"
