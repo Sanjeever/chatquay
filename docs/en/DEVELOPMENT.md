@@ -1,142 +1,31 @@
-# Development Guide
+# Development
 
-This guide covers building, running, testing and extending ChatQuay.
+Use a shared Qt 6.8+ desktop SDK, CMake 3.24+ and a C++20 compiler. Qt Base, Declarative, Shader Tools and Linguist Tools provide the runtime modules and host tools. Install Qt Translations for the Chinese platform catalogs and Qt Image Formats for WebP. The GUI needs the Qt Quick Controls Fusion style. Use a Qt kit built for the compiler and architecture in the active shell.
 
-## Prerequisites
+## Native builds
 
-- Windows 10 1809+ x64, or macOS 12+ on Apple Silicon or Intel. The Windows build is verified on Windows 11; the macOS build must be verified on macOS.
-- .NET 10 SDK. Verify with `dotnet --list-sdks`; the solution uses `global.json` with roll-forward to the latest .NET 10 feature band.
-- On Windows, Microsoft Edge WebView2 Runtime. Windows 11 usually includes it; verify the runtime is installed if the web view fails to initialize.
-- Network access to NuGet. If you use a proxy, configure it for your shell before restore.
-- Optional: an IDE with Avalonia support. The .NET CLI is sufficient to restore, build, test and run; no Xcode installation is required for the Avalonia app.
+Follow the [platform commands](../../README.md). With a standalone SDK, invoke its `qt-cmake` wrapper or pass `-DCMAKE_PREFIX_PATH=<kit>`. A fresh build directory is required when switching compilers, target architectures or SDKs. In a multi-config build, add `--config Release` to build/install and `-C Release` to CTest.
 
-The app is a normal desktop executable; there is no MSIX packaging or developer mode requirement.
+The build-tree macOS binary is `build/src/desktop/ChatQuay.app/Contents/MacOS/ChatQuay`. Use the installed `dist/bin/ChatQuay.exe` on Windows. Build-tree binaries use the developer SDK. CMake install runs the Qt deployment tools to stage the application and runtime. Distribute the entire staged tree. Check it on a clean target system. macOS distribution additionally requires your Developer ID signing identity and notarization.
 
-## First build
+## Universal macOS build
 
-```powershell
-dotnet restore ChatQuay.sln
-dotnet build ChatQuay.sln -c Debug
-dotnet test tests\ChatQuay.Tests\ChatQuay.Tests.csproj -c Debug
-```
+For a universal macOS bundle, use a universal Qt kit and configure with `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`. Match the deployment target and macOS SDK to the Qt kit. The Qt 6.8.3 kit used for the universal build targets macOS 12.0 and links against the macOS 14.4 SDK. The native install step applies an ad-hoc signature to the local bundle.
 
-The app project targets `net10.0`. A solution build places Windows output at:
+## Windows target SDK
 
-```text
-src\ChatQuay.App\bin\x64\Debug\net10.0\
-```
+The macOS-to-Windows toolchain is `cmake/toolchains/mingw-x64.cmake`. Use a MinGW-w64 compiler and a shared Windows Qt SDK with matching CRT and architecture. Set `QT_HOST_PATH` to a macOS Qt SDK of the same version, `CMAKE_PREFIX_PATH` to the target SDK and `CMAKE_FIND_ROOT_PATH` to the target SDK and compiler sysroot. Specify the toolchain file, a fresh build directory and `-DBUILD_TESTING=OFF`. The install step scans target QML imports and PE dependencies with host tools. It requires the transitive MinGW runtime DLLs in the target SDK's bin directory. Windows CI runs the native tests separately.
 
-## Run
+## Tests
 
-```powershell
-dotnet run --project src\ChatQuay.App\ChatQuay.App.csproj -c Debug
-```
+`ctest --test-dir build --output-on-failure` runs SQLite, protocol, MCP subprocess, conversation, offscreen scene and startup tests. Tests use temporary databases, an in-process HTTP server and a local stdio fixture. The scene test opens a thousand-message conversation, checks the initial page, loads older messages and inspects the rendered document. The streaming test saves a partial answer after cancellation and verifies actual tool result replay. To capture the offscreen scene, set `CHATQUAY_TEST_SCREENSHOT` to an absolute PNG path before running `desktop_test`.
 
-Or run the executable from a solution build:
+An optional `provider_probe` target makes live requests to all three protocols using one base URL and model. Build it explicitly, pass those two arguments and provide the key through standard input redirected from a secret source. It uses an in-memory database, a 1,000,000-token budget and high reasoning effort. It reports counts and elapsed time. CTest never invokes it.
 
-```powershell
-& .\src\ChatQuay.App\bin\x64\Debug\net10.0\ChatQuay.App.exe
-```
+## Changes
 
-`dotnet run` may use `bin\Debug\...` rather than `bin\x64\Debug\...`; both are valid as long as the neighboring `Assets\Web` folder exists.
-
-On first launch the app:
-
-1. Creates the SQLite database under the platform application data directory and applies migrations.
-2. Loads persisted settings and chooses `zh-CN` or `en-US` from the system culture.
-3. Creates a first empty conversation if none exists.
-4. Opens the chat page and initializes the native web view.
-
-## Configure and smoke test a provider
-
-Open **Settings → Providers → Add provider**:
-
-- Name: any display name.
-- Base URL: for example `https://api.openai.com/v1`, `https://api.deepseek.com/v1`, or `http://localhost:11434/v1`.
-- API key: optional. Blank keeps an existing key when editing; local servers may not need one.
-- Default model: for example `gpt-4o-mini`, `deepseek-chat`, or an Ollama model name.
-- Models: optional additional IDs, one per line.
-
-Then return to Chat, select the provider/model in the toolbar, and send a message. Expected behavior:
-
-- The user message appears immediately.
-- Assistant text streams in; use **Stop** to cancel.
-- The final or partial assistant message is stored.
-- Restarting the app restores the conversation and messages.
-
-For a local test without a cloud key, run Ollama and use `http://localhost:11434/v1` with a model such as `llama3.2`. Plain HTTP is accepted only for loopback addresses.
-
-## Database and migrations
-
-The EF Core tools are pinned in `dotnet-tools.json`:
-
-```powershell
-dotnet tool restore
-
-dotnet tool run dotnet-ef migrations add <Name> ^
-  --project src\ChatQuay.Infrastructure ^
-  --startup-project src\ChatQuay.Infrastructure ^
-  --output-dir Persistence\Migrations
-```
-
-Notes:
-
-- `ChatQuayDesignTimeDbContextFactory` provides a design-time SQLite connection.
-- Do not hand-edit generated migration files unless necessary.
-- Keep the UTC-ticks `DateTimeOffset` value converter for any new timestamp column; SQLite cannot order `DateTimeOffset` values.
-- The app applies migrations at startup; there is no separate migration step for users.
-- To inspect the database, use `sqlite3` or a SQLite viewer on `%LOCALAPPDATA%\ChatQuay\chatquay.db`. Do not commit database files.
-
-## Internationalization workflow
-
-1. Add the English string to `src/ChatQuay.App/Strings/Resources.resx`.
-2. Add the same key to `src/ChatQuay.App/Strings/Resources.zh-CN.resx` with a Chinese value.
-3. In XAML, use `{loc:Tr MyKey}` for text, placeholder, tooltip or automation properties. Keys keep the existing dotted form such as `SaveButton.Content`.
-4. In C#, use `ILocalizer.Get(key)` or `ILocalizer.Format(key, args)`.
-5. Run the tests. `LocalizationTests` checks key parity, duplicates, empty values and XAML `{loc:Tr}` coverage.
-
-The test project links both resx files and all App `.axaml` files into its output, so these checks run without starting the UI.
-
-## Logs and diagnostics
-
-- Structured logs: `chatquay-YYYYMMDD.log` under `logs/` in the application data directory.
-- Fatal UI exceptions: `logs/crash.log` in the same directory.
-- Web view user data: the `WebView` folder under the application data directory on Windows; deleting it resets the renderer profile.
-- The web view developer tools are enabled in Debug builds; use them to inspect the chat page. Do not enable devtools in Release.
-- API keys are never logged. Do not add logging that prints request headers or the credential blob.
-
-## Common issues
-
-| Symptom | Cause and fix |
-| --- | --- |
-| `dotnet build` reports XAML `WMC0001` unknown type errors | Usually caused by C# compilation errors in the same project. Fix the C# errors first, then rebuild; the XAML compiler compiles against the project assembly. |
-| App exits immediately with a missing runtime dialog | Install the .NET 10 Desktop Runtime, or use the .NET 10 SDK installation's runtime. Check `dotnet --list-runtimes`. |
-| `ErrorWebViewFailed` InfoBar | WebView2 Runtime is missing on Windows, or `Assets\Web` was not copied next to the executable. Verify the runtime and the output folder. |
-| Provider validation rejects the URL | Use HTTPS for remote hosts. HTTP is only accepted for `localhost`, `127.0.0.1` or `[::1]`; remove query strings, fragments and user info. |
-| Model list is empty | Enter a default model in the provider dialog; the default model is always included. |
-| Language change does not apply immediately | Expected. The app prompts for a restart; the new language is persisted and applied at next startup. |
-| SQLite ordering exception after adding a date column | Apply the same `DateTimeOffset` value converter used by the existing timestamp columns. |
-| XAML resource test fails after adding a `{loc:Tr}` | Add matching keys to both resx files. |
-
-## Manual verification checklist
-
-Run these checks before considering a UI change complete:
-
-1. Start the app; the window opens with the system window chrome and no unhandled exception.
-2. The conversation list shows a first conversation; create, rename and delete conversations.
-3. Add a provider, save it, restart, and confirm it is still present.
-4. Send a message; confirm streaming, Stop, error InfoBar behavior and usage metadata when the provider returns it.
-5. Restart the app and confirm the conversation and messages are restored.
-6. Switch theme and verify the native shell and chat renderer both adopt it.
-7. Switch language and confirm the restart prompt; after restart, verify all UI strings and date formatting use the new language.
-8. Confirm API keys do not appear in SQLite or log files.
-9. Confirm links in an assistant message open in the default browser, and that unknown navigation, downloads and permissions are blocked in the chat renderer.
-
-## Code review expectations
-
-- Keep Core free of UI, HTTP and EF Core types.
-- Keep ViewModels free of repository and `HttpClient` usage.
-- Pass cancellation tokens through streaming and database operations.
-- Do not weaken the Markdown or web view security settings without a clear threat-model discussion.
-- Add tests for behavior changes rather than only for new classes.
-- Update both languages and both AGENTS files when conventions change.
+- Keep QML focused on interaction, layout and display. Core and platform adapters run without Qt Quick.
+- Add provider cases for fragmented streams, tool calls, incomplete replies and cancellation. Use loopback fixtures.
+- Change SQLite through transactional, versioned migrations. Exercise an existing database and a fresh database. Preserve UTC ticks, GUID casing and message JSON.
+- Add English UI text with `qsTr`. Update `src/desktop/i18n/zh_CN.ts` with `lupdate src/desktop -no-obsolete -locations none -ts src/desktop/i18n/zh_CN.ts`, translate each new message, then build. Qt embeds the compiled catalog.
+- Use `CHATQUAY_DATA_DIR` for a separate development database. Keep real credentials and user histories outside the repository.

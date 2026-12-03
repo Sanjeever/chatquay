@@ -1,142 +1,31 @@
 # 开发指南
 
-本文档说明如何构建、运行、测试和扩展 ChatQuay。
+使用 Qt 6.8+ 桌面动态库、CMake 3.24+ 和 C++20 编译器。Qt Base、Declarative、Shader Tools、Linguist Tools 提供运行模块和宿主工具。Qt Translations 提供中文系统控件翻译，Qt Image Formats 提供 WebP 解码。界面使用 Qt Quick Controls Fusion 样式。Qt SDK 的编译器和架构须与当前终端的工具链匹配。
 
-## 环境要求
+## 本机构建
 
-- Windows 10 1809+ x64，或 macOS 12+（Apple Silicon 与 Intel）。Windows 构建已在 Windows 11 验证；macOS 构建需要在 macOS 上验证。
-- .NET 10 SDK。使用 `dotnet --list-sdks` 检查；解决方案的 `global.json` 允许前滚到最新的 .NET 10 功能带。
-- Windows 上需要 Microsoft Edge WebView2 Runtime。Windows 11 通常已包含；WebView 初始化失败时请确认已安装运行时。
-- 可访问 NuGet 的网络。如果使用代理，请在 restore 前为当前 shell 配置代理。
-- 可选：安装支持 Avalonia 的 IDE 用于调试。使用 .NET CLI 即可完成还原、构建、测试和运行；Avalonia 应用不需要安装 Xcode。
+按 [README 中的平台命令](../../README.zh-CN.md) 构建。使用独立 Qt SDK 时，可以调用该 SDK 的 `qt-cmake` 或指定 `-DCMAKE_PREFIX_PATH=<kit>`。切换编译器、架构或 SDK 时使用新的构建目录。多配置生成器需要为构建和安装命令添加 `--config Release`，为 CTest 添加 `-C Release`。
 
-应用是普通桌面可执行程序，不需要开发者模式或 MSIX 证书。
+macOS 构建目录中的程序为 `build/src/desktop/ChatQuay.app/Contents/MacOS/ChatQuay`。Windows 可从安装目录运行 `dist/bin/ChatQuay.exe`。开发目录中的程序使用本机 SDK。CMake 安装阶段调用 Qt 部署工具，整理可执行文件、动态库和插件。分发时保留完整目录，并在干净系统上验证。向其他用户分发 macOS 应用还需使用自己的 Developer ID 签名并完成公证。
 
-## 首次构建
+## macOS 通用构建
 
-```powershell
-dotnet restore ChatQuay.sln
-dotnet build ChatQuay.sln -c Debug
-dotnet test tests\ChatQuay.Tests\ChatQuay.Tests.csproj -c Debug
-```
+构建 macOS 通用包时，选择同时包含两种架构的 Qt SDK，并设置 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`。部署目标和 macOS SDK 应与 Qt 套件匹配。本次通用构建使用 Qt 6.8.3、macOS 14.4 SDK，部署目标为 macOS 12.0。安装阶段为本地应用包添加临时签名。
 
-App 项目目标框架为 `net10.0`。解决方案构建的 Windows 输出位于：
+## Windows 目标 SDK
 
-```text
-src\ChatQuay.App\bin\x64\Debug\net10.0\
-```
+macOS 交叉构建 Windows 时使用 `cmake/toolchains/mingw-x64.cmake`。MinGW-w64 编译器和 Windows Qt 动态库必须匹配 C 运行库和架构。将 `QT_HOST_PATH` 指向同版本 macOS Qt SDK，`CMAKE_PREFIX_PATH` 指向目标 SDK，`CMAKE_FIND_ROOT_PATH` 包含目标 SDK 和编译器 sysroot。使用独立构建目录、上述工具链文件和 `-DBUILD_TESTING=OFF`。安装阶段使用宿主工具扫描 QML 模块和 PE 导入表，目标 SDK 的 bin 目录须包含传递依赖的 DLL。Windows CI 单独执行原生测试。
 
-## 运行
+## 测试
 
-```powershell
-dotnet run --project src\ChatQuay.App\ChatQuay.App.csproj -c Debug
-```
+`ctest --test-dir build --output-on-failure` 运行 SQLite、协议、MCP 子进程、对话、离屏场景和启动测试。测试使用临时数据库、进程内 HTTP 服务和本地 stdio 测试程序。界面测试打开含 1,000 条消息的对话，检查首次读取、向前翻页和实际排版结果。流式测试验证工具结果回传和取消后部分回复落库。运行 `desktop_test` 前设置 `CHATQUAY_TEST_SCREENSHOT` 为 PNG 文件绝对路径，可保存离屏截图。
 
-或运行解决方案构建生成的可执行文件：
+可选目标 `provider_probe` 使用同一基础 URL 和模型调用三种协议。单独构建该目标，传入 URL、模型两个参数，从安全来源通过标准输入提供密钥。探针使用内存数据库、100 万词元上下文和 high 思考强度，仅报告计数和耗时。CTest 独立于真实服务。
 
-```powershell
-& .\src\ChatQuay.App\bin\x64\Debug\net10.0\ChatQuay.App.exe
-```
+## 修改约定
 
-`dotnet run` 的输出目录可能是 `bin\Debug\...` 而不是 `bin\x64\Debug\...`；只要同目录存在 `Assets\Web` 即可。
-
-首次启动时应用会：
-
-1. 在平台应用数据目录创建 SQLite 数据库并应用迁移。
-2. 读取持久化设置，根据系统区域选择 `zh-CN` 或 `en-US`。
-3. 如果没有会话，创建第一个空会话。
-4. 打开聊天页并初始化原生 WebView 渲染器。
-
-## 配置并验证 Provider
-
-打开 **设置 → Provider → 添加 Provider**：
-
-- 名称：任意显示名称。
-- API 地址：例如 `https://api.openai.com/v1`、`https://api.deepseek.com/v1` 或 `http://localhost:11434/v1`。
-- API Key：可选。编辑时留空表示保留现有密钥；本地服务可能不需要密钥。
-- 默认模型：例如 `gpt-4o-mini`、`deepseek-chat` 或 Ollama 模型名。
-- 模型列表：可选，每行一个。
-
-返回聊天页，在顶部选择 Provider/模型并发送消息。预期行为：
-
-- 用户消息立即显示。
-- 助手文本流式输出；可使用 **停止** 取消。
-- 完整或部分助手消息写入数据库。
-- 重启应用后会话与消息恢复。
-
-没有云端密钥时可用 Ollama 做本地测试：启动 Ollama，使用 `http://localhost:11434/v1` 和类似 `llama3.2` 的模型名。明文 HTTP 仅允许回环地址。
-
-## 数据库与迁移
-
-EF Core 工具固定在 `dotnet-tools.json`：
-
-```powershell
-dotnet tool restore
-
-dotnet tool run dotnet-ef migrations add <Name> ^
-  --project src\ChatQuay.Infrastructure ^
-  --startup-project src\ChatQuay.Infrastructure ^
-  --output-dir Persistence\Migrations
-```
-
-注意：
-
-- `ChatQuayDesignTimeDbContextFactory` 提供设计时 SQLite 连接。
-- 不要手工修改生成的迁移文件，除非确有必要。
-- 新增时间列时必须沿用 UTC ticks 的 `DateTimeOffset` 转换器，因为 SQLite 无法直接排序 `DateTimeOffset`。
-- 应用启动时自动应用迁移，用户无需单独操作。
-- 可使用 `sqlite3` 或 SQLite 查看器检查应用数据目录下的 `chatquay.db`，不要提交数据库文件。
-
-## 国际化流程
-
-1. 在 `src/ChatQuay.App/Strings/Resources.resx` 添加英文文本。
-2. 在 `src/ChatQuay.App/Strings/Resources.zh-CN.resx` 添加相同键和中文值。
-3. XAML 使用 `{loc:Tr MyKey}` 设置文本、占位符、Tooltip 或无障碍属性。键沿用 `SaveButton.Content` 这类带点号的形式。
-4. C# 使用 `ILocalizer.Get(key)` 或 `ILocalizer.Format(key, args)`。
-5. 运行测试。`LocalizationTests` 会检查键一致性、重复键、空值与 XAML `{loc:Tr}` 覆盖。
-
-测试项目会链接两份 resx 和全部 App `.axaml` 文件，因此这些检查无需启动 UI。
-
-## 日志与诊断
-
-- 结构化日志：应用数据目录下 `logs/chatquay-YYYYMMDD.log`。
-- 致命 UI 异常：同一目录下的 `logs/crash.log`。
-- WebView 用户数据：Windows 上为应用数据目录下的 `WebView`；删除可重置渲染器配置。
-- Debug 构建启用 WebView 开发者工具，可用于检查聊天页。Release 中不要开启。
-- API Key 不会写入日志。不要新增打印请求头或凭据内容的日志。
-
-## 常见问题
-
-| 现象 | 原因与处理 |
-| --- | --- |
-| `dotnet build` 报 XAML `WMC0001` 未知类型 | 通常是同项目存在 C# 编译错误。先修复 C# 错误再构建，XAML 编译器依赖项目程序集。 |
-| 应用启动后立即退出或提示缺少运行时 | 安装 .NET 10 Desktop Runtime，或使用 .NET 10 SDK 自带的运行时。检查 `dotnet --list-runtimes`。 |
-| 出现 `ErrorWebViewFailed` InfoBar | Windows 上缺少 WebView2 Runtime，或 `Assets\Web` 未复制到可执行文件旁。检查运行时和输出目录。 |
-| Provider 校验拒绝 URL | 远程地址使用 HTTPS。HTTP 只允许 `localhost`、`127.0.0.1` 或 `[::1]`；移除查询参数、片段与用户信息。 |
-| 模型列表为空 | 在 Provider 对话框中填写默认模型；默认模型始终会加入列表。 |
-| 切换语言后界面未立即变化 | 预期行为。应用会提示重启；新语言已持久化并在下次启动应用。 |
-| 新增日期列后 SQLite 排序异常 | 为列应用与现有时间列相同的 `DateTimeOffset` 转换器。 |
-| 新增 `{loc:Tr}` 后本地化测试失败 | 在两份 resx 中添加匹配资源键。 |
-
-## 手工验证清单
-
-完成 UI 改动前应执行：
-
-1. 启动应用，窗口正常打开（系统窗口边框），无未处理异常。
-2. 会话列表显示初始会话；新建、重命名、删除均正常。
-3. 添加 Provider，保存并重启，确认配置仍在。
-4. 发送消息，确认流式输出、停止、错误 InfoBar，以及 Provider 返回时的 Usage 信息。
-5. 重启应用，确认会话与消息恢复。
-6. 切换主题，确认原生外壳与聊天渲染器同步变化。
-7. 切换语言并确认重启提示；重启后检查所有界面文本与日期格式使用新语言。
-8. 确认 SQLite 和日志中没有 API Key。
-9. 确认助手消息中的链接在默认浏览器打开，聊天渲染器阻止未知导航、下载与权限请求。
-
-## 代码审查要求
-
-- Core 不得引用 UI、HTTP 与 EF Core 类型。
-- ViewModel 不得直接使用仓储或 `HttpClient`。
-- 流式生成与数据库操作必须传递取消令牌。
-- 未经威胁模型讨论，不得削弱 Markdown 或 WebView 安全设置。
-- 行为变更需要补充测试，而不是只为新类添加测试。
-- 约定变化时同步更新两种语言和两份 AGENTS 文件。
+- QML 负责布局、交互和展示，核心及平台适配器独立于 Qt Quick。
+- 修改协议时覆盖分片、工具调用、中断和取消，通过回环地址的测试服务验证。
+- SQLite 变更使用带版本的事务迁移，覆盖新库和旧库。保留 UTC ticks、GUID 大小写和历史消息 JSON。
+- 英文界面文本使用 `qsTr`。运行 `lupdate src/desktop -no-obsolete -locations none -ts src/desktop/i18n/zh_CN.ts` 更新词条，补全中文后构建，Qt 会嵌入编译后的翻译。
+- 使用 `CHATQUAY_DATA_DIR` 指定独立的开发数据库，真实凭据和用户历史应保存在仓库之外。
