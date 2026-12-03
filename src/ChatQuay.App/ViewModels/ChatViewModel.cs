@@ -862,8 +862,12 @@ public sealed partial class ChatViewModel : ObservableObject
 
         try
         {
+            var preservedAttachments = message.Content
+                .Where(part => part is not TextContentPart)
+                .ToList();
+
             await _conversationService
-                .UpdateUserMessageAsync(conversation.Id, message.Id, trimmed)
+                .UpdateUserMessageAsync(conversation.Id, message.Id, trimmed, preservedAttachments)
                 .ConfigureAwait(true);
             await GenerateFromConversationAsync(conversation.Id).ConfigureAwait(true);
         }

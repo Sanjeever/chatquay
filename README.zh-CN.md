@@ -95,7 +95,7 @@ ChatQuay.App（WinUI 3、MVVM）
 
 ## 测试
 
-当前测试套件共 126 项，覆盖：
+当前测试套件共 127 项，覆盖：
 
 - SSE 解析，包括多行 data、注释与 EOF 刷新。
 - OpenAI 兼容与 Anthropic 请求序列化、流式文本、推理、工具调用、用量与完成事件。

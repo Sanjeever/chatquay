@@ -154,7 +154,14 @@ public partial class App : Application
             }
             finally
             {
-                host.Dispose();
+                if (host is IAsyncDisposable asyncDisposable)
+                {
+                    await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    host.Dispose();
+                }
             }
         });
     }

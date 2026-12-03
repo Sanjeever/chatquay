@@ -62,6 +62,8 @@ public sealed partial class McpToolService : IAsyncDisposable
                 return;
             }
 
+            McpClient? client = null;
+
             try
             {
                 var transport = new StdioClientTransport(
@@ -74,7 +76,7 @@ public sealed partial class McpToolService : IAsyncDisposable
                     },
                     _loggerFactory);
 
-                var client = await McpClient
+                client = await McpClient
                     .CreateAsync(transport, new McpClientOptions(), _loggerFactory, cancellationToken)
                     .ConfigureAwait(false);
 
@@ -96,6 +98,11 @@ public sealed partial class McpToolService : IAsyncDisposable
             {
                 _logger.LogError(ex, "Failed to connect MCP server {Command}.", command);
                 _tools = [];
+
+                if (client is not null)
+                {
+                    await client.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
         finally

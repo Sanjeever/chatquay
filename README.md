@@ -95,7 +95,7 @@ See [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) for details.
 
 ## Tests
 
-The test suite currently contains 126 tests covering:
+The test suite currently contains 127 tests covering:
 
 - SSE parsing, including multi-line data, comments and EOF flushing.
 - OpenAI-compatible and Anthropic request serialization, streamed text, reasoning, tool calls, usage and completion.

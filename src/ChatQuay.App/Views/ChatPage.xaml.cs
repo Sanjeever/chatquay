@@ -91,6 +91,7 @@ public sealed partial class ChatPage : Page
             }
             else
             {
+                await ViewModel.RefreshAssistantsAsync();
                 await ViewModel.RefreshProvidersAsync();
             }
 

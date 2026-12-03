@@ -39,11 +39,18 @@ public sealed class ConversationService(IConversationRepository repository)
         Guid conversationId,
         Guid messageId,
         string text,
+        IReadOnlyList<ContentPart>? preservedAttachments = null,
         CancellationToken cancellationToken = default)
     {
+        List<ContentPart> content = [new TextContentPart(text)];
+        if (preservedAttachments is { Count: > 0 })
+        {
+            content.AddRange(preservedAttachments);
+        }
+
         await repository.UpdateMessageAsync(
             messageId,
-            [new TextContentPart(text)],
+            content,
             usage: null,
             cancellationToken).ConfigureAwait(false);
 
