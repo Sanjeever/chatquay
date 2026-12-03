@@ -1,0 +1,13 @@
+<UserControl
+    x:Class="ChatQuay.App.Controls.ChatWebView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Grid>
+    <NativeWebView x:Name="Web" Background="Transparent" />
+    <Border
+        x:Name="LoadingOverlay"
+        Background="{DynamicResource AppBackgroundBrush}"
+        IsVisible="True" />
+  </Grid>
+</UserControl>

@@ -1,0 +1,301 @@
+<UserControl
+    x:Class="ChatQuay.App.Views.SettingsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:ChatQuay.App.Services"
+    Background="Transparent">
+
+  <ScrollViewer>
+    <StackPanel
+        MaxWidth="820"
+        Margin="32,24,32,48"
+        HorizontalAlignment="Left"
+        Spacing="12">
+      <TextBlock Classes="title" Text="{loc:Tr SettingsHeader.Text}" Margin="0,0,0,8" />
+
+      <TextBlock Classes="section" Text="{loc:Tr AppearanceSection.Text}" />
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr LanguageSetting.Header}" />
+        <ComboBox
+            x:Name="LanguageCombo"
+            Width="280"
+            HorizontalAlignment="Left"
+            ItemsSource="{Binding LanguageOptions}"
+            SelectionChanged="LanguageCombo_SelectionChanged">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr ThemeSetting.Header}" />
+        <ComboBox
+            x:Name="ThemeCombo"
+            Width="280"
+            HorizontalAlignment="Left"
+            ItemsSource="{Binding ThemeOptions}"
+            SelectionChanged="ThemeCombo_SelectionChanged">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <Border Classes="divider" />
+
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="section" Text="{loc:Tr ProvidersSection.Text}" />
+        <Button
+            Grid.Column="1"
+            VerticalAlignment="Center"
+            Click="AddProvider_Click"
+            Content="{loc:Tr AddProviderButton.Content}" />
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding Providers}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="4,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="bodyStrong" Text="{Binding Name}" />
+                <TextBlock
+                    Classes="caption secondary"
+                    Text="{Binding BaseUrl}"
+                    TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <Button
+                  Grid.Column="1"
+                  Classes="icon"
+                  Click="EditProvider_Click"
+                  Tag="{Binding Id}"
+                  ToolTip.Tip="{loc:Tr EditProviderButton.ToolTipService.ToolTip}"
+                  AutomationProperties.Name="{loc:Tr EditProviderButton.AutomationProperties.Name}">
+                <Path Classes="smallIcon" Data="{StaticResource IconEdit}" />
+              </Button>
+
+              <Button
+                  Grid.Column="2"
+                  Classes="icon"
+                  Click="DeleteProvider_Click"
+                  Tag="{Binding Id}"
+                  ToolTip.Tip="{loc:Tr DeleteProviderButton.ToolTipService.ToolTip}"
+                  AutomationProperties.Name="{loc:Tr DeleteProviderButton.AutomationProperties.Name}">
+                <Path Classes="smallIcon" Data="{StaticResource IconDelete}" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock
+          Classes="caption secondary"
+          IsVisible="{Binding !HasProviders}"
+          Text="{loc:Tr NoProvidersText.Text}" />
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr CurrentProviderSetting.Header}" />
+        <ComboBox
+            Width="280"
+            HorizontalAlignment="Left"
+            IsEnabled="{Binding HasProviders}"
+            ItemsSource="{Binding Providers}"
+            PlaceholderText="{loc:Tr CurrentProviderSetting.PlaceholderText}"
+            SelectedItem="{Binding SelectedProvider, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="caption secondary" Text="{loc:Tr CurrentModelSetting.Header}" />
+          <ComboBox
+              Width="280"
+              IsEnabled="{Binding HasProviders}"
+              ItemsSource="{Binding Models}"
+              PlaceholderText="{loc:Tr CurrentModelSetting.PlaceholderText}"
+              SelectedItem="{Binding SelectedModel, Mode=TwoWay}" />
+        </StackPanel>
+
+        <Button
+            VerticalAlignment="Bottom"
+            Click="RefreshModels_Click"
+            Content="{loc:Tr RefreshModelsButton.Content}"
+            IsEnabled="{Binding HasProviders}" />
+      </StackPanel>
+
+      <Border Classes="divider" />
+
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="section" Text="{loc:Tr AssistantsSection.Text}" />
+        <Button
+            Grid.Column="1"
+            VerticalAlignment="Center"
+            Click="AddAssistant_Click"
+            Content="{loc:Tr AddAssistantButton.Content}" />
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding Assistants}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="4,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="bodyStrong" Text="{Binding Name}" />
+                <TextBlock
+                    Classes="caption secondary"
+                    Text="{Binding SystemPrompt}"
+                    TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+
+              <Button
+                  Grid.Column="1"
+                  Classes="icon"
+                  Click="EditAssistant_Click"
+                  Tag="{Binding Id}"
+                  ToolTip.Tip="{loc:Tr EditAssistantButton.ToolTipService.ToolTip}"
+                  AutomationProperties.Name="{loc:Tr EditAssistantButton.AutomationProperties.Name}">
+                <Path Classes="smallIcon" Data="{StaticResource IconEdit}" />
+              </Button>
+
+              <Button
+                  Grid.Column="2"
+                  Classes="icon"
+                  Click="DeleteAssistant_Click"
+                  Tag="{Binding Id}"
+                  ToolTip.Tip="{loc:Tr DeleteAssistantButton.ToolTipService.ToolTip}"
+                  AutomationProperties.Name="{loc:Tr DeleteAssistantButton.AutomationProperties.Name}">
+                <Path Classes="smallIcon" Data="{StaticResource IconDelete}" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock
+          Classes="caption secondary"
+          IsVisible="{Binding !HasAssistants}"
+          Text="{loc:Tr NoAssistantsText.Text}" />
+
+      <Border Classes="divider" />
+
+      <TextBlock Classes="section" Text="{loc:Tr WebSearchSection.Text}" />
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr WebSearchProviderSetting.Header}" />
+        <ComboBox
+            Width="280"
+            HorizontalAlignment="Left"
+            ItemsSource="{Binding WebSearchProviderOptions}"
+            SelectedItem="{Binding SelectedWebSearchProvider, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr WebSearchApiKeyBox.Header}" />
+        <TextBox
+            x:Name="WebSearchKeyBox"
+            Width="280"
+            HorizontalAlignment="Left"
+            PasswordChar="●" />
+      </StackPanel>
+
+      <Button
+          HorizontalAlignment="Left"
+          Click="SaveWebSearch_Click"
+          Content="{loc:Tr SaveWebSearchButton.Content}" />
+
+      <Border Classes="divider" />
+
+      <TextBlock Classes="section" Text="{loc:Tr McpSection.Text}" />
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr McpEnabledSetting.Header}" />
+        <ToggleSwitch
+            HorizontalAlignment="Left"
+            IsChecked="{Binding McpEnabled, Mode=TwoWay}"
+            OffContent="{loc:Tr McpEnabledSetting.OffContent}"
+            OnContent="{loc:Tr McpEnabledSetting.OnContent}" />
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr McpCommandBox.Header}" />
+        <TextBox
+            Width="420"
+            HorizontalAlignment="Left"
+            PlaceholderText="{loc:Tr McpCommandBox.PlaceholderText}"
+            Text="{Binding McpCommand, Mode=TwoWay}" />
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="caption secondary" Text="{loc:Tr McpArgumentsBox.Header}" />
+        <TextBox
+            Width="420"
+            Height="80"
+            HorizontalAlignment="Left"
+            AcceptsReturn="True"
+            PlaceholderText="{loc:Tr McpArgumentsBox.PlaceholderText}"
+            Text="{Binding McpArguments, Mode=TwoWay}"
+            TextWrapping="Wrap" />
+      </StackPanel>
+
+      <Button
+          HorizontalAlignment="Left"
+          Click="SaveMcp_Click"
+          Content="{loc:Tr SaveMcpButton.Content}" />
+
+      <Border Classes="divider" />
+
+      <TextBlock Classes="section" Text="{loc:Tr AboutSection.Text}" />
+
+      <TextBlock
+          x:Name="VersionText"
+          Classes="caption secondary" />
+
+      <TextBlock Text="{loc:Tr AboutLicense.Text}" />
+
+      <Button
+          Classes="link"
+          Click="RepositoryLink_Click"
+          Content="{loc:Tr AboutRepositoryLink.Content}" />
+
+      <Border
+          x:Name="SettingsErrorBanner"
+          Classes="banner errorBanner"
+          IsVisible="False"
+          Margin="0,12,0,0">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <StackPanel Spacing="2">
+            <TextBlock
+                x:Name="SettingsErrorTitle"
+                Classes="bodyStrong"
+                Foreground="{DynamicResource DangerBrush}"
+                TextWrapping="Wrap" />
+            <TextBlock x:Name="SettingsErrorText" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button
+              Grid.Column="1"
+              Classes="icon"
+              VerticalAlignment="Top"
+              Click="DismissError_Click">
+            <Path Classes="smallIcon" Data="{StaticResource IconClose}" />
+          </Button>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

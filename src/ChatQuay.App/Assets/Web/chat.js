@@ -3,6 +3,17 @@
 
   const messagesElement = document.getElementById('messages');
   let autoScroll = true;
+
+  function postToHost(payload) {
+    if (window.chrome && window.chrome.webview && window.chrome.webview.postMessage) {
+      window.chrome.webview.postMessage(payload);
+      return;
+    }
+
+    if (typeof window.invokeCSharpAction === 'function') {
+      window.invokeCSharpAction(payload);
+    }
+  }
   let actionLabels = {
     copy: 'Copy',
     edit: 'Edit',
@@ -338,6 +349,13 @@
   }
 
   messagesElement.addEventListener('click', function (event) {
+    const anchor = event.target.closest('a[href]');
+    if (anchor) {
+      event.preventDefault();
+      postToHost({ type: 'open-link', href: anchor.href });
+      return;
+    }
+
     const button = event.target.closest('button[data-action]');
     if (!button) {
       return;
@@ -354,13 +372,11 @@
       return;
     }
 
-    if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage({
-        type: 'message-action',
-        action: action,
-        id: article.dataset.messageId
-      });
-    }
+    postToHost({
+      type: 'message-action',
+      action: action,
+      id: article.dataset.messageId
+    });
   });
 
   window.chatquay = {
@@ -371,6 +387,14 @@
 
     setLanguage(language) {
       document.documentElement.lang = language || 'en-US';
+    },
+
+    setTheme(theme) {
+      if (theme === 'light' || theme === 'dark') {
+        document.documentElement.dataset.theme = theme;
+      } else {
+        delete document.documentElement.dataset.theme;
+      }
     },
 
     setActionLabels(copy, edit, regenerate, remove) {

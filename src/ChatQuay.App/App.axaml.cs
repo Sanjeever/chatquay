@@ -27,6 +27,13 @@ public partial class App : Application
     private IHost? _host;
     private MainWindow? _window;
 
+    public App()
+    {
+        Dispatcher.UIThread.UnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -94,6 +101,8 @@ public partial class App : Application
         builder.Services.AddSingleton<NavigationService>();
         builder.Services.AddSingleton<ChatViewModel>();
         builder.Services.AddTransient<SettingsViewModel>();
+        builder.Services.AddSingleton<Views.ChatPage>();
+        builder.Services.AddTransient<Views.SettingsPage>();
         builder.Services.AddTransient<MainWindow>();
 
         _host = builder.Build();
@@ -143,6 +152,23 @@ public partial class App : Application
         {
             host.Dispose();
         }
+    }
+
+    private void OnDispatcherUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        CrashDiagnostics.Write(e.Exception, "Dispatcher.UnhandledException");
+        _host?.Services.GetService<ILogger<App>>()?.LogCritical(e.Exception, "Unhandled UI exception.");
+    }
+
+    private static void OnAppDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        CrashDiagnostics.Write(e.ExceptionObject as Exception, "AppDomain.UnhandledException");
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        CrashDiagnostics.Write(e.Exception, "TaskScheduler.UnobservedTaskException");
+        e.SetObserved();
     }
 
     private void TryLogFatal(Exception exception)
