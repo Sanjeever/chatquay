@@ -64,6 +64,12 @@ private slots:
         bool highlighted = false;
         for (auto b = doc->begin(); b.isValid(); b = b.next()) highlighted |= !b.layout()->formats().isEmpty();
         QVERIFY(highlighted);
+        QImage local(4,4,QImage::Format_RGB32);
+        local.fill(Qt::red);
+        auto pathToImage = dir.filePath("local.png");
+        QVERIFY(local.save(pathToImage));
+        auto resource = doc->resource(QTextDocument::ImageResource,QUrl::fromLocalFile(pathToImage));
+        QVERIFY(resource.value<QImage>().isNull());
         c.older();
         QTRY_VERIFY(!c.busy());
         QCOMPARE(c.messages()->rowCount(),64);
