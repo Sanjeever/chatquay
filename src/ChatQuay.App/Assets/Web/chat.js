@@ -44,6 +44,75 @@
     });
   }
 
+  function renderMath(root) {
+    if (typeof renderMathInElement === 'undefined') {
+      return;
+    }
+
+    try {
+      renderMathInElement(root, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '\\(', right: '\\)', display: false },
+          { left: '$', right: '$', display: false }
+        ],
+        throwOnError: false
+      });
+    } catch (error) {
+      // Malformed formulas stay as plain text.
+    }
+  }
+
+  function renderMermaid(root) {
+    if (typeof mermaid === 'undefined') {
+      return;
+    }
+
+    const nodes = [];
+    root.querySelectorAll('pre code.language-mermaid').forEach(function (code) {
+      const pre = code.parentElement;
+      if (!pre) {
+        return;
+      }
+
+      const container = document.createElement('div');
+      container.className = 'mermaid';
+      container.textContent = code.textContent;
+      pre.replaceWith(container);
+      nodes.push(container);
+    });
+
+    if (nodes.length === 0) {
+      return;
+    }
+
+    try {
+      mermaid.run({ nodes: nodes }).catch(function () {
+        // Invalid diagrams keep their source text.
+      });
+    } catch (error) {
+      // Invalid diagrams keep their source text.
+    }
+  }
+
+  function renderRichContent(root) {
+    renderMath(root);
+    renderMermaid(root);
+  }
+
+  if (typeof mermaid !== 'undefined') {
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'
+      });
+    } catch (error) {
+      // Mermaid stays disabled if initialization fails.
+    }
+  }
+
   function buildHeader(roleLabel, meta) {
     const header = document.createElement('div');
     header.className = 'message-header';
@@ -274,6 +343,9 @@
       const article = createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel);
       messagesElement.appendChild(article);
       highlight(article);
+      if (!streaming) {
+        renderRichContent(article);
+      }
       scrollIfNeeded(streaming);
     },
 
@@ -310,6 +382,7 @@
       setReasoning(article, reasoningHtml, '');
       setMeta(article, meta);
       highlight(article);
+      renderRichContent(article);
       scrollIfNeeded(false);
     },
 

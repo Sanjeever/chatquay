@@ -28,6 +28,10 @@ Test-only packages are not part of the distributed application.
 | --- | --- | --- |
 | highlight.min.js | 11.12.0 | BSD-3-Clause, copyright Josh Goebel and other highlight.js contributors |
 | highlight-github.min.css, highlight-github-dark.min.css | 11.12.0 | BSD-3-Clause, part of highlight.js |
+| katex.min.js, katex.min.css, katex-auto-render.min.js, fonts/ | 0.16.11 | MIT, copyright KaTeX contributors |
+| mermaid.min.js | 11.4.1 | MIT, copyright Knut Sveidqvist and contributors |
+
+The KaTeX and Mermaid license texts are stored next to the assets as `LICENSE-katex.txt` and `LICENSE-mermaid.txt`.
 
 These files are stored under `src/ChatQuay.App/Assets/Web` and are loaded from local disk at runtime. No CDN is used.
 

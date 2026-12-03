@@ -270,6 +270,17 @@ body {
   font-size: 12px;
 }
 
+.mermaid {
+  margin: 0.7em 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .message.streaming .markdown::after {
   content: "▍";
   color: var(--accent);
