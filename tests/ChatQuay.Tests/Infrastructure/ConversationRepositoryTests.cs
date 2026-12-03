@@ -38,6 +38,27 @@ public sealed class ConversationRepositoryTests
     }
 
     [Fact]
+    public async Task PersistsReasoningSeparatelyFromText()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var repository = new ConversationRepository(database.Factory);
+
+        var conversation = await repository.CreateAsync();
+        await repository.AppendMessageAsync(
+            conversation.Id,
+            MessageRole.Assistant,
+            [new TextContentPart("answer"), new ReasoningContentPart("because")],
+            "m",
+            null);
+
+        var loaded = await repository.GetAsync(conversation.Id);
+
+        Assert.NotNull(loaded);
+        Assert.Equal("answer", loaded!.Messages[0].Text);
+        Assert.Equal("because", loaded.Messages[0].Reasoning);
+    }
+
+    [Fact]
     public async Task ListsConversationsByMostRecentActivity()
     {
         await using var database = await TestDatabase.CreateAsync();
