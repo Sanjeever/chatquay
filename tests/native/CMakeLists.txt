@@ -1,0 +1,6 @@
+function(cq_test name)
+    qt_add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE chatquay_core Qt6::Test)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+cq_test(store_test)

@@ -1,4 +1,7 @@
 # Build output
+build*/
+dist/
+CMakeUserPresets.json
 bin/
 obj/
 artifacts/
