@@ -122,5 +122,6 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - Tool calls and results are not persisted; only final assistant text and reasoning are stored. Tools run without an approval dialog.
 - MCP supports one local stdio server; there is no HTTP MCP transport or per-tool approval.
 - Remote Markdown images are blocked. Locally attached images render through data URIs, and KaTeX/Mermaid assets are bundled locally.
+- Conversation, provider and assistant lists use `ChatQuayListViewItemStyle` to avoid a WinUI 3.3 selection-indicator access violation during pointer hover. Keep the custom item template unless the Windows App SDK version includes the upstream fix.
 - WebView2 Runtime must be present; the Windows App SDK runtime is self-contained.
 - A fatal WinUI exception can surface as a stowed exception (`0xC000027B`) in native code. Check `%LOCALAPPDATA%\ChatQuay\logs\crash.log` and `chatquay-*.log` first.

@@ -122,5 +122,6 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - 工具调用与结果不会持久化，只保存最终助手文本和推理内容。工具执行没有审批对话框。
 - MCP 仅支持一个本地 stdio 服务器，没有 HTTP MCP 传输或逐工具审批。
 - 远程 Markdown 图片被阻止。本地附加图片通过 data URI 渲染，KaTeX/Mermaid 资源随应用本地打包。
+- 会话、Provider 与助手列表使用 `ChatQuayListViewItemStyle`，规避 WinUI 3.3 在鼠标悬停时更新选择指示器导致的访问冲突。除非 Windows App SDK 已包含上游修复，否则保留自定义 Item 模板。
 - 运行需要 WebView2 Runtime；Windows App SDK 运行时随应用自包含。
 - WinUI 致命异常可能表现为原生 stowed exception（`0xC000027B`）。优先检查 `%LOCALAPPDATA%\ChatQuay\logs\crash.log` 与 `chatquay-*.log`。
