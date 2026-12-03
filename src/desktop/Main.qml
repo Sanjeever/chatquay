@@ -32,40 +32,34 @@ ApplicationWindow {
         pendingAction = action;
         confirm.open();
     }
-    function findIndex(list, key) {
-        return list.findIndex(item => item.id === key);
-    }
-    function syncSelection() {
-        const s = backend.settings;
-        assistant.currentIndex = Math.max(0, findIndex(assistant.model, chat.is_configured ? chat.assistant_id : s.current_assistant_id));
-        const a = assistant.model[assistant.currentIndex] || {};
-        provider.currentIndex = Math.max(0, findIndex(provider.model, chat.is_configured ? chat.provider_id : (a.provider_id || s.current_provider_id)));
-        updateModels(chat.is_configured ? chat.model_id : (a.model || s.current_model));
-    }
-    function updateModels(preferred) {
-        const p = provider.model[provider.currentIndex] || {};
-        const models = JSON.parse(p.models_json || "[]");
-        if (p.default_model && !models.includes(p.default_model))
-            models.unshift(p.default_model);
-        if (preferred && !models.includes(preferred))
-            models.unshift(preferred);
-        modelPicker.model = models;
-        modelPicker.currentIndex = Math.max(0, models.indexOf(preferred || p.default_model));
-    }
+    property var drafts: ({})
+    property string activeId: ""
     function submit(regenerate = false, seq = editing) {
-        const p = provider.model[provider.currentIndex] || {};
-        const a = assistant.model[assistant.currentIndex] || {};
-        backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments, p.id || "", modelPicker.editText || modelPicker.currentText, a.id || "", seq, regenerate);
+        backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
+                     modelChoice.providerId, modelChoice.modelId, modelChoice.assistantId, seq, regenerate)
     }
     function clearDraft() {
-        editing = -1;
-        attachments = [];
-        composer.clear();
+        editing = -1
+        attachments = []
+        composer.text = ""
+    }
+    function switchDraft() {
+        const id = chat.id || ""
+        if (id === activeId) return
+        if (activeId && (composer.text || attachments.length || editing >= 0))
+            drafts[activeId] = {text: composer.text, files: attachments, editing: editing}
+        else delete drafts[activeId]
+        const draft = drafts[id]
+        composer.text = draft ? draft.text : ""
+        attachments = draft ? draft.files : []
+        editing = draft ? draft.editing : -1
+        activeId = id
     }
     Connections {
         target: backend
         function onStateChanged() {
-            Qt.callLater(win.syncSelection);
+            win.switchDraft()
+            Qt.callLater(modelChoice.sync)
         }
         function onJumpToLatest() {
             win.following = true;
@@ -79,7 +73,6 @@ ApplicationWindow {
         sequences: [StandardKey.New]
         enabled: !backend.busy
         onActivated: {
-            win.clearDraft();
             backend.newChat();
         }
     }
@@ -94,28 +87,41 @@ ApplicationWindow {
             SplitView.minimumWidth: 190
             SplitView.maximumWidth: 340
             currentId: win.chat.id || ""
-            onCreateRequested: { win.clearDraft(); backend.newChat(); }
-            onSelectRequested: id => { win.clearDraft(); backend.selectChat(id); }
+            onCreateRequested: backend.newChat()
+            onSelectRequested: id => backend.selectChat(id)
             onSettingsRequested: settings.open()
         }
-        Pane {
+        Item {
+            id: workspace
             SplitView.fillWidth: true
-            padding: 16
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 10
+            readonly property real readingWidth: Math.min(760, width - (width > 670 ? 80 : 36))
+            Rectangle {
+                id: header
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                height: 64
+                color: Theme.canvas
                 RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 24
+                    anchors.rightMargin: 16
+                    spacing: 10
+                    Glyph { name: "chat"; ink: Theme.muted; implicitWidth: 17; implicitHeight: 17 }
                     Label {
                         Layout.fillWidth: true
                         text: win.chat.title || qsTr("New conversation")
                         textFormat: Text.PlainText
-                        font.pixelSize: 19
+                        font.pixelSize: 15
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
-                    ToolButton {
-                        text: "•••"
-                        Accessible.name: qsTr("Conversation actions")
+                    ModelSelector {
+                        id: modelChoice
+                        chat: win.chat
+                        visible: backend.providers.length > 0 || win.chat.is_configured === true
+                    }
+                    WorkspaceButton {
+                        glyph: "more"
+                        hint: qsTr("Conversation actions")
                         enabled: !backend.busy
                         onClicked: chatMenu.popup()
                         Menu {
@@ -123,8 +129,10 @@ ApplicationWindow {
                             MenuItem {
                                 text: qsTr("Rename")
                                 onTriggered: {
-                                    titleInput.text = win.chat.title || "";
-                                    rename.open();
+                                    titleInput.text = win.chat.title || ""
+                                    rename.open()
+                                    titleInput.forceActiveFocus()
+                                    titleInput.selectAll()
                                 }
                             }
                             MenuItem {
@@ -134,149 +142,114 @@ ApplicationWindow {
                         }
                     }
                 }
-                RowLayout {
-                    enabled: !backend.busy && !win.chat.is_configured
-                    ComboBox {
-                        id: assistant
-                        Layout.preferredWidth: 145
-                        Layout.fillWidth: true
-                        model: [
-                            {
-                                id: "",
-                                name: qsTr("Default assistant")
-                            }
-                        ].concat(backend.assistants)
-                        textRole: "name"
-                        Accessible.name: qsTr("Assistant")
-                        onActivated: {
-                            const a = model[currentIndex];
-                            if (a.provider_id)
-                                provider.currentIndex = win.findIndex(provider.model, a.provider_id);
-                            win.updateModels(a.model);
-                        }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+            }
+            Item {
+                anchors { top: header.bottom; bottom: dock.top; left: parent.left; right: parent.right }
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    visible: thread.count === 0 && !backend.busy
+                    spacing: 12
+                    Harbor { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 3 }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: backend.providers.length ? qsTr("Start a conversation") : qsTr("Connect your first provider")
+                        font.pixelSize: 26
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: -0.7
                     }
-                    ComboBox {
-                        id: provider
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 145
-                        model: backend.providers
-                        textRole: "name"
-                        Accessible.name: qsTr("Provider")
-                        displayText: currentText || qsTr("Provider")
-                        onActivated: win.updateModels("")
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: !backend.providers.length
+                        text: qsTr("Add a model provider to send your first message.")
+                        color: Theme.muted
+                        font.pixelSize: 14
                     }
-                    ComboBox {
-                        id: modelPicker
-                        editable: true
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 175
-                        Accessible.name: qsTr("Model")
+                    WorkspaceButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 6
+                        visible: !backend.providers.length
+                        primary: true
+                        text: qsTr("Add provider")
+                        glyph: "plus"
+                        onClicked: providerForm.edit(true, {})
                     }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: palette.mid
                 }
                 ListView {
                     id: thread
                     objectName: "messageList"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    anchors.fill: parent
+                    visible: count > 0
                     clip: true
                     reuseItems: true
-                    spacing: 18
+                    spacing: 22
+                    topMargin: 20
+                    bottomMargin: 18
                     model: backend.messages
                     ScrollBar.vertical: ScrollBar {}
                     onMovementEnded: win.following = atYEnd
                     onMovementStarted: win.following = false
                     onContentHeightChanged: if (win.following && backend.generating)
                         Qt.callLater(positionViewAtEnd)
-                    header: Button {
-                        visible: backend.hasOlder
-                        height: visible ? implicitHeight : 0
-                        text: qsTr("Load earlier messages")
-                        enabled: !backend.busy
-                        onClicked: {
-                            win.following = false;
-                            backend.older();
+                    header: Item {
+                        width: thread.width
+                        height: backend.hasOlder ? 42 : 0
+                        WorkspaceButton {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: backend.hasOlder
+                            text: qsTr("Load earlier messages")
+                            enabled: !backend.busy
+                            onClicked: { win.following = false; backend.older() }
                         }
                     }
                     delegate: MessageView {
-                        width: thread.width - 14
+                        x: (thread.width - width) / 2
+                        width: workspace.readingWidth
                         onEditRequested: (seq, value) => {
                             win.confirmAction(qsTr("Edit and replace subsequent messages?"), () => {
-                                win.editing = seq;
-                                composer.text = value;
-                                composer.forceActiveFocus();
-                            });
+                                win.editing = seq
+                                composer.text = value
+                                composer.focusEditor()
+                            })
                         }
                         onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
                         onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
                     }
                 }
+            }
+            ColumnLayout {
+                id: dock
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 20
+                width: workspace.readingWidth
+                spacing: 8
                 Label {
                     visible: backend.error.length > 0
                     text: Errors.message(backend.error)
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    color: palette.brightText
-                    background: Rectangle {
-                        color: "#873c38"
-                        radius: 3
-                    }
+                    color: Theme.danger
                 }
-                RowLayout {
-                    visible: win.attachments.length > 0 || win.editing >= 0
-                    Label {
-                        text: win.editing >= 0 ? qsTr("Editing message") : win.attachments.map(f => decodeURIComponent(String(f).split("/").pop())).join(", ")
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                    }
-                    ToolButton {
-                        text: qsTr("Clear")
-                        onClicked: win.clearDraft()
-                    }
-                }
-                ScrollView {
+                Composer {
+                    id: composer
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(144, Math.max(68, composer.implicitHeight + 4))
-                    TextArea {
-                        id: composer
-                        objectName: "composer"
-                        wrapMode: TextEdit.Wrap
-                        placeholderText: qsTr("Message")
-                        enabled: !backend.generating
-                        Keys.onPressed: event => {
-                            if (event.key === Qt.Key_Return && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
-                                if (sendButton.enabled && !backend.busy)
-                                    win.submit();
-                                event.accepted = true;
-                            }
-                        }
-                    }
-                }
-                RowLayout {
-                    Button {
-                        text: qsTr("Attach files")
-                        enabled: !backend.busy
-                        onClicked: fileDialog.open()
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                    }
-                    Button {
-                        id: sendButton
-                        objectName: "sendButton"
-                        highlighted: true
-                        text: backend.generating ? qsTr("Stop") : qsTr("Send")
-                        enabled: backend.generating || (!backend.busy && provider.currentIndex >= 0 && (composer.text.trim().length > 0 || win.attachments.length > 0))
-                        onClicked: backend.generating ? backend.stop() : win.submit()
-                    }
+                    editing: win.editing >= 0
+                    files: win.attachments
+                    ready: !backend.busy && modelChoice.providerId.length > 0 && modelChoice.modelId.length > 0 && (text.trim().length > 0 || files.length > 0)
+                    onSendRequested: win.submit()
+                    onAttachRequested: fileDialog.open()
+                    onClearRequested: win.clearDraft()
+                    onRemoveRequested: index => win.attachments = win.attachments.filter((_, i) => i !== index)
                 }
             }
         }
+    }
+    ProfileDialog {
+        id: providerForm
+        anchors.centerIn: parent
+        width: Math.min(560, win.width - 48)
+        height: Math.min(660, win.height - 48)
     }
     FileDialog {
         id: fileDialog

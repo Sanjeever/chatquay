@@ -1,0 +1,103 @@
+import QtQuick
+import QtQuick.Controls.Fusion
+import QtQuick.Layouts
+
+Rectangle {
+    id: box
+    property alias text: input.text
+    property var files: []
+    property bool editing
+    property bool ready
+    signal sendRequested()
+    signal attachRequested()
+    signal clearRequested()
+    signal removeRequested(int index)
+    function focusEditor() { input.forceActiveFocus() }
+    implicitHeight: layout.implicitHeight + 20
+    radius: 15
+    color: Theme.surface
+    border.color: input.activeFocus ? Theme.accent : Theme.line
+
+    ColumnLayout {
+        id: layout
+        anchors.fill: parent
+        anchors.margins: 10
+        spacing: 4
+        RowLayout {
+            visible: box.editing
+            Layout.fillWidth: true
+            Label { text: qsTr("Editing message"); Layout.fillWidth: true; color: Theme.accent }
+            WorkspaceButton { glyph: "close"; hint: qsTr("Cancel edit"); onClicked: box.clearRequested() }
+        }
+        Flickable {
+            visible: box.files.length > 0
+            Layout.fillWidth: true
+            implicitHeight: 30
+            contentWidth: chips.width
+            clip: true
+            Row {
+                id: chips
+                spacing: 5
+                Repeater {
+                    model: box.files
+                    WorkspaceButton {
+                        required property var modelData
+                        required property int index
+                        framed: true
+                        implicitHeight: 28
+                        glyph: "close"
+                        text: decodeURIComponent(String(modelData).split("/").pop())
+                        hint: qsTr("Remove attachment")
+                        onClicked: box.removeRequested(index)
+                    }
+                }
+            }
+        }
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(48, Math.min(116, input.implicitHeight))
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            clip: true
+            TextArea {
+                id: input
+                objectName: "composer"
+                leftPadding: 6
+                rightPadding: 6
+                topPadding: 5
+                bottomPadding: 4
+                font.pixelSize: 15
+                color: Theme.ink
+                placeholderTextColor: Theme.muted
+                wrapMode: TextEdit.Wrap
+                placeholderText: qsTr("Write a message…")
+                background: null
+                Keys.onPressed: event => {
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
+                        if (box.ready && !backend.busy) box.sendRequested()
+                        event.accepted = true
+                    }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            WorkspaceButton { glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.busy; onClicked: box.attachRequested() }
+            Item { Layout.fillWidth: true }
+            Text {
+                text: Qt.platform.os === "osx" ? "⌘ ↵" : "Ctrl ↵"
+                color: Theme.muted
+                font.pixelSize: 12
+                visible: !backend.generating
+                Layout.rightMargin: 4
+            }
+            WorkspaceButton {
+                objectName: "sendButton"
+                primary: true
+                glyph: backend.generating ? "stop" : "up"
+                hint: backend.generating ? qsTr("Stop") : qsTr("Send")
+                enabled: backend.generating || box.ready
+                onClicked: backend.generating ? backend.stop() : box.sendRequested()
+            }
+        }
+    }
+}

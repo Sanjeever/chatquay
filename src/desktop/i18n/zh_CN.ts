@@ -2,6 +2,37 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN" sourcelanguage="en_US">
 <context>
+    <name>Composer</name>
+    <message>
+        <source>Editing message</source>
+        <translation>正在编辑消息</translation>
+    </message>
+    <message>
+        <source>Cancel edit</source>
+        <translation>取消编辑</translation>
+    </message>
+    <message>
+        <source>Remove attachment</source>
+        <translation>移除附件</translation>
+    </message>
+    <message>
+        <source>Write a message…</source>
+        <translation>输入消息…</translation>
+    </message>
+    <message>
+        <source>Attach files</source>
+        <translation>添加附件</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>发送</translation>
+    </message>
+</context>
+<context>
     <name>Errors</name>
     <message>
         <source>Authentication failed. Check the API key.</source>
@@ -103,20 +134,20 @@
         <translation>删除此对话？</translation>
     </message>
     <message>
-        <source>Default assistant</source>
-        <translation>默认助手</translation>
+        <source>Start a conversation</source>
+        <translation>开始对话</translation>
     </message>
     <message>
-        <source>Assistant</source>
-        <translation>助手</translation>
+        <source>Connect your first provider</source>
+        <translation>连接第一个服务商</translation>
     </message>
     <message>
-        <source>Provider</source>
-        <translation>服务商</translation>
+        <source>Add a model provider to send your first message.</source>
+        <translation>添加模型服务商后即可发送消息。</translation>
     </message>
     <message>
-        <source>Model</source>
-        <translation>模型</translation>
+        <source>Add provider</source>
+        <translation>添加服务商</translation>
     </message>
     <message>
         <source>Load earlier messages</source>
@@ -133,30 +164,6 @@
     <message>
         <source>Delete this message and everything after it?</source>
         <translation>删除此消息及后续消息？</translation>
-    </message>
-    <message>
-        <source>Editing message</source>
-        <translation>正在编辑消息</translation>
-    </message>
-    <message>
-        <source>Clear</source>
-        <translation>清除</translation>
-    </message>
-    <message>
-        <source>Message</source>
-        <translation>输入消息</translation>
-    </message>
-    <message>
-        <source>Attach files</source>
-        <translation>添加附件</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>停止</translation>
-    </message>
-    <message>
-        <source>Send</source>
-        <translation>发送</translation>
     </message>
     <message>
         <source>Rename conversation</source>
@@ -212,6 +219,33 @@
     <message>
         <source>Tools</source>
         <translation>工具调用</translation>
+    </message>
+</context>
+<context>
+    <name>ModelSelector</name>
+    <message>
+        <source>Choose model</source>
+        <translation>选择模型</translation>
+    </message>
+    <message>
+        <source>Conversation model</source>
+        <translation>对话模型</translation>
+    </message>
+    <message>
+        <source>Assistant</source>
+        <translation>助手</translation>
+    </message>
+    <message>
+        <source>Default assistant</source>
+        <translation>默认助手</translation>
+    </message>
+    <message>
+        <source>Provider</source>
+        <translation>服务商</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>模型</translation>
     </message>
 </context>
 <context>
