@@ -120,7 +120,10 @@ public sealed class ConversationRepositoryTests
             "Be concise.",
             0.5,
             0.8,
-            1024);
+            1024)
+        {
+            ContextTokenLimit = 64000,
+        };
 
         await repository.UpdateConfigAsync(conversation.Id, config);
         var loaded = await repository.GetAsync(conversation.Id);
@@ -134,6 +137,7 @@ public sealed class ConversationRepositoryTests
         Assert.Equal(0.5, loaded.Temperature);
         Assert.Equal(0.8, loaded.TopP);
         Assert.Equal(1024, loaded.MaxOutputTokens);
+        Assert.Equal(64000, loaded.ContextTokenLimit);
     }
 
     [Fact]

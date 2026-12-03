@@ -55,7 +55,9 @@ public static class ContextWindow
     }
 
     public static int EstimateTokens(ChatMessage message) =>
-        EstimateTokens(message.PlainText) + MessageOverheadTokens;
+        EstimateTokens(message.PlainText)
+        + MessageOverheadTokens
+        + (message.Content.OfType<ImageContentPart>().Count() * 1000);
 
     public static int EstimateTokens(string? text)
     {

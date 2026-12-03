@@ -17,6 +17,10 @@ public sealed class SettingsRepositoryTests
             Theme = AppTheme.Dark,
             CurrentProviderId = "p1",
             CurrentModel = "model-x",
+            WebSearchProvider = WebSearchProviders.Tavily,
+            McpEnabled = true,
+            McpCommand = "npx",
+            McpArguments = ["-y", "server"],
         });
 
         var loaded = await repository.LoadAsync();
@@ -25,6 +29,10 @@ public sealed class SettingsRepositoryTests
         Assert.Equal(AppTheme.Dark, loaded.Theme);
         Assert.Equal("p1", loaded.CurrentProviderId);
         Assert.Equal("model-x", loaded.CurrentModel);
+        Assert.Equal(WebSearchProviders.Tavily, loaded.WebSearchProvider);
+        Assert.True(loaded.McpEnabled);
+        Assert.Equal("npx", loaded.McpCommand);
+        Assert.Equal(["-y", "server"], loaded.McpArguments);
     }
 
     [Fact]

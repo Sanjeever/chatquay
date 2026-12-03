@@ -21,7 +21,10 @@ public sealed class AssistantRepositoryTests
             0.9,
             2048,
             now,
-            now);
+            now)
+        {
+            ContextTokenLimit = 64000,
+        };
 
         await repository.SaveAsync(assistant);
 
@@ -34,6 +37,7 @@ public sealed class AssistantRepositoryTests
         Assert.Equal(0.3, loaded.Temperature);
         Assert.Equal(0.9, loaded.TopP);
         Assert.Equal(2048, loaded.MaxOutputTokens);
+        Assert.Equal(64000, loaded.ContextTokenLimit);
         Assert.Single(list);
 
         await repository.DeleteAsync(assistant.Id);
