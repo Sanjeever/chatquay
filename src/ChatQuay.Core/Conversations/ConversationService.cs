@@ -1,0 +1,75 @@
+using ChatQuay.Core.Abstractions;
+using ChatQuay.Core.Models;
+
+namespace ChatQuay.Core.Conversations;
+
+/// <summary>
+/// Conversation use cases used by the UI.
+/// </summary>
+public sealed class ConversationService(IConversationRepository repository)
+{
+    public Task<IReadOnlyList<Conversation>> ListAsync(CancellationToken cancellationToken = default) =>
+        repository.ListAsync(cancellationToken);
+
+    public Task<Conversation?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        repository.GetAsync(id, cancellationToken);
+
+    public Task<Conversation> CreateAsync(CancellationToken cancellationToken = default) =>
+        repository.CreateAsync(cancellationToken);
+
+    public Task RenameAsync(Guid id, string title, CancellationToken cancellationToken = default) =>
+        repository.UpdateTitleAsync(id, title.Trim(), cancellationToken);
+
+    public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default) =>
+        repository.DeleteAsync(id, cancellationToken);
+
+    /// <summary>
+    /// Appends a user message and, if the conversation has no title yet,
+    /// derives one from the message text.
+    /// </summary>
+    public async Task<Message> AppendUserMessageAsync(
+        Conversation conversation,
+        string text,
+        string? modelId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+
+        var message = await repository.AppendMessageAsync(
+            conversation.Id,
+            MessageRole.User,
+            [new TextContentPart(text)],
+            modelId,
+            usage: null,
+            cancellationToken).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(conversation.Title))
+        {
+            var title = ConversationTitles.FromUserText(text);
+            if (title.Length > 0)
+            {
+                await repository.UpdateTitleAsync(conversation.Id, title, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return message;
+    }
+
+    /// <summary>
+    /// Appends an assistant response. Streaming may be stopped early, in which
+    /// case the partial text is still stored.
+    /// </summary>
+    public Task<Message> AppendAssistantMessageAsync(
+        Guid conversationId,
+        string text,
+        string? modelId,
+        TokenUsage? usage,
+        CancellationToken cancellationToken = default) =>
+        repository.AppendMessageAsync(
+            conversationId,
+            MessageRole.Assistant,
+            [new TextContentPart(text)],
+            modelId,
+            usage,
+            cancellationToken);
+}
