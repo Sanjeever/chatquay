@@ -130,6 +130,12 @@
   <data name="MessageRoleAssistant" xml:space="preserve">
     <value>Assistant</value>
   </data>
+  <data name="ReasoningSummary" xml:space="preserve">
+    <value>Reasoning</value>
+  </data>
+  <data name="DefaultAssistantName" xml:space="preserve">
+    <value>Default</value>
+  </data>
   <data name="TokenUsageFormat" xml:space="preserve">
     <value>Prompt {0} · Completion {1} · Total {2}</value>
   </data>

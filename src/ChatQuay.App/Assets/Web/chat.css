@@ -75,6 +75,27 @@ body {
   opacity: 0.85;
 }
 
+.reasoning {
+  margin: 0 0 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--border);
+  color: var(--fg-secondary);
+  font-size: 13px;
+}
+
+.reasoning summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.reasoning[open] summary {
+  margin-bottom: 4px;
+}
+
+.reasoning .reasoning-body {
+  color: var(--fg-secondary);
+}
+
 .markdown {
   min-height: 1.4em;
 }

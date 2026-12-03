@@ -54,12 +54,13 @@ public sealed partial class ChatWebView : UserControl
     public Task BeginStreamingAsync(DisplayMessage message) =>
         ExecuteScriptAsync(BuildAddScript(message, streaming: true));
 
-    public Task UpdateStreamingAsync(string html) =>
-        ExecuteScriptAsync($"window.chatquay.updateMessage(\"__streaming\", {JsString(html)});");
+    public Task UpdateStreamingAsync(string html, string reasoningHtml) =>
+        ExecuteScriptAsync(
+            $"window.chatquay.updateMessage(\"__streaming\", {JsString(html)}, {JsString(reasoningHtml)});");
 
     public Task EndStreamingAsync(DisplayMessage message) =>
         ExecuteScriptAsync(
-            $"window.chatquay.endMessage(\"__streaming\", {JsString(message.Html)}, {JsString(message.Meta)});");
+            $"window.chatquay.endMessage(\"__streaming\", {JsString(message.Html)}, {JsString(message.Meta)}, {JsString(message.ReasoningHtml)});");
 
     public Task RemoveStreamingAsync() =>
         ExecuteScriptAsync("window.chatquay.removeMessage(\"__streaming\");");
@@ -211,7 +212,7 @@ public sealed partial class ChatWebView : UserControl
     }
 
     private static string BuildAddScript(DisplayMessage message, bool streaming) =>
-        $"window.chatquay.addMessage({JsString(message.Id)}, {JsString(message.RoleClass)}, {JsString(message.RoleLabel)}, {JsString(message.Html)}, {JsString(message.Meta)}, {(streaming ? "true" : "false")});";
+        $"window.chatquay.addMessage({JsString(message.Id)}, {JsString(message.RoleClass)}, {JsString(message.RoleLabel)}, {JsString(message.Html)}, {JsString(message.Meta)}, {(streaming ? "true" : "false")}, {JsString(message.ReasoningHtml)}, {JsString(message.ReasoningLabel)});";
 
     private static string JsString(string value) => JsonSerializer.Serialize(value);
 }

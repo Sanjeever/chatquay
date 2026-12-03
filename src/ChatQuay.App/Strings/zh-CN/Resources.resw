@@ -130,6 +130,12 @@
   <data name="MessageRoleAssistant" xml:space="preserve">
     <value>助手</value>
   </data>
+  <data name="ReasoningSummary" xml:space="preserve">
+    <value>思考过程</value>
+  </data>
+  <data name="DefaultAssistantName" xml:space="preserve">
+    <value>默认助手</value>
+  </data>
   <data name="TokenUsageFormat" xml:space="preserve">
     <value>提示 {0} · 补全 {1} · 总计 {2}</value>
   </data>

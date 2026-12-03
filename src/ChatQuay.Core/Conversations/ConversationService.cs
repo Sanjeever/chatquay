@@ -81,4 +81,30 @@ public sealed class ConversationService(IConversationRepository repository)
             modelId,
             usage,
             cancellationToken);
+
+    /// <summary>
+    /// Appends an assistant response that optionally carries model reasoning.
+    /// </summary>
+    public Task<Message> AppendAssistantMessageAsync(
+        Guid conversationId,
+        string text,
+        string? reasoning,
+        string? modelId,
+        TokenUsage? usage,
+        CancellationToken cancellationToken = default)
+    {
+        List<ContentPart> content = [new TextContentPart(text)];
+        if (!string.IsNullOrWhiteSpace(reasoning))
+        {
+            content.Add(new ReasoningContentPart(reasoning));
+        }
+
+        return repository.AppendMessageAsync(
+            conversationId,
+            MessageRole.Assistant,
+            content,
+            modelId,
+            usage,
+            cancellationToken);
+    }
 }

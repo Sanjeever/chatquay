@@ -24,6 +24,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private const int UiUpdateIntervalMilliseconds = 80;
 
     private readonly ConversationService _conversationService;
+    private readonly AssistantService _assistantService;
     private readonly ProviderService _providerService;
     private readonly ChatGenerationService _generationService;
     private readonly AppSettingsService _settings;
@@ -39,6 +40,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public ChatViewModel(
         ConversationService conversationService,
+        AssistantService assistantService,
         ProviderService providerService,
         ChatGenerationService generationService,
         AppSettingsService settings,
@@ -47,6 +49,7 @@ public sealed partial class ChatViewModel : ObservableObject
         ILogger<ChatViewModel> logger)
     {
         _conversationService = conversationService;
+        _assistantService = assistantService;
         _providerService = providerService;
         _generationService = generationService;
         _settings = settings;
@@ -60,6 +63,8 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public ObservableCollection<ConversationListItem> Conversations { get; } = [];
 
+    public ObservableCollection<Assistant> Assistants { get; } = [];
+
     public ObservableCollection<ProviderConfig> Providers { get; } = [];
 
     public ObservableCollection<string> Models { get; } = [];
@@ -67,6 +72,7 @@ public sealed partial class ChatViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSend))]
     [NotifyPropertyChangedFor(nameof(HasSelectedConversation))]
+    [NotifyPropertyChangedFor(nameof(CanEditConversationSetup))]
     public partial ConversationListItem? SelectedConversation { get; set; }
 
     [ObservableProperty]
@@ -79,7 +85,12 @@ public sealed partial class ChatViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotGenerating))]
     [NotifyPropertyChangedFor(nameof(CanSend))]
+    [NotifyPropertyChangedFor(nameof(CanEditConversationSetup))]
     public partial bool IsGenerating { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditConversationSetup))]
+    public partial Assistant? SelectedAssistant { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSend))]
@@ -101,6 +112,9 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public bool IsNotGenerating => !IsGenerating;
 
+    public bool CanEditConversationSetup =>
+        !IsGenerating && (_currentConversation is null || !_currentConversation.IsConfigured);
+
     public bool CanSend =>
         !IsGenerating &&
         HasSelectedConversation &&
@@ -112,7 +126,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public event EventHandler<DisplayMessage>? StreamingStarted;
 
-    public event EventHandler<string>? StreamingUpdated;
+    public event EventHandler<StreamingUpdate>? StreamingUpdated;
 
     public event EventHandler<DisplayMessage>? StreamingCompleted;
 
@@ -127,9 +141,47 @@ public sealed partial class ChatViewModel : ObservableObject
             return;
         }
 
+        await RefreshAssistantsAsync(cancellationToken).ConfigureAwait(true);
         await RefreshProvidersAsync(cancellationToken).ConfigureAwait(true);
         await LoadConversationsAsync(cancellationToken).ConfigureAwait(true);
         _initialized = true;
+    }
+
+    /// <summary>
+    /// Reloads assistants after settings changed.
+    /// </summary>
+    public async Task RefreshAssistantsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var defaultAssistant = await _assistantService
+                .EnsureDefaultAsync(_localizer.Get("DefaultAssistantName"), cancellationToken)
+                .ConfigureAwait(true);
+            var assistants = await _assistantService.ListAsync(cancellationToken).ConfigureAwait(true);
+
+            Assistants.Clear();
+            foreach (var assistant in assistants)
+            {
+                Assistants.Add(assistant);
+            }
+
+            var desiredId = _currentConversation?.AssistantId ?? SelectedAssistant?.Id ?? defaultAssistant.Id;
+            _suppressSelectionSync = true;
+            try
+            {
+                SelectedAssistant = Assistants.FirstOrDefault(assistant => assistant.Id == desiredId)
+                    ?? Assistants.FirstOrDefault();
+            }
+            finally
+            {
+                _suppressSelectionSync = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load assistants.");
+            ShowError(_localizer.Get("ErrorLoadFailed"));
+        }
     }
 
     /// <summary>
@@ -151,6 +203,12 @@ public sealed partial class ChatViewModel : ObservableObject
             OnPropertyChanged(nameof(HasProvider));
             OnPropertyChanged(nameof(HasNoProvider));
             OnPropertyChanged(nameof(CanSend));
+
+            if (_currentConversation is { IsConfigured: true } configured)
+            {
+                ApplyConversationSelection(configured);
+                return;
+            }
 
             var currentId = _settings.Current.CurrentProviderId;
             var selected = Providers.FirstOrDefault(provider => provider.Id == currentId) ?? Providers.FirstOrDefault();
@@ -325,12 +383,18 @@ public sealed partial class ChatViewModel : ObservableObject
         CancellationToken cancellationToken)
     {
         var buffer = new StringBuilder();
+        var reasoningBuffer = new StringBuilder();
+        var hasStructuredReasoning = false;
         TokenUsage? usage = null;
         string? errorMessage = null;
         var streamingStarted = false;
 
         try
         {
+            conversation = await EnsureConversationConfigAsync(conversation, provider, model, cancellationToken)
+                .ConfigureAwait(true);
+            OnPropertyChanged(nameof(CanEditConversationSetup));
+
             Message userMessage;
             try
             {
@@ -367,25 +431,51 @@ public sealed partial class ChatViewModel : ObservableObject
                 "assistant",
                 _localizer.Get("MessageRoleAssistant"),
                 string.Empty,
-                BuildStreamingMeta(model)));
+                BuildStreamingMeta(model),
+                string.Empty,
+                _localizer.Get("ReasoningSummary")));
             streamingStarted = true;
+
+            var options = new ChatOptions
+            {
+                SystemPrompt = conversation.SystemPrompt,
+                Temperature = conversation.Temperature,
+                TopP = conversation.TopP,
+                MaxOutputTokens = conversation.MaxOutputTokens,
+            };
 
             var stopwatch = Stopwatch.StartNew();
             long lastUiUpdate = -UiUpdateIntervalMilliseconds;
 
             await foreach (var streamEvent in _generationService
-                .StreamAsync(provider, model, _currentConversation.Messages, cancellationToken: cancellationToken)
+                .StreamAsync(provider, model, _currentConversation.Messages, options, cancellationToken)
                 .ConfigureAwait(true))
             {
                 switch (streamEvent)
                 {
+                    case ChatStreamEvent.ReasoningDelta reasoningDelta:
+                        hasStructuredReasoning = true;
+                        reasoningBuffer.Append(reasoningDelta.Text);
+                        var reasoningElapsed = stopwatch.ElapsedMilliseconds;
+                        if (reasoningElapsed - lastUiUpdate >= UiUpdateIntervalMilliseconds)
+                        {
+                            lastUiUpdate = reasoningElapsed;
+                            RaiseStreamingUpdated(
+                                _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
+                                _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)));
+                        }
+
+                        break;
+
                     case ChatStreamEvent.TextDelta delta:
                         buffer.Append(delta.Text);
                         var elapsed = stopwatch.ElapsedMilliseconds;
                         if (elapsed - lastUiUpdate >= UiUpdateIntervalMilliseconds)
                         {
                             lastUiUpdate = elapsed;
-                            RaiseStreamingUpdated(_renderer.ToHtml(buffer.ToString()));
+                            RaiseStreamingUpdated(
+                                _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
+                                _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)));
                         }
 
                         break;
@@ -434,11 +524,14 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         finally
         {
-            var text = buffer.ToString();
+            var rawText = buffer.ToString();
+            var text = ResolveText(rawText, reasoningBuffer, hasStructuredReasoning);
+            var reasoning = ResolveReasoning(rawText, reasoningBuffer, hasStructuredReasoning);
+            var reasoningHtml = _renderer.ToHtml(reasoning);
             Message? assistantMessage = null;
             var cancelled = cancellationToken.IsCancellationRequested;
 
-            if (text.Length > 0)
+            if (text.Length > 0 || reasoning.Length > 0)
             {
                 try
                 {
@@ -446,6 +539,7 @@ public sealed partial class ChatViewModel : ObservableObject
                         .AppendAssistantMessageAsync(
                             conversation.Id,
                             text,
+                            reasoning.Length > 0 ? reasoning : null,
                             model,
                             usage,
                             CancellationToken.None)
@@ -470,7 +564,9 @@ public sealed partial class ChatViewModel : ObservableObject
                         "assistant",
                         _localizer.Get("MessageRoleAssistant"),
                         _renderer.ToHtml(text),
-                        BuildMeta(assistantMessage)));
+                        BuildMeta(assistantMessage),
+                        reasoningHtml,
+                        _localizer.Get("ReasoningSummary")));
                 }
                 catch (Exception ex)
                 {
@@ -480,7 +576,9 @@ public sealed partial class ChatViewModel : ObservableObject
                         "assistant",
                         _localizer.Get("MessageRoleAssistant"),
                         _renderer.ToHtml(text),
-                        BuildStreamingMeta(model)));
+                        BuildStreamingMeta(model),
+                        reasoningHtml,
+                        _localizer.Get("ReasoningSummary")));
                     errorMessage ??= _localizer.Get("ErrorSaveFailed");
                 }
             }
@@ -493,12 +591,150 @@ public sealed partial class ChatViewModel : ObservableObject
             {
                 ShowError(errorMessage);
             }
-            else if (text.Length == 0 && !cancelled)
+            else if (text.Length == 0 && reasoning.Length == 0 && !cancelled)
             {
                 ShowError(_localizer.Get("ErrorEmptyResponse"));
             }
 
             IsGenerating = false;
+        }
+    }
+
+    private async Task<Conversation> EnsureConversationConfigAsync(
+        Conversation conversation,
+        ProviderConfig provider,
+        string model,
+        CancellationToken cancellationToken)
+    {
+        if (conversation.IsConfigured)
+        {
+            return conversation;
+        }
+
+        var assistant = SelectedAssistant;
+        var config = new ConversationConfig(
+            assistant?.Id,
+            provider.Id,
+            model,
+            assistant?.SystemPrompt ?? string.Empty,
+            assistant?.Temperature,
+            assistant?.TopP,
+            assistant?.MaxOutputTokens);
+
+        await _conversationService.UpdateConfigAsync(conversation.Id, config, cancellationToken).ConfigureAwait(true);
+
+        return conversation with
+        {
+            AssistantId = config.AssistantId,
+            ProviderId = config.ProviderId,
+            ModelId = config.ModelId,
+            SystemPrompt = config.SystemPrompt,
+            Temperature = config.Temperature,
+            TopP = config.TopP,
+            MaxOutputTokens = config.MaxOutputTokens,
+            IsConfigured = true,
+        };
+    }
+
+    private static string ResolveText(string text, StringBuilder structuredReasoning, bool hasStructuredReasoning) =>
+        hasStructuredReasoning ? text : ThinkTagParser.Split(text).Content;
+
+    private static string ResolveReasoning(string text, StringBuilder structuredReasoning, bool hasStructuredReasoning) =>
+        hasStructuredReasoning ? structuredReasoning.ToString() : ThinkTagParser.Split(text).Reasoning;
+
+    private void ApplyConversationSelection(Conversation conversation)
+    {
+        _suppressSelectionSync = true;
+        try
+        {
+            if (conversation.AssistantId is { } assistantId)
+            {
+                SelectedAssistant = Assistants.FirstOrDefault(assistant => assistant.Id == assistantId)
+                    ?? SelectedAssistant;
+            }
+
+            if (conversation.IsConfigured)
+            {
+                var provider = Providers.FirstOrDefault(candidate => candidate.Id == conversation.ProviderId);
+                if (provider is not null)
+                {
+                    SelectedProvider = provider;
+                    UpdateModels(provider);
+                }
+
+                if (!string.IsNullOrWhiteSpace(conversation.ModelId))
+                {
+                    SelectedModel = conversation.ModelId;
+                }
+            }
+        }
+        finally
+        {
+            _suppressSelectionSync = false;
+        }
+
+        if (!conversation.IsConfigured)
+        {
+            ApplyAssistantDefaults(SelectedAssistant);
+        }
+
+        OnPropertyChanged(nameof(CanEditConversationSetup));
+    }
+
+    private void ApplyAssistantDefaults(Assistant? assistant)
+    {
+        if (assistant is null)
+        {
+            return;
+        }
+
+        if (assistant.ProviderId is { } providerId &&
+            Providers.FirstOrDefault(provider => provider.Id == providerId) is { } provider)
+        {
+            _suppressSelectionSync = true;
+            try
+            {
+                SelectedProvider = provider;
+                UpdateModels(provider);
+                SelectedModel = !string.IsNullOrWhiteSpace(assistant.Model) &&
+                                provider.EffectiveModels.Contains(assistant.Model, StringComparer.OrdinalIgnoreCase)
+                    ? assistant.Model
+                    : provider.DefaultModel;
+            }
+            finally
+            {
+                _suppressSelectionSync = false;
+            }
+
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(assistant.Model) &&
+            SelectedProvider is { } current &&
+            current.EffectiveModels.Contains(assistant.Model, StringComparer.OrdinalIgnoreCase))
+        {
+            _suppressSelectionSync = true;
+            try
+            {
+                SelectedModel = assistant.Model;
+            }
+            finally
+            {
+                _suppressSelectionSync = false;
+            }
+        }
+    }
+
+    partial void OnSelectedAssistantChanged(Assistant? value)
+    {
+        if (_suppressSelectionSync)
+        {
+            return;
+        }
+
+        if (_currentConversation is null || !_currentConversation.IsConfigured)
+        {
+            ApplyAssistantDefaults(value);
         }
     }
 
@@ -516,9 +752,13 @@ public sealed partial class ChatViewModel : ObservableObject
 
         UpdateModels(value);
 
+        var desiredModel = _currentConversation is { IsConfigured: true } configured
+            ? configured.ModelId
+            : _settings.Current.CurrentModel;
+
         var model = value is null
             ? null
-            : _settings.Current.CurrentModel is { } currentModel &&
+            : desiredModel is { } currentModel &&
               value.EffectiveModels.Contains(currentModel, StringComparer.OrdinalIgnoreCase)
                 ? currentModel
                 : value.DefaultModel;
@@ -553,6 +793,22 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         try
         {
+            if (_currentConversation is { IsConfigured: true } conversation)
+            {
+                var config = new ConversationConfig(
+                    conversation.AssistantId,
+                    providerId,
+                    model,
+                    conversation.SystemPrompt,
+                    conversation.Temperature,
+                    conversation.TopP,
+                    conversation.MaxOutputTokens);
+
+                await _conversationService.UpdateConfigAsync(conversation.Id, config).ConfigureAwait(true);
+                _currentConversation = conversation with { ProviderId = providerId, ModelId = model };
+                return;
+            }
+
             await _settings.SetCurrentProviderAsync(providerId, model).ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -566,6 +822,22 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         try
         {
+            if (_currentConversation is { IsConfigured: true } conversation)
+            {
+                var config = new ConversationConfig(
+                    conversation.AssistantId,
+                    conversation.ProviderId,
+                    model,
+                    conversation.SystemPrompt,
+                    conversation.Temperature,
+                    conversation.TopP,
+                    conversation.MaxOutputTokens);
+
+                await _conversationService.UpdateConfigAsync(conversation.Id, config).ConfigureAwait(true);
+                _currentConversation = conversation with { ModelId = model };
+                return;
+            }
+
             await _settings.SetCurrentModelAsync(model).ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -638,6 +910,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
             _currentConversation = conversation;
             ConversationTitle = DisplayTitle(conversation);
+            ApplyConversationSelection(conversation);
             RaiseConversationLoaded(BuildDocument(conversation.Messages));
         }
         catch (Exception ex)
@@ -676,7 +949,9 @@ public sealed partial class ChatViewModel : ObservableObject
                 message.Role == MessageRole.User ? "user" : "assistant",
                 _localizer.Get(message.Role == MessageRole.User ? "MessageRoleUser" : "MessageRoleAssistant"),
                 _renderer.ToHtml(message.Text),
-                BuildMeta(message)))
+                BuildMeta(message),
+                _renderer.ToHtml(message.Reasoning),
+                _localizer.Get("ReasoningSummary")))
             .ToList());
 
     private string BuildMeta(Message message)
@@ -729,8 +1004,8 @@ public sealed partial class ChatViewModel : ObservableObject
     private void RaiseStreamingStarted(DisplayMessage message) =>
         StreamingStarted?.Invoke(this, message);
 
-    private void RaiseStreamingUpdated(string html) =>
-        StreamingUpdated?.Invoke(this, html);
+    private void RaiseStreamingUpdated(string html, string reasoningHtml) =>
+        StreamingUpdated?.Invoke(this, new StreamingUpdate(html, reasoningHtml));
 
     private void RaiseStreamingCompleted(DisplayMessage message) =>
         StreamingCompleted?.Invoke(this, message);

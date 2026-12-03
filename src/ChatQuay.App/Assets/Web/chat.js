@@ -80,15 +80,69 @@
     metaElement.textContent = meta;
   }
 
-  function createMessage(id, roleClass, roleLabel, html, meta, streaming) {
+  function createReasoning(html, label, open) {
+    const details = document.createElement('details');
+    details.className = 'reasoning';
+    if (open) {
+      details.open = true;
+    }
+
+    const summary = document.createElement('summary');
+    summary.textContent = label || 'Reasoning';
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'reasoning-body markdown';
+    body.innerHTML = html || '';
+    details.appendChild(body);
+
+    return details;
+  }
+
+  function setReasoning(article, html, label) {
+    const existing = article.querySelector('details.reasoning');
+    if (!html) {
+      if (existing) {
+        existing.remove();
+      }
+      return;
+    }
+
+    if (!existing) {
+      const reasoning = createReasoning(
+        html,
+        label || article.dataset.reasoningLabel,
+        true);
+      const body = article.querySelector('.markdown');
+      article.insertBefore(reasoning, body);
+      return;
+    }
+
+    const body = existing.querySelector('.reasoning-body');
+    if (body) {
+      body.innerHTML = html;
+    }
+
+    const summary = existing.querySelector('summary');
+    if (summary && label) {
+      summary.textContent = label;
+    }
+  }
+
+  function createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel) {
     const article = document.createElement('article');
     article.id = 'msg-' + id;
     article.className = 'message ' + (roleClass === 'user' ? 'user' : 'assistant');
+    article.dataset.reasoningLabel = reasoningLabel || '';
     if (streaming) {
       article.classList.add('streaming');
     }
 
     article.appendChild(buildHeader(roleLabel, meta));
+
+    if (reasoningHtml) {
+      article.appendChild(createReasoning(reasoningHtml, reasoningLabel, streaming));
+    }
 
     const body = document.createElement('div');
     body.className = 'markdown';
@@ -108,19 +162,19 @@
       document.documentElement.lang = language || 'en-US';
     },
 
-    addMessage(id, roleClass, roleLabel, html, meta, streaming) {
+    addMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel) {
       const existing = document.getElementById('msg-' + id);
       if (existing) {
         existing.remove();
       }
 
-      const article = createMessage(id, roleClass, roleLabel, html, meta, streaming);
+      const article = createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel);
       messagesElement.appendChild(article);
       highlight(article);
       scrollIfNeeded(streaming);
     },
 
-    updateMessage(id, html) {
+    updateMessage(id, html, reasoningHtml) {
       const article = document.getElementById('msg-' + id);
       if (!article) {
         return;
@@ -132,11 +186,12 @@
       }
 
       body.innerHTML = html || '';
+      setReasoning(article, reasoningHtml, '');
       highlight(article);
       scrollIfNeeded(false);
     },
 
-    endMessage(id, html, meta) {
+    endMessage(id, html, meta, reasoningHtml) {
       const article = document.getElementById('msg-' + id);
       if (!article) {
         return;
@@ -149,6 +204,7 @@
         body.innerHTML = html || '';
       }
 
+      setReasoning(article, reasoningHtml, '');
       setMeta(article, meta);
       highlight(article);
       scrollIfNeeded(false);

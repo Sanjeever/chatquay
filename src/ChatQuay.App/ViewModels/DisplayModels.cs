@@ -5,9 +5,18 @@ namespace ChatQuay.App.ViewModels;
 /// <summary>
 /// A message ready to be pushed into the HTML renderer.
 /// </summary>
-public sealed record DisplayMessage(string Id, string RoleClass, string RoleLabel, string Html, string Meta);
+public sealed record DisplayMessage(
+    string Id,
+    string RoleClass,
+    string RoleLabel,
+    string Html,
+    string Meta,
+    string ReasoningHtml = "",
+    string ReasoningLabel = "");
 
 public sealed record DisplayDocument(IReadOnlyList<DisplayMessage> Messages);
+
+public sealed record StreamingUpdate(string Html, string ReasoningHtml);
 
 public sealed partial class ConversationListItem : ObservableObject
 {
