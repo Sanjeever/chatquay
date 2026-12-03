@@ -20,8 +20,9 @@ using namespace cq;
 static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
     QList<QQuickItem *> result;
     for (auto *child : root->childItems()) {
-        if (child->objectName() == name) result.append(child);
-        result.append(items(child,name));
+        if (child->objectName() == name)
+            result.append(child);
+        result.append(items(child, name));
     }
     return result;
 }
@@ -34,112 +35,133 @@ private slots:
         {
             Workspace w(path);
             auto id = w.db.createChat();
-            w.db.transaction([&]{
-                w.db.query("update conversations set title='Release checklist' where id=?",{id});
+            w.db.transaction([&] {
+                w.db.query("update conversations set title='Release checklist' where id=?", {id});
                 for (int i = 0; i < 1000; ++i)
-                    w.db.append(id,i % 2 + 1,compose(i % 2 ? "### Incremental output\n\n```cpp\nconst int tokens = 42;\n```"
-                                                       : "How does streaming work?",{}));
+                    w.db.append(id, i % 2 + 1,
+                                compose(i % 2
+                                            ? "### Incremental output\n\n```cpp\nconst int tokens = 42;\n```"
+                                            : "How does streaming work?",
+                                        {}));
             });
         }
         Controller c(path);
         QQmlApplicationEngine engine;
         QStringList warnings;
-        connect(&engine,&QQmlEngine::warnings,&engine,[&](const auto &errors){for (auto &e : errors) warnings.append(e.toString());});
-        engine.rootContext()->setContextProperty("backend",&c);
-        engine.loadFromModule("ChatQuay","Main");
+        connect(&engine, &QQmlEngine::warnings, &engine, [&](const auto &errors) {
+            for (auto &e : errors)
+                warnings.append(e.toString());
+        });
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(win);
         c.open();
         QTRY_VERIFY(!c.busy());
-        QVERIFY2(c.error().isEmpty(),qPrintable(c.error()));
-        QCOMPARE(c.messages()->rowCount(),32);
+        QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
+        QCOMPARE(c.messages()->rowCount(), 32);
         QVERIFY(c.hasOlder());
-        QTRY_VERIFY(!items(win->contentItem(),"formattedMessage").isEmpty());
-        auto rendered = items(win->contentItem(),"formattedMessage");
+        QTRY_VERIFY(!items(win->contentItem(), "formattedMessage").isEmpty());
+        auto rendered = items(win->contentItem(), "formattedMessage");
         QVERIFY(rendered.size() < 16);
         auto doc = rendered.last()->property("textDocument").value<QQuickTextDocument *>()->textDocument();
         QVERIFY(doc->toPlainText().contains("const int tokens = 42;"));
         QVERIFY(!doc->toPlainText().contains("```"));
         bool highlighted = false;
-        for (auto b = doc->begin(); b.isValid(); b = b.next()) highlighted |= !b.layout()->formats().isEmpty();
+        for (auto b = doc->begin(); b.isValid(); b = b.next())
+            highlighted |= !b.layout()->formats().isEmpty();
         QVERIFY(highlighted);
-        QImage local(4,4,QImage::Format_RGB32);
+        QImage local(4, 4, QImage::Format_RGB32);
         local.fill(Qt::red);
         auto pathToImage = dir.filePath("local.png");
         QVERIFY(local.save(pathToImage));
-        auto resource = doc->resource(QTextDocument::ImageResource,QUrl::fromLocalFile(pathToImage));
+        auto resource = doc->resource(QTextDocument::ImageResource, QUrl::fromLocalFile(pathToImage));
         QVERIFY(resource.value<QImage>().isNull());
         c.older();
         QTRY_VERIFY(!c.busy());
-        QCOMPARE(c.messages()->rowCount(),64);
+        QCOMPARE(c.messages()->rowCount(), 64);
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_SCREENSHOT"); !output.isEmpty())
             QVERIFY(win->grabWindow().save(output));
         auto settings = win->findChild<QObject *>("settingsDialog");
         QVERIFY(settings);
-        QVERIFY(QMetaObject::invokeMethod(settings,"open"));
+        QVERIFY(QMetaObject::invokeMethod(settings, "open"));
         QTRY_VERIFY(settings->property("opened").toBool());
-        QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
     void streamedToolRoundAndCancellation() {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         QList<QJsonObject> requests;
-        connect(&server,&QTcpServer::newConnection,this,[&] {
+        connect(&server, &QTcpServer::newConnection, this, [&] {
             auto *socket = server.nextPendingConnection();
-            connect(socket,&QTcpSocket::readyRead,socket,[&,socket,buffer=QByteArray{}]() mutable {
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket, buffer = QByteArray{}]() mutable {
                 buffer += socket->readAll();
                 auto boundary = buffer.indexOf("\r\n\r\n");
-                if (boundary < 0) return;
-                auto body = QJsonDocument::fromJson(buffer.sliced(boundary+4));
-                if (!body.isObject()) return;
+                if (boundary < 0)
+                    return;
+                auto body = QJsonDocument::fromJson(buffer.sliced(boundary + 4));
+                if (!body.isObject())
+                    return;
                 requests.append(body.object());
-                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+                socket->write(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
                 if (requests.size() == 1)
-                    socket->write("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"t1\",\"function\":{\"name\":\"get_current_time\",\"arguments\":\"{}\"}}]}}]}\n\ndata: [DONE]\n\n");
-                else socket->write("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n");
+                    socket->write(
+                        "data: "
+                        "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"t1\",\"function\":{"
+                        "\"name\":\"get_current_time\",\"arguments\":\"{}\"}}]}}]}\n\ndata: [DONE]\n\n");
+                else
+                    socket->write("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n");
                 if (requests.size() < 3) {
-                    if (requests.size() == 2) socket->write("data: [DONE]\n\n");
+                    if (requests.size() == 2)
+                        socket->write("data: [DONE]\n\n");
                     socket->disconnectFromHost();
                 } else {
-                    QTimer::singleShot(100,socket,[socket]{socket->write("data: {\"choices\":[{\"delta\":{\"content\":\" answer\"}}]}\n\n");});
+                    QTimer::singleShot(100, socket, [socket] {
+                        socket->write("data: {\"choices\":[{\"delta\":{\"content\":\" answer\"}}]}\n\n");
+                    });
                 }
                 buffer.clear();
             });
         });
         QTemporaryDir dir;
         auto file = dir.filePath("app.db");
-        Controller c(file,[](const QString &){ return QString(); });
+        Controller c(file, [](const QString &) { return QString(); });
         c.open();
         QTRY_VERIFY(!c.busy());
-        c.saveProvider({{"name","Local"},{"base_url",QString("http://127.0.0.1:%1/v1").arg(server.serverPort())},
-                        {"default_model","example"},{"provider_type","openai-compatible"}},{});
+        c.saveProvider({{"name", "Local"},
+                        {"base_url", QString("http://127.0.0.1:%1/v1").arg(server.serverPort())},
+                        {"default_model", "example"},
+                        {"provider_type", "openai-compatible"}},
+                       {});
         QTRY_VERIFY(!c.busy());
-        QVERIFY2(c.error().isEmpty(),qPrintable(c.error()));
+        QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
         auto id = c.providers().first().toMap().value("id").toString();
-        c.send("What time is it?",{},id,"example",{},-1,false);
+        c.send("What time is it?", {}, id, "example", {}, -1, false);
         QTRY_VERIFY(!c.busy());
-        QVERIFY2(c.error().isEmpty(),qPrintable(c.error()));
-        QCOMPARE(requests.size(),2);
+        QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
+        QCOMPARE(requests.size(), 2);
         QVERIFY(compact(requests[1].value("messages").toArray()).contains("time_zone"));
-        QCOMPARE(c.messages()->rowCount(),2);
-        c.send("Again",{},id,"example",{},-1,false);
-        QTRY_COMPARE(c.messages()->data(c.messages()->index(3,0),MessageModel::Body).toString(),"partial answer");
+        QCOMPARE(c.messages()->rowCount(), 2);
+        c.send("Again", {}, id, "example", {}, -1, false);
+        QTRY_COMPARE(c.messages()->data(c.messages()->index(3, 0), MessageModel::Body).toString(),
+                     "partial answer");
         c.stop();
         QTRY_VERIFY(!c.busy());
         QVERIFY(c.error().isEmpty());
         Store reopened(file);
-        auto rows = reopened.page(c.current().value("id").toString(),100,10);
-        QCOMPARE(rows.size(),4);
+        auto rows = reopened.page(c.current().value("id").toString(), 100, 10);
+        QCOMPARE(rows.size(), 4);
         QVERIFY(rows.first().value("content_json").toString().contains("partial answer"));
         QVERIFY(rows.at(2).value("content_json").toString().contains("tool_result"));
         QVERIFY(!compact(requests[2].value("messages").toArray()).contains("time_zone"));
     }
 };
-int main(int argc,char **argv) {
-    QGuiApplication app(argc,argv);
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
     QQuickStyle::setStyle("Fusion");
     DesktopTest test;
-    return QTest::qExec(&test,argc,argv);
+    return QTest::qExec(&test, argc, argv);
 }
 #include "desktop_test.moc"

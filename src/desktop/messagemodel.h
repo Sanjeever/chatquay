@@ -5,14 +5,25 @@
 class MessageModel : public QAbstractListModel {
     Q_OBJECT
 public:
-    enum Role { Author = Qt::UserRole+1, Body, Thought, Tools, Images, Documents, Sequence, Streaming, Tokens };
+    enum Role {
+        Author = Qt::UserRole + 1,
+        Body,
+        Thought,
+        Tools,
+        Images,
+        Documents,
+        Sequence,
+        Streaming,
+        Tokens
+    };
     int rowCount(const QModelIndex &parent = {}) const override;
-    QVariant data(const QModelIndex &idx,int role) const override;
-    QHash<int,QByteArray> roleNames() const override;
-    void load(cq::Rows rows,bool older);
+    QVariant data(const QModelIndex &idx, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    void load(cq::Rows rows, bool older);
     void startReply();
-    void delta(const QString &text,const QString &thought);
+    void delta(const QString &text, const QString &thought);
     qint64 firstSequence() const;
+
 private:
     struct Entry {
         int role{};

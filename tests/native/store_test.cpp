@@ -15,19 +15,22 @@ private slots:
             Store s(file);
             id = s.createChat();
             s.transaction([&] {
-                s.append(id,1,{QJsonObject{{"type","text"},{"Text","你好"}}});
-                s.append(id,2,{QJsonObject{{"type","reasoning"},{"Text","inspect"}}},"m",{{"total_tokens",7}});
+                s.append(id, 1, {QJsonObject{{"type", "text"}, {"Text", "你好"}}});
+                s.append(id, 2, {QJsonObject{{"type", "reasoning"}, {"Text", "inspect"}}}, "m",
+                         {{"total_tokens", 7}});
             });
-            s.setSetting("language","zh-CN");
+            s.setSetting("language", "zh-CN");
         }
         Store s(file);
-        QCOMPARE(s.settings().value("language"),"zh-CN");
-        const auto latest = s.page(id,100,1).first();
-        QCOMPARE(latest.value("total_tokens").toInt(),7);
-        auto older = s.page(id,latest.value("sequence").toInt(),1).first();
-        QCOMPARE(parseArray(older.value("content_json").toString()).first().toObject().value("Text").toString(),"你好");
+        QCOMPARE(s.settings().value("language"), "zh-CN");
+        const auto latest = s.page(id, 100, 1).first();
+        QCOMPARE(latest.value("total_tokens").toInt(), 7);
+        auto older = s.page(id, latest.value("sequence").toInt(), 1).first();
+        QCOMPARE(
+            parseArray(older.value("content_json").toString()).first().toObject().value("Text").toString(),
+            "你好");
         s.query("delete from conversations where id=?", {id});
-        QVERIFY(s.page(id,100,10).isEmpty());
+        QVERIFY(s.page(id, 100, 10).isEmpty());
     }
     void upgradeLegacy() {
         QTemporaryDir dir;
@@ -40,8 +43,8 @@ private slots:
             s.query("alter table assistants drop column context_token_limit");
         }
         Store s(file);
-        QCOMPARE(s.settings().value("keep"),"old");
-        QCOMPARE(s.query("select * from __EFMigrationsHistory").size(),3);
+        QCOMPARE(s.settings().value("keep"), "old");
+        QCOMPARE(s.query("select * from __EFMigrationsHistory").size(), 3);
         s.query("select context_token_limit from assistants");
     }
 };

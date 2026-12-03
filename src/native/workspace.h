@@ -10,11 +10,11 @@ class Workspace {
 public:
     explicit Workspace(const QString &path) : db(path) {}
     WorkspaceState state();
-    void renameChat(const QString &id,const QString &title);
+    void renameChat(const QString &id, const QString &title);
     void deleteChat(const QString &id);
-    void truncate(const QString &id,qint64 sequence);
-    void reply(const Row &chat,const std::function<QString(const QString &)> &readSecret,
-               const std::atomic_bool &stop,const Delta &delta);
+    void truncate(const QString &id, qint64 sequence);
+    void reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
+               const std::atomic_bool &stop, const Delta &delta);
     void saveProvider(Row draft, const QString &key);
     void saveAssistant(Row draft);
     void savePreferences(const Row &draft, const QString &searchKey);
@@ -24,4 +24,4 @@ public:
     Store db;
 };
 QJsonArray compose(const QString &text, const QList<QUrl> &files);
-}
+} // namespace cq

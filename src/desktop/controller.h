@@ -12,7 +12,7 @@ class Controller : public QObject {
     Q_PROPERTY(QVariantList assistants READ assistants NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap current READ current NOTIFY stateChanged)
-    Q_PROPERTY(QAbstractItemModel* messages READ messages CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *messages READ messages CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY activityChanged)
     Q_PROPERTY(bool generating READ generating NOTIFY activityChanged)
     Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY pageChanged)
@@ -38,13 +38,14 @@ public:
     Q_INVOKABLE void renameChat(QString title);
     Q_INVOKABLE void deleteChat();
     Q_INVOKABLE void truncate(qint64 sequence);
-    Q_INVOKABLE void send(QString text,QList<QUrl> files,QString provider,QString modelId,QString assistant,qint64 replaceFrom,bool regenerate);
+    Q_INVOKABLE void send(QString text, QList<QUrl> files, QString provider, QString modelId,
+                          QString assistant, qint64 replaceFrom, bool regenerate);
     Q_INVOKABLE void stop() { cancelled = true; }
-    Q_INVOKABLE void saveProvider(QVariantMap draft,QString key);
+    Q_INVOKABLE void saveProvider(QVariantMap draft, QString key);
     Q_INVOKABLE void saveAssistant(QVariantMap draft);
-    Q_INVOKABLE void preferences(QVariantMap draft,QString key);
-    Q_INVOKABLE void removeProfile(bool provider,QString id);
-    Q_INVOKABLE void discover(QVariantMap draft,QString key);
+    Q_INVOKABLE void preferences(QVariantMap draft, QString key);
+    Q_INVOKABLE void removeProfile(bool provider, QString id);
+    Q_INVOKABLE void discover(QVariantMap draft, QString key);
     Q_INVOKABLE void copyText(QString text);
     Q_INVOKABLE void openLink(QUrl url);
 signals:
@@ -56,11 +57,12 @@ signals:
     void acceptedTurn();
     void saved();
     void modelsFound(QStringList models);
+
 private:
     using Task = std::function<void(cq::Workspace &)>;
-    void run(Task task,bool generation = false);
-    void refresh(cq::Workspace &w,QString id,bool reload = true);
-    void page(cq::Workspace &w,const QString &id,qint64 before,bool older);
+    void run(Task task, bool generation = false);
+    void refresh(cq::Workspace &w, QString id, bool reload = true);
+    void page(cq::Workspace &w, const QString &id, qint64 before, bool older);
     void post(std::function<void()> fn);
     void edit(Task task);
     QString path;
