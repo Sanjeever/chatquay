@@ -254,6 +254,11 @@ public sealed partial class SettingsPage : Page
         WebSearchKeyBox.Password = string.Empty;
     }
 
+    private async void SaveMcp_Click(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.SaveMcpAsync();
+    }
+
     private async void AddAssistant_Click(object sender, RoutedEventArgs e)
     {
         await ShowAssistantDialogAsync(existing: null);

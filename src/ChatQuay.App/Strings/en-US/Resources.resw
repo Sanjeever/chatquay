@@ -469,6 +469,34 @@
   <data name="SaveWebSearchButton.Content" xml:space="preserve">
     <value>Save web search</value>
   </data>
+  <data name="McpSection.Text" xml:space="preserve">
+    <value>MCP server</value>
+  </data>
+  <data name="McpEnabledSetting.Header" xml:space="preserve">
+    <value>Enable MCP</value>
+  </data>
+  <data name="McpEnabledSetting.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="McpEnabledSetting.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="McpCommandBox.Header" xml:space="preserve">
+    <value>Command</value>
+  </data>
+  <data name="McpCommandBox.PlaceholderText" xml:space="preserve">
+    <value>npx</value>
+  </data>
+  <data name="McpArgumentsBox.Header" xml:space="preserve">
+    <value>Arguments, one per line</value>
+  </data>
+  <data name="McpArgumentsBox.PlaceholderText" xml:space="preserve">
+    <value>-y
+@modelcontextprotocol/server-everything</value>
+  </data>
+  <data name="SaveMcpButton.Content" xml:space="preserve">
+    <value>Save MCP</value>
+  </data>
   <data name="AboutSection.Text" xml:space="preserve">
     <value>About</value>
   </data>

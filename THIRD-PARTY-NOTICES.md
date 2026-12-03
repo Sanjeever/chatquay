@@ -13,6 +13,8 @@ ChatQuay is licensed under the MIT License. It uses the following third-party pa
 | Microsoft.Extensions.Hosting | 10.0.15 | MIT |
 | Microsoft.Extensions.Http | 10.0.15 | MIT |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.15 | MIT |
+| ModelContextProtocol | 1.4.2 | Apache-2.0, copyright ModelContextProtocol contributors |
+| Microsoft.Extensions.AI.Abstractions (transitive) | 10.5.2 | MIT |
 | Microsoft.WindowsAppSDK | 2.7.0 | Microsoft Software License Terms for the Windows App SDK (included with the package) |
 | Microsoft.Windows.SDK.BuildTools | 10.0.28000.3231 | Microsoft Windows SDK license (https://aka.ms/WinSDKLicenseURL) |
 | Microsoft.Web.WebView2 (transitive) | 1.0.3719.77 | BSD-3-Clause (Microsoft Corporation) |

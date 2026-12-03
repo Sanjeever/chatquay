@@ -469,6 +469,34 @@
   <data name="SaveWebSearchButton.Content" xml:space="preserve">
     <value>保存搜索设置</value>
   </data>
+  <data name="McpSection.Text" xml:space="preserve">
+    <value>MCP 服务器</value>
+  </data>
+  <data name="McpEnabledSetting.Header" xml:space="preserve">
+    <value>启用 MCP</value>
+  </data>
+  <data name="McpEnabledSetting.OnContent" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="McpEnabledSetting.OffContent" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="McpCommandBox.Header" xml:space="preserve">
+    <value>命令</value>
+  </data>
+  <data name="McpCommandBox.PlaceholderText" xml:space="preserve">
+    <value>npx</value>
+  </data>
+  <data name="McpArgumentsBox.Header" xml:space="preserve">
+    <value>参数，每行一个</value>
+  </data>
+  <data name="McpArgumentsBox.PlaceholderText" xml:space="preserve">
+    <value>-y
+@modelcontextprotocol/server-everything</value>
+  </data>
+  <data name="SaveMcpButton.Content" xml:space="preserve">
+    <value>保存 MCP</value>
+  </data>
   <data name="AboutSection.Text" xml:space="preserve">
     <value>关于</value>
   </data>

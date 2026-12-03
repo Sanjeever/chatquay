@@ -6,6 +6,7 @@ using ChatQuay.Core.Models;
 using ChatQuay.Core.Security;
 using ChatQuay.Core.Providers;
 using ChatQuay.Infrastructure.Providers;
+using ChatQuay.Infrastructure.Tools;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 
@@ -55,6 +56,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ModelDiscoveryService _modelDiscovery;
     private readonly AppSettingsService _settings;
     private readonly ISecretStore _secretStore;
+    private readonly McpToolService _mcpTools;
     private readonly ILocalizer _localizer;
     private readonly ILogger<SettingsViewModel> _logger;
 
@@ -66,6 +68,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ModelDiscoveryService modelDiscovery,
         AppSettingsService settings,
         ISecretStore secretStore,
+        McpToolService mcpTools,
         ILocalizer localizer,
         ILogger<SettingsViewModel> logger)
     {
@@ -74,6 +77,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _modelDiscovery = modelDiscovery;
         _settings = settings;
         _secretStore = secretStore;
+        _mcpTools = mcpTools;
         _localizer = localizer;
         _logger = logger;
 
@@ -101,6 +105,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         Theme = settings.Current.Theme;
         SelectedWebSearchProvider = WebSearchProviderOptions.FirstOrDefault(
             option => option.Value == settings.Current.WebSearchProvider) ?? WebSearchProviderOptions[0];
+
+        McpEnabled = settings.Current.McpEnabled;
+        McpCommand = settings.Current.McpCommand ?? string.Empty;
+        McpArguments = string.Join(Environment.NewLine, settings.Current.McpArguments);
     }
 
     public ObservableCollection<ProviderConfig> Providers { get; } = [];
@@ -111,6 +119,15 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool HasAssistants { get; set; }
+
+    [ObservableProperty]
+    public partial bool McpEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial string McpCommand { get; set; }
+
+    [ObservableProperty]
+    public partial string McpArguments { get; set; }
 
     public IReadOnlyList<LanguageOption> LanguageOptions { get; }
 
@@ -273,6 +290,29 @@ public sealed partial class SettingsViewModel : ObservableObject
             _logger.LogError(ex, "Failed to save a provider.");
             ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
             return ProviderSaveResult.Fail(null);
+        }
+    }
+
+    public async Task SaveMcpAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var arguments = McpArguments
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            await _settings.SetMcpAsync(
+                McpEnabled,
+                string.IsNullOrWhiteSpace(McpCommand) ? null : McpCommand.Trim(),
+                arguments,
+                cancellationToken).ConfigureAwait(true);
+
+            await _mcpTools.RefreshAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save the MCP configuration.");
+            ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
         }
     }
 

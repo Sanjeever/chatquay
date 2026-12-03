@@ -9,6 +9,7 @@ using ChatQuay.Core.Conversations;
 using ChatQuay.Core.Generation;
 using ChatQuay.Core.Models;
 using ChatQuay.Core.Providers;
+using ChatQuay.Infrastructure.Tools;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -31,6 +32,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private readonly AppSettingsService _settings;
     private readonly IMarkdownRenderer _renderer;
     private readonly IReadOnlyList<IChatTool> _tools;
+    private readonly McpToolService _mcpTools;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ChatViewModel> _logger;
 
@@ -48,6 +50,7 @@ public sealed partial class ChatViewModel : ObservableObject
         AppSettingsService settings,
         IMarkdownRenderer renderer,
         IEnumerable<IChatTool> tools,
+        McpToolService mcpTools,
         ILocalizer localizer,
         ILogger<ChatViewModel> logger)
     {
@@ -58,6 +61,7 @@ public sealed partial class ChatViewModel : ObservableObject
         _settings = settings;
         _renderer = renderer;
         _tools = tools.ToList();
+        _mcpTools = mcpTools;
         _localizer = localizer;
         _logger = logger;
 
@@ -151,6 +155,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
         await RefreshAssistantsAsync(cancellationToken).ConfigureAwait(true);
         await RefreshProvidersAsync(cancellationToken).ConfigureAwait(true);
+        await _mcpTools.RefreshAsync(cancellationToken).ConfigureAwait(true);
         await LoadConversationsAsync(cancellationToken).ConfigureAwait(true);
         _initialized = true;
     }
@@ -200,6 +205,7 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         try
         {
+            await _mcpTools.RefreshAsync(cancellationToken).ConfigureAwait(true);
             var providers = await _providerService.ListAsync(cancellationToken).ConfigureAwait(true);
 
             Providers.Clear();
@@ -487,7 +493,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 TopP = conversation.TopP,
                 MaxOutputTokens = conversation.MaxOutputTokens,
                 ContextTokenLimit = conversation.ContextTokenLimit,
-                Tools = _tools,
+                Tools = [.. _tools, .. _mcpTools.Tools],
             };
 
             var stopwatch = Stopwatch.StartNew();

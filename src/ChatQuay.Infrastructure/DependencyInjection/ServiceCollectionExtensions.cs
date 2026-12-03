@@ -43,6 +43,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
         services.AddSingleton<IChatTool, GetCurrentTimeTool>();
         services.AddSingleton<IChatTool, WebSearchTool>();
+        services.AddSingleton<McpToolService>();
 
         services.AddHttpClient(OpenAiCompatibleProviderFactory.HttpClientName)
             .ConfigureHttpClient(client => client.Timeout = Timeout.InfiniteTimeSpan)

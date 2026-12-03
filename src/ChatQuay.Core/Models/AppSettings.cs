@@ -80,6 +80,12 @@ public sealed record AppSettings
     public string? CurrentModel { get; init; }
 
     public string? WebSearchProvider { get; init; }
+
+    public bool McpEnabled { get; init; }
+
+    public string? McpCommand { get; init; }
+
+    public IReadOnlyList<string> McpArguments { get; init; } = [];
 }
 
 public static class WebSearchProviders

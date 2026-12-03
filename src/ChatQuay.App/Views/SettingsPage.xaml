@@ -224,6 +224,38 @@
                 Margin="0,12"
                 Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+            <TextBlock x:Uid="McpSection" Style="{StaticResource SubtitleTextBlockStyle}" />
+
+            <ToggleSwitch
+                x:Uid="McpEnabledSetting"
+                HorizontalAlignment="Left"
+                IsOn="{x:Bind ViewModel.McpEnabled, Mode=TwoWay}" />
+
+            <TextBox
+                x:Uid="McpCommandBox"
+                Width="420"
+                HorizontalAlignment="Left"
+                Text="{x:Bind ViewModel.McpCommand, Mode=TwoWay}" />
+
+            <TextBox
+                x:Uid="McpArgumentsBox"
+                Width="420"
+                Height="80"
+                HorizontalAlignment="Left"
+                AcceptsReturn="True"
+                Text="{x:Bind ViewModel.McpArguments, Mode=TwoWay}"
+                TextWrapping="Wrap" />
+
+            <Button
+                x:Uid="SaveMcpButton"
+                HorizontalAlignment="Left"
+                Click="SaveMcp_Click" />
+
+            <Border
+                Height="1"
+                Margin="0,12"
+                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
             <TextBlock x:Uid="AboutSection" Style="{StaticResource SubtitleTextBlockStyle}" />
 
             <TextBlock

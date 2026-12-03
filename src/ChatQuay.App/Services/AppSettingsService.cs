@@ -69,4 +69,18 @@ public sealed class AppSettingsService(
 
     public Task SetWebSearchProviderAsync(string? provider, CancellationToken cancellationToken = default) =>
         UpdateAsync(settings => settings with { WebSearchProvider = provider }, cancellationToken);
+
+    public Task SetMcpAsync(
+        bool enabled,
+        string? command,
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken = default) =>
+        UpdateAsync(
+            settings => settings with
+            {
+                McpEnabled = enabled,
+                McpCommand = command,
+                McpArguments = arguments,
+            },
+            cancellationToken);
 }
