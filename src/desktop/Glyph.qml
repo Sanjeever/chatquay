@@ -9,7 +9,7 @@ Item {
     implicitHeight: 18
     Accessible.ignored: true
     readonly property var paths: ({
-        brand: "M3 17L9 6L12 10L7.5 17Z M11 17L16.5 7L21 17Z M3 20H21",
+        brand: "M7 7L12 3L17 7Z M10 9H14V12H10Z M9 14H15L15.6 16L8 18Z M8 20L16 18L17 20Z M4 22H20",
         compose: "M14 5H6Q4 5 4 7V18Q4 20 6 20H17Q19 20 19 18V13 M11 13L17.8 6.2L20.3 8.7L13.5 15.5L10 16Z M17.8 6.2L19.2 4.8Q20 4 20.8 4.8L21.7 5.7Q22.5 6.5 21.7 7.3L20.3 8.7",
         chat: "M7 4.5H17Q20.5 4.5 20.5 8V14Q20.5 17.5 17 17.5H10L5 21V17Q3.5 16 3.5 14V8Q3.5 4.5 7 4.5Z",
         settings: "M4 7H10 M14 7H20 M4 17H14 M18 17H20 M14 7A2.5 2.5 0 1 1 9 7A2.5 2.5 0 1 1 14 7 M18 17A2.5 2.5 0 1 1 13 17A2.5 2.5 0 1 1 18 17",
@@ -39,7 +39,7 @@ Item {
         ShapePath {
             fillColor: icon.name === "brand" || icon.name === "stop" ? icon.ink : "transparent"
             strokeColor: icon.ink
-            strokeWidth: icon.name === "more" ? 3.3 : 1.6
+            strokeWidth: icon.name === "more" ? 3.3 : icon.name === "brand" ? 1 : 1.6
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: icon.paths[icon.name] || "" }

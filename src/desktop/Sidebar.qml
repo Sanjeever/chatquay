@@ -23,8 +23,8 @@ Rectangle {
                 implicitWidth: 33
                 implicitHeight: 33
                 radius: 10
-                color: Theme.accent
-                Glyph { anchors.centerIn: parent; width: 23; height: 23; name: "brand"; ink: Theme.onAccent }
+                color: "#274d43"
+                Glyph { anchors.centerIn: parent; width: 24; height: 24; name: "brand"; ink: "#e8eedb" }
             }
             Text { text: "ChatQuay"; color: Theme.ink; font.pixelSize: 21; font.weight: Font.DemiBold; font.letterSpacing: -0.8 }
         }

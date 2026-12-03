@@ -1,6 +1,5 @@
 import QtQuick
 
-// The same pair of headlands appears in the application mark.
 Canvas {
     id: scene
     implicitWidth: 246
