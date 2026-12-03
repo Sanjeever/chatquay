@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <data name="AppTitle" xml:space="preserve">
+    <value>ChatQuay</value>
+  </data>
+  <data name="AppTitleText.Text" xml:space="preserve">
+    <value>ChatQuay</value>
+  </data>
+  <data name="ChatNavItem.Content" xml:space="preserve">
+    <value>对话</value>
+  </data>
+  <data name="SettingsNavItem.Content" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="NewChatButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>新建对话</value>
+  </data>
+  <data name="NewChatButton.AutomationProperties.Name" xml:space="preserve">
+    <value>新建对话</value>
+  </data>
+  <data name="ConversationsHeader.Text" xml:space="preserve">
+    <value>对话</value>
+  </data>
+  <data name="ConversationList.AutomationProperties.Name" xml:space="preserve">
+    <value>对话列表</value>
+  </data>
+  <data name="ConversationListEmpty.Text" xml:space="preserve">
+    <value>暂无对话</value>
+  </data>
+  <data name="NewConversationDefaultTitle" xml:space="preserve">
+    <value>新对话</value>
+  </data>
+  <data name="RenameConversationTitle" xml:space="preserve">
+    <value>重命名对话</value>
+  </data>
+  <data name="ConversationTitleLabel.Header" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="DeleteConversationTitle" xml:space="preserve">
+    <value>删除对话</value>
+  </data>
+  <data name="DeleteConversationMessage" xml:space="preserve">
+    <value>该对话及其消息将被永久删除。</value>
+  </data>
+  <data name="DeleteButton.Content" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="CancelButton.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="SaveButton.Content" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="RenameMenuItem.Text" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="DeleteMenuItem.Text" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="ChatEmptyTitle.Text" xml:space="preserve">
+    <value>选择或新建对话</value>
+  </data>
+  <data name="ChatEmptyHint.Text" xml:space="preserve">
+    <value>使用对话列表中的加号按钮开始。</value>
+  </data>
+  <data name="MessageInput.PlaceholderText" xml:space="preserve">
+    <value>发送消息…</value>
+  </data>
+  <data name="MessageInput.AutomationProperties.Name" xml:space="preserve">
+    <value>消息输入框</value>
+  </data>
+  <data name="SendButton.Content" xml:space="preserve">
+    <value>发送</value>
+  </data>
+  <data name="SendButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>发送消息（Enter）</value>
+  </data>
+  <data name="SendButton.AutomationProperties.Name" xml:space="preserve">
+    <value>发送消息</value>
+  </data>
+  <data name="StopButton.Content" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="StopButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>停止生成</value>
+  </data>
+  <data name="StopButton.AutomationProperties.Name" xml:space="preserve">
+    <value>停止生成</value>
+  </data>
+  <data name="ProviderPicker.PlaceholderText" xml:space="preserve">
+    <value>Provider</value>
+  </data>
+  <data name="ProviderPicker.AutomationProperties.Name" xml:space="preserve">
+    <value>Provider</value>
+  </data>
+  <data name="ModelPicker.PlaceholderText" xml:space="preserve">
+    <value>模型</value>
+  </data>
+  <data name="ModelPicker.AutomationProperties.Name" xml:space="preserve">
+    <value>模型</value>
+  </data>
+  <data name="NoProviderInfo.Title" xml:space="preserve">
+    <value>尚未配置 Provider</value>
+  </data>
+  <data name="NoProviderInfo.Message" xml:space="preserve">
+    <value>请在设置中添加 OpenAI 兼容 Provider 以开始对话。</value>
+  </data>
+  <data name="OpenSettingsButton.Content" xml:space="preserve">
+    <value>打开设置</value>
+  </data>
+  <data name="ErrorTitle" xml:space="preserve">
+    <value>出现问题</value>
+  </data>
+  <data name="MessageRoleUser" xml:space="preserve">
+    <value>你</value>
+  </data>
+  <data name="MessageRoleAssistant" xml:space="preserve">
+    <value>助手</value>
+  </data>
+  <data name="TokenUsageFormat" xml:space="preserve">
+    <value>提示 {0} · 补全 {1} · 总计 {2}</value>
+  </data>
+  <data name="ErrorGenerationFormat" xml:space="preserve">
+    <value>生成失败：{0}</value>
+  </data>
+  <data name="ErrorAuthentication" xml:space="preserve">
+    <value>身份验证失败，请检查 API Key。</value>
+  </data>
+  <data name="ErrorRateLimit" xml:space="preserve">
+    <value>请求频率超限，请稍后重试。</value>
+  </data>
+  <data name="ErrorNetwork" xml:space="preserve">
+    <value>网络错误，请检查网络连接和 API 地址。</value>
+  </data>
+  <data name="ErrorInvalidRequest" xml:space="preserve">
+    <value>Provider 拒绝了该请求。</value>
+  </data>
+  <data name="ErrorServer" xml:space="preserve">
+    <value>Provider 返回了服务器错误。</value>
+  </data>
+  <data name="ErrorInvalidResponse" xml:space="preserve">
+    <value>Provider 返回了无效响应。</value>
+  </data>
+  <data name="ErrorNoProviderSelected" xml:space="preserve">
+    <value>发送消息前请选择 Provider 和模型。</value>
+  </data>
+  <data name="ErrorEmptyResponse" xml:space="preserve">
+    <value>Provider 返回了空响应。</value>
+  </data>
+  <data name="ErrorConversationNotFound" xml:space="preserve">
+    <value>找不到该对话。</value>
+  </data>
+  <data name="ErrorWebViewFailed" xml:space="preserve">
+    <value>消息视图加载失败。</value>
+  </data>
+  <data name="ErrorLoadFailed" xml:space="preserve">
+    <value>加载数据失败。</value>
+  </data>
+  <data name="ErrorSaveFailed" xml:space="preserve">
+    <value>保存更改失败。</value>
+  </data>
+  <data name="ErrorUnexpected" xml:space="preserve">
+    <value>发生意外错误。</value>
+  </data>
+  <data name="ErrorProviderMissing" xml:space="preserve">
+    <value>所选 Provider 已不存在。</value>
+  </data>
+  <data name="SettingsHeader.Text" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="AppearanceSection.Text" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="LanguageSetting.Header" xml:space="preserve">
+    <value>语言</value>
+  </data>
+  <data name="LanguageNameEnglish" xml:space="preserve">
+    <value>英语</value>
+  </data>
+  <data name="LanguageNameSimplifiedChinese" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="ThemeSetting.Header" xml:space="preserve">
+    <value>主题</value>
+  </data>
+  <data name="ThemeSystem" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="ThemeLight" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="ThemeDark" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="ProvidersSection.Text" xml:space="preserve">
+    <value>Provider</value>
+  </data>
+  <data name="AddProviderButton.Content" xml:space="preserve">
+    <value>添加 Provider</value>
+  </data>
+  <data name="NoProvidersText.Text" xml:space="preserve">
+    <value>尚未配置 Provider。</value>
+  </data>
+  <data name="CurrentProviderSetting.Header" xml:space="preserve">
+    <value>当前 Provider</value>
+  </data>
+  <data name="CurrentProviderSetting.PlaceholderText" xml:space="preserve">
+    <value>选择 Provider</value>
+  </data>
+  <data name="CurrentModelSetting.Header" xml:space="preserve">
+    <value>当前模型</value>
+  </data>
+  <data name="CurrentModelSetting.PlaceholderText" xml:space="preserve">
+    <value>选择模型</value>
+  </data>
+  <data name="ProviderNameBox.Header" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="BaseUrlBox.Header" xml:space="preserve">
+    <value>API 地址</value>
+  </data>
+  <data name="ApiKeyBox.Header" xml:space="preserve">
+    <value>API Key</value>
+  </data>
+  <data name="ApiKeyBox.PlaceholderText" xml:space="preserve">
+    <value>输入 API Key</value>
+  </data>
+  <data name="ApiKeyKeepHint.Text" xml:space="preserve">
+    <value>留空以保留现有密钥。</value>
+  </data>
+  <data name="DefaultModelBox.Header" xml:space="preserve">
+    <value>默认模型</value>
+  </data>
+  <data name="ModelsBox.Header" xml:space="preserve">
+    <value>模型列表</value>
+  </data>
+  <data name="ModelsBox.PlaceholderText" xml:space="preserve">
+    <value>每行一个模型 ID</value>
+  </data>
+  <data name="ProviderDialogAddTitle" xml:space="preserve">
+    <value>添加 Provider</value>
+  </data>
+  <data name="ProviderDialogEditTitle" xml:space="preserve">
+    <value>编辑 Provider</value>
+  </data>
+  <data name="ProviderDeleteTitle" xml:space="preserve">
+    <value>删除 Provider</value>
+  </data>
+  <data name="ProviderDeleteMessage" xml:space="preserve">
+    <value>该 Provider 配置和 API Key 将被删除，对话记录不受影响。</value>
+  </data>
+  <data name="EditProviderButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>编辑 Provider</value>
+  </data>
+  <data name="EditProviderButton.AutomationProperties.Name" xml:space="preserve">
+    <value>编辑 Provider</value>
+  </data>
+  <data name="DeleteProviderButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除 Provider</value>
+  </data>
+  <data name="DeleteProviderButton.AutomationProperties.Name" xml:space="preserve">
+    <value>删除 Provider</value>
+  </data>
+  <data name="ProviderValidationNameRequired" xml:space="preserve">
+    <value>请输入 Provider 名称。</value>
+  </data>
+  <data name="ProviderValidationEndpointEmpty" xml:space="preserve">
+    <value>请输入 API 地址。</value>
+  </data>
+  <data name="ProviderValidationEndpointInvalid" xml:space="preserve">
+    <value>请输入有效的绝对 URL。</value>
+  </data>
+  <data name="ProviderValidationEndpointScheme" xml:space="preserve">
+    <value>仅支持 http 和 https 地址。</value>
+  </data>
+  <data name="ProviderValidationEndpointInsecure" xml:space="preserve">
+    <value>仅允许对 localhost 使用 HTTP，远程地址请使用 HTTPS。</value>
+  </data>
+  <data name="ProviderValidationEndpointCredentials" xml:space="preserve">
+    <value>URL 中不得包含凭据。</value>
+  </data>
+  <data name="ProviderValidationEndpointQuery" xml:space="preserve">
+    <value>API 地址不能包含查询参数或片段。</value>
+  </data>
+  <data name="ProviderValidationDefaultModelRequired" xml:space="preserve">
+    <value>请输入默认模型。</value>
+  </data>
+  <data name="AboutSection.Text" xml:space="preserve">
+    <value>关于</value>
+  </data>
+  <data name="AboutVersionFormat" xml:space="preserve">
+    <value>版本 {0}</value>
+  </data>
+  <data name="AboutLicense.Text" xml:space="preserve">
+    <value>MIT 许可证</value>
+  </data>
+  <data name="AboutRepositoryLink.Content" xml:space="preserve">
+    <value>GitHub 仓库</value>
+  </data>
+  <data name="RestartRequiredTitle" xml:space="preserve">
+    <value>需要重启</value>
+  </data>
+  <data name="RestartRequiredMessage" xml:space="preserve">
+    <value>语言更改将在 ChatQuay 重启后生效。</value>
+  </data>
+  <data name="RestartNowButton.Content" xml:space="preserve">
+    <value>立即重启</value>
+  </data>
+  <data name="RestartLaterButton.Content" xml:space="preserve">
+    <value>稍后</value>
+  </data>
+  <data name="StartupErrorMessage" xml:space="preserve">
+    <value>ChatQuay 启动失败，详细信息已写入应用日志。</value>
+  </data>
+  <data name="ChatMessages.AutomationProperties.Name" xml:space="preserve">
+    <value>对话内容</value>
+  </data>
+</root>

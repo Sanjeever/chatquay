@@ -1,0 +1,742 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using ChatQuay.App.Services;
+using ChatQuay.Core.Abstractions;
+using ChatQuay.Core.Conversations;
+using ChatQuay.Core.Generation;
+using ChatQuay.Core.Models;
+using ChatQuay.Core.Providers;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+
+namespace ChatQuay.App.ViewModels;
+
+/// <summary>
+/// Drives the conversation list, the chat view and streaming generation.
+/// It talks to services only; persistence and HTTP live below this layer.
+/// </summary>
+public sealed partial class ChatViewModel : ObservableObject
+{
+    private const string StreamingMessageId = "__streaming";
+    private const int UiUpdateIntervalMilliseconds = 80;
+
+    private readonly ConversationService _conversationService;
+    private readonly ProviderService _providerService;
+    private readonly ChatGenerationService _generationService;
+    private readonly AppSettingsService _settings;
+    private readonly IMarkdownRenderer _renderer;
+    private readonly ILocalizer _localizer;
+    private readonly ILogger<ChatViewModel> _logger;
+
+    private Conversation? _currentConversation;
+    private CancellationTokenSource? _generationCts;
+    private bool _initialized;
+    private bool _suppressSelectionSync;
+    private int _loadRequestId;
+
+    public ChatViewModel(
+        ConversationService conversationService,
+        ProviderService providerService,
+        ChatGenerationService generationService,
+        AppSettingsService settings,
+        IMarkdownRenderer renderer,
+        ILocalizer localizer,
+        ILogger<ChatViewModel> logger)
+    {
+        _conversationService = conversationService;
+        _providerService = providerService;
+        _generationService = generationService;
+        _settings = settings;
+        _renderer = renderer;
+        _localizer = localizer;
+        _logger = logger;
+
+        ConversationTitle = string.Empty;
+        InputText = string.Empty;
+    }
+
+    public ObservableCollection<ConversationListItem> Conversations { get; } = [];
+
+    public ObservableCollection<ProviderConfig> Providers { get; } = [];
+
+    public ObservableCollection<string> Models { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedConversation))]
+    public partial ConversationListItem? SelectedConversation { get; set; }
+
+    [ObservableProperty]
+    public partial string ConversationTitle { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    public partial string InputText { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotGenerating))]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    public partial bool IsGenerating { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    [NotifyPropertyChangedFor(nameof(HasProvider))]
+    public partial ProviderConfig? SelectedProvider { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    public partial string? SelectedModel { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasConversations { get; set; }
+
+    public bool HasProvider => Providers.Count > 0;
+
+    public bool HasNoProvider => !HasProvider;
+
+    public bool HasSelectedConversation => SelectedConversation is not null;
+
+    public bool IsNotGenerating => !IsGenerating;
+
+    public bool CanSend =>
+        !IsGenerating &&
+        HasSelectedConversation &&
+        SelectedProvider is not null &&
+        !string.IsNullOrWhiteSpace(SelectedModel) &&
+        !string.IsNullOrWhiteSpace(InputText);
+
+    public event EventHandler<DisplayDocument>? ConversationLoaded;
+
+    public event EventHandler<DisplayMessage>? StreamingStarted;
+
+    public event EventHandler<string>? StreamingUpdated;
+
+    public event EventHandler<DisplayMessage>? StreamingCompleted;
+
+    public event EventHandler? StreamingRemoved;
+
+    public event EventHandler<string>? ErrorOccurred;
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        await RefreshProvidersAsync(cancellationToken).ConfigureAwait(true);
+        await LoadConversationsAsync(cancellationToken).ConfigureAwait(true);
+        _initialized = true;
+    }
+
+    /// <summary>
+    /// Reloads providers after settings changed. Called whenever the chat page
+    /// becomes active again.
+    /// </summary>
+    public async Task RefreshProvidersAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var providers = await _providerService.ListAsync(cancellationToken).ConfigureAwait(true);
+
+            Providers.Clear();
+            foreach (var provider in providers)
+            {
+                Providers.Add(provider);
+            }
+
+            OnPropertyChanged(nameof(HasProvider));
+            OnPropertyChanged(nameof(HasNoProvider));
+            OnPropertyChanged(nameof(CanSend));
+
+            var currentId = _settings.Current.CurrentProviderId;
+            var selected = Providers.FirstOrDefault(provider => provider.Id == currentId) ?? Providers.FirstOrDefault();
+
+            _suppressSelectionSync = true;
+            try
+            {
+                SelectedProvider = selected;
+                UpdateModels(selected);
+
+                var desiredModel = _settings.Current.CurrentModel;
+                SelectedModel = selected is null
+                    ? null
+                    : desiredModel is not null && selected.EffectiveModels.Contains(desiredModel, StringComparer.OrdinalIgnoreCase)
+                        ? desiredModel
+                        : selected.DefaultModel;
+            }
+            finally
+            {
+                _suppressSelectionSync = false;
+            }
+
+            if (selected is not null &&
+                (selected.Id != _settings.Current.CurrentProviderId ||
+                 !string.Equals(SelectedModel, _settings.Current.CurrentModel, StringComparison.Ordinal)))
+            {
+                await _settings.SetCurrentProviderAsync(selected.Id, SelectedModel, cancellationToken).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load providers.");
+            ShowError(_localizer.Get("ErrorLoadFailed"));
+        }
+    }
+
+    public DisplayDocument? GetCurrentDocument() =>
+        _currentConversation is null ? null : BuildDocument(_currentConversation.Messages);
+
+    [RelayCommand]
+    private async Task NewConversationAsync()
+    {
+        if (IsGenerating)
+        {
+            return;
+        }
+
+        try
+        {
+            var conversation = await _conversationService.CreateAsync().ConfigureAwait(true);
+            var item = CreateListItem(conversation);
+            Conversations.Insert(0, item);
+            HasConversations = true;
+            SelectedConversation = item;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to create a conversation.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    public async Task RenameConversationAsync(
+        ConversationListItem item,
+        string title,
+        CancellationToken cancellationToken = default)
+    {
+        if (IsGenerating)
+        {
+            return;
+        }
+
+        var trimmed = title.Trim();
+        try
+        {
+            await _conversationService.RenameAsync(item.Id, trimmed, cancellationToken).ConfigureAwait(true);
+
+            item.Title = string.IsNullOrWhiteSpace(trimmed)
+                ? _localizer.Get("NewConversationDefaultTitle")
+                : trimmed;
+
+            if (_currentConversation?.Id == item.Id)
+            {
+                _currentConversation = _currentConversation with { Title = trimmed };
+                ConversationTitle = item.Title;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to rename the conversation.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    public async Task DeleteConversationAsync(ConversationListItem item, CancellationToken cancellationToken = default)
+    {
+        if (IsGenerating)
+        {
+            return;
+        }
+
+        try
+        {
+            await _conversationService.DeleteAsync(item.Id, cancellationToken).ConfigureAwait(true);
+            Conversations.Remove(item);
+            HasConversations = Conversations.Count > 0;
+
+            if (ReferenceEquals(SelectedConversation, item))
+            {
+                SelectedConversation = Conversations.FirstOrDefault();
+                if (SelectedConversation is null)
+                {
+                    _currentConversation = null;
+                    ConversationTitle = string.Empty;
+                    RaiseConversationLoaded(new DisplayDocument([]));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to delete the conversation.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendAsync()
+    {
+        if (!CanSend)
+        {
+            return;
+        }
+
+        var conversation = _currentConversation;
+        var provider = SelectedProvider;
+        var model = SelectedModel;
+        if (conversation is null || provider is null || string.IsNullOrWhiteSpace(model))
+        {
+            ShowError(_localizer.Get("ErrorNoProviderSelected"));
+            return;
+        }
+
+        var text = InputText.Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        InputText = string.Empty;
+        IsGenerating = true;
+        _generationCts = new CancellationTokenSource();
+
+        try
+        {
+            await StreamReplyAsync(conversation, provider, model, text, _generationCts.Token).ConfigureAwait(true);
+        }
+        finally
+        {
+            _generationCts.Dispose();
+            _generationCts = null;
+        }
+    }
+
+    [RelayCommand]
+    private void Stop() => _generationCts?.Cancel();
+
+    private async Task StreamReplyAsync(
+        Conversation conversation,
+        ProviderConfig provider,
+        string model,
+        string userText,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new StringBuilder();
+        TokenUsage? usage = null;
+        string? errorMessage = null;
+        var streamingStarted = false;
+
+        try
+        {
+            Message userMessage;
+            try
+            {
+                userMessage = await _conversationService
+                    .AppendUserMessageAsync(conversation, userText, model)
+                    .ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to persist the user message.");
+                ShowError(_localizer.Get("ErrorSaveFailed"));
+                return;
+            }
+
+            _currentConversation = conversation with
+            {
+                Messages = [.. conversation.Messages, userMessage],
+                Title = string.IsNullOrWhiteSpace(conversation.Title)
+                    ? ConversationTitles.FromUserText(userText)
+                    : conversation.Title,
+            };
+
+            ConversationTitle = DisplayTitle(_currentConversation);
+            if (SelectedConversation is { } item)
+            {
+                item.Title = ConversationTitle;
+                item.UpdatedLabel = FormatDate(DateTimeOffset.UtcNow);
+            }
+
+            RaiseConversationLoaded(BuildDocument(_currentConversation.Messages));
+
+            RaiseStreamingStarted(new DisplayMessage(
+                StreamingMessageId,
+                "assistant",
+                _localizer.Get("MessageRoleAssistant"),
+                string.Empty,
+                BuildStreamingMeta(model)));
+            streamingStarted = true;
+
+            var stopwatch = Stopwatch.StartNew();
+            long lastUiUpdate = -UiUpdateIntervalMilliseconds;
+
+            await foreach (var streamEvent in _generationService
+                .StreamAsync(provider, model, _currentConversation.Messages, cancellationToken)
+                .ConfigureAwait(true))
+            {
+                switch (streamEvent)
+                {
+                    case ChatStreamEvent.TextDelta delta:
+                        buffer.Append(delta.Text);
+                        var elapsed = stopwatch.ElapsedMilliseconds;
+                        if (elapsed - lastUiUpdate >= UiUpdateIntervalMilliseconds)
+                        {
+                            lastUiUpdate = elapsed;
+                            RaiseStreamingUpdated(_renderer.ToHtml(buffer.ToString()));
+                        }
+
+                        break;
+
+                    case ChatStreamEvent.UsageUpdated usageUpdated:
+                        usage = usageUpdated.Usage;
+                        break;
+
+                    case ChatStreamEvent.Failed failed:
+                        _logger.LogWarning(
+                            "Generation failed ({Kind}, HTTP {StatusCode}): {Detail}",
+                            failed.Error.Kind,
+                            failed.Error.StatusCode,
+                            failed.Error.Detail);
+                        errorMessage = LocalizeChatError(failed.Error);
+                        break;
+
+                    case ChatStreamEvent.Completed:
+                        break;
+                }
+
+                if (errorMessage is not null)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The user stopped generation. Partial text, if any, is persisted below.
+        }
+        catch (ProviderValidationException ex)
+        {
+            _logger.LogError(ex, "Provider configuration is invalid.");
+            errorMessage = _localizer.Get("ErrorProviderMissing");
+        }
+        catch (NotSupportedException ex)
+        {
+            _logger.LogError(ex, "Provider type is not supported.");
+            errorMessage = _localizer.Get("ErrorProviderMissing");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected generation failure.");
+            errorMessage = _localizer.Format("ErrorGenerationFormat", _localizer.Get("ErrorUnexpected"));
+        }
+        finally
+        {
+            var text = buffer.ToString();
+            Message? assistantMessage = null;
+            var cancelled = cancellationToken.IsCancellationRequested;
+
+            if (text.Length > 0)
+            {
+                try
+                {
+                    assistantMessage = await _conversationService
+                        .AppendAssistantMessageAsync(
+                            conversation.Id,
+                            text,
+                            model,
+                            usage,
+                            CancellationToken.None)
+                        .ConfigureAwait(true);
+
+                    _currentConversation = _currentConversation is null
+                        ? _currentConversation
+                        : _currentConversation with { Messages = [.. _currentConversation.Messages, assistantMessage] };
+
+                    if (SelectedConversation is { } item)
+                    {
+                        item.UpdatedLabel = FormatDate(assistantMessage.CreatedAt);
+                        var index = Conversations.IndexOf(item);
+                        if (index > 0)
+                        {
+                            Conversations.Move(index, 0);
+                        }
+                    }
+
+                    RaiseStreamingCompleted(new DisplayMessage(
+                        StreamingMessageId,
+                        "assistant",
+                        _localizer.Get("MessageRoleAssistant"),
+                        _renderer.ToHtml(text),
+                        BuildMeta(assistantMessage)));
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to persist the assistant message.");
+                    RaiseStreamingCompleted(new DisplayMessage(
+                        StreamingMessageId,
+                        "assistant",
+                        _localizer.Get("MessageRoleAssistant"),
+                        _renderer.ToHtml(text),
+                        BuildStreamingMeta(model)));
+                    errorMessage ??= _localizer.Get("ErrorSaveFailed");
+                }
+            }
+            else if (streamingStarted)
+            {
+                RaiseStreamingRemoved();
+            }
+
+            if (errorMessage is not null)
+            {
+                ShowError(errorMessage);
+            }
+            else if (text.Length == 0 && !cancelled)
+            {
+                ShowError(_localizer.Get("ErrorEmptyResponse"));
+            }
+
+            IsGenerating = false;
+        }
+    }
+
+    partial void OnSelectedConversationChanged(ConversationListItem? value)
+    {
+        _ = LoadConversationAsync(value);
+    }
+
+    partial void OnSelectedProviderChanged(ProviderConfig? value)
+    {
+        if (_suppressSelectionSync)
+        {
+            return;
+        }
+
+        UpdateModels(value);
+
+        var model = value is null
+            ? null
+            : _settings.Current.CurrentModel is { } currentModel &&
+              value.EffectiveModels.Contains(currentModel, StringComparer.OrdinalIgnoreCase)
+                ? currentModel
+                : value.DefaultModel;
+
+        _suppressSelectionSync = true;
+        try
+        {
+            SelectedModel = model;
+        }
+        finally
+        {
+            _suppressSelectionSync = false;
+        }
+
+        if (value is not null)
+        {
+            _ = PersistProviderSelectionAsync(value.Id, model);
+        }
+    }
+
+    partial void OnSelectedModelChanged(string? value)
+    {
+        if (_suppressSelectionSync || value is null)
+        {
+            return;
+        }
+
+        _ = PersistModelAsync(value);
+    }
+
+    private async Task PersistProviderSelectionAsync(string providerId, string? model)
+    {
+        try
+        {
+            await _settings.SetCurrentProviderAsync(providerId, model).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist provider selection.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    private async Task PersistModelAsync(string model)
+    {
+        try
+        {
+            await _settings.SetCurrentModelAsync(model).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist model selection.");
+            ShowError(_localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    private async Task LoadConversationsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var summaries = await _conversationService.ListAsync(cancellationToken).ConfigureAwait(true);
+
+            Conversations.Clear();
+            foreach (var summary in summaries)
+            {
+                Conversations.Add(CreateListItem(summary));
+            }
+
+            HasConversations = Conversations.Count > 0;
+
+            if (Conversations.Count == 0)
+            {
+                var conversation = await _conversationService.CreateAsync(cancellationToken).ConfigureAwait(true);
+                Conversations.Add(CreateListItem(conversation));
+                HasConversations = true;
+            }
+
+            var previousId = _currentConversation?.Id;
+            var target = previousId is { } id
+                ? Conversations.FirstOrDefault(item => item.Id == id)
+                : null;
+            target ??= Conversations[0];
+            SelectedConversation = target;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load conversations.");
+            ShowError(_localizer.Get("ErrorLoadFailed"));
+        }
+    }
+
+    private async Task LoadConversationAsync(ConversationListItem? item)
+    {
+        var requestId = ++_loadRequestId;
+
+        if (item is null)
+        {
+            _currentConversation = null;
+            ConversationTitle = string.Empty;
+            RaiseConversationLoaded(new DisplayDocument([]));
+            return;
+        }
+
+        try
+        {
+            var conversation = await _conversationService.GetAsync(item.Id).ConfigureAwait(true);
+            if (requestId != _loadRequestId)
+            {
+                return;
+            }
+
+            if (conversation is null)
+            {
+                ShowError(_localizer.Get("ErrorConversationNotFound"));
+                return;
+            }
+
+            _currentConversation = conversation;
+            ConversationTitle = DisplayTitle(conversation);
+            RaiseConversationLoaded(BuildDocument(conversation.Messages));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load conversation {ConversationId}.", item.Id);
+            ShowError(_localizer.Get("ErrorLoadFailed"));
+        }
+    }
+
+    private void UpdateModels(ProviderConfig? provider)
+    {
+        Models.Clear();
+        if (provider is null)
+        {
+            return;
+        }
+
+        foreach (var model in provider.EffectiveModels)
+        {
+            Models.Add(model);
+        }
+    }
+
+    private ConversationListItem CreateListItem(Conversation conversation) =>
+        new(conversation.Id, DisplayTitle(conversation), FormatDate(conversation.UpdatedAt));
+
+    private string DisplayTitle(Conversation conversation) =>
+        string.IsNullOrWhiteSpace(conversation.Title)
+            ? _localizer.Get("NewConversationDefaultTitle")
+            : conversation.Title;
+
+    private DisplayDocument BuildDocument(IReadOnlyList<Message> messages) =>
+        new(messages
+            .Select(message => new DisplayMessage(
+                message.Id.ToString("N"),
+                message.Role == MessageRole.User ? "user" : "assistant",
+                _localizer.Get(message.Role == MessageRole.User ? "MessageRoleUser" : "MessageRoleAssistant"),
+                _renderer.ToHtml(message.Text),
+                BuildMeta(message)))
+            .ToList());
+
+    private string BuildMeta(Message message)
+    {
+        var parts = new List<string>
+        {
+            message.CreatedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
+        };
+
+        if (!string.IsNullOrWhiteSpace(message.ModelId))
+        {
+            parts.Add(message.ModelId);
+        }
+
+        if (message.Usage is { PromptTokens: not null, CompletionTokens: not null, TotalTokens: not null } usage)
+        {
+            parts.Add(_localizer.Format(
+                "TokenUsageFormat",
+                usage.PromptTokens.Value.ToString("N0", CultureInfo.CurrentCulture),
+                usage.CompletionTokens.Value.ToString("N0", CultureInfo.CurrentCulture),
+                usage.TotalTokens.Value.ToString("N0", CultureInfo.CurrentCulture)));
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private string BuildStreamingMeta(string model) =>
+        string.Join(
+            " · ",
+            DateTimeOffset.Now.ToString("g", CultureInfo.CurrentCulture),
+            model);
+
+    private string LocalizeChatError(ChatError error) => error.Kind switch
+    {
+        ChatErrorKind.Authentication => _localizer.Get("ErrorAuthentication"),
+        ChatErrorKind.RateLimit => _localizer.Get("ErrorRateLimit"),
+        ChatErrorKind.Network => _localizer.Get("ErrorNetwork"),
+        ChatErrorKind.InvalidRequest => _localizer.Get("ErrorInvalidRequest"),
+        ChatErrorKind.Server => _localizer.Get("ErrorServer"),
+        ChatErrorKind.InvalidResponse => _localizer.Get("ErrorInvalidResponse"),
+        _ => _localizer.Get("ErrorUnexpected"),
+    };
+
+    private string FormatDate(DateTimeOffset value) =>
+        value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+
+    private void RaiseConversationLoaded(DisplayDocument document) =>
+        ConversationLoaded?.Invoke(this, document);
+
+    private void RaiseStreamingStarted(DisplayMessage message) =>
+        StreamingStarted?.Invoke(this, message);
+
+    private void RaiseStreamingUpdated(string html) =>
+        StreamingUpdated?.Invoke(this, html);
+
+    private void RaiseStreamingCompleted(DisplayMessage message) =>
+        StreamingCompleted?.Invoke(this, message);
+
+    private void RaiseStreamingRemoved() =>
+        StreamingRemoved?.Invoke(this, EventArgs.Empty);
+
+    private void ShowError(string message) => ErrorOccurred?.Invoke(this, message);
+}

@@ -1,0 +1,38 @@
+<ContentDialog
+    x:Class="ChatQuay.App.Dialogs.ProviderEditDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <ScrollViewer MaxHeight="560">
+        <StackPanel MinWidth="380" Spacing="10">
+            <TextBox x:Name="NameBox" x:Uid="ProviderNameBox" />
+
+            <TextBox x:Name="BaseUrlBox" x:Uid="BaseUrlBox" />
+
+            <PasswordBox x:Name="ApiKeyBox" x:Uid="ApiKeyBox" />
+
+            <TextBlock
+                x:Name="ApiKeyHint"
+                x:Uid="ApiKeyKeepHint"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Visibility="Collapsed" />
+
+            <TextBox x:Name="DefaultModelBox" x:Uid="DefaultModelBox" />
+
+            <TextBox
+                x:Name="ModelsBox"
+                x:Uid="ModelsBox"
+                Height="96"
+                AcceptsReturn="True"
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                x:Name="ErrorText"
+                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>
