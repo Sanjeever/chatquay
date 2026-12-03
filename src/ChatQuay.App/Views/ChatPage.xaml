@@ -110,6 +110,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock
@@ -119,8 +120,17 @@
                     Style="{StaticResource SubtitleTextBlockStyle}" />
 
                 <ComboBox
-                    x:Uid="ProviderPicker"
+                    x:Uid="AssistantPicker"
                     Grid.Column="1"
+                    Width="150"
+                    DisplayMemberPath="Name"
+                    IsEnabled="{x:Bind ViewModel.CanEditConversationSetup, Mode=OneWay}"
+                    ItemsSource="{x:Bind ViewModel.Assistants}"
+                    SelectedItem="{x:Bind ViewModel.SelectedAssistant, Mode=TwoWay}" />
+
+                <ComboBox
+                    x:Uid="ProviderPicker"
+                    Grid.Column="2"
                     Width="150"
                     DisplayMemberPath="Name"
                     IsEnabled="{x:Bind ViewModel.HasProvider, Mode=OneWay}"
@@ -129,7 +139,7 @@
 
                 <ComboBox
                     x:Uid="ModelPicker"
-                    Grid.Column="2"
+                    Grid.Column="3"
                     Width="190"
                     IsEnabled="{x:Bind ViewModel.HasProvider, Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.Models}"

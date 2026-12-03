@@ -304,6 +304,84 @@
   <data name="ProviderValidationDefaultModelRequired" xml:space="preserve">
     <value>请输入默认模型。</value>
   </data>
+  <data name="AssistantPicker.PlaceholderText" xml:space="preserve">
+    <value>助手</value>
+  </data>
+  <data name="AssistantPicker.AutomationProperties.Name" xml:space="preserve">
+    <value>助手</value>
+  </data>
+  <data name="AssistantsSection.Text" xml:space="preserve">
+    <value>助手</value>
+  </data>
+  <data name="AddAssistantButton.Content" xml:space="preserve">
+    <value>添加助手</value>
+  </data>
+  <data name="NoAssistantsText.Text" xml:space="preserve">
+    <value>还没有助手。</value>
+  </data>
+  <data name="EditAssistantButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>编辑助手</value>
+  </data>
+  <data name="EditAssistantButton.AutomationProperties.Name" xml:space="preserve">
+    <value>编辑助手</value>
+  </data>
+  <data name="DeleteAssistantButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除助手</value>
+  </data>
+  <data name="DeleteAssistantButton.AutomationProperties.Name" xml:space="preserve">
+    <value>删除助手</value>
+  </data>
+  <data name="AssistantNameBox.Header" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="AssistantSystemPromptBox.Header" xml:space="preserve">
+    <value>系统提示词</value>
+  </data>
+  <data name="AssistantProviderBox.Header" xml:space="preserve">
+    <value>默认 Provider</value>
+  </data>
+  <data name="AssistantModelBox.Header" xml:space="preserve">
+    <value>默认模型</value>
+  </data>
+  <data name="AssistantTemperatureBox.Header" xml:space="preserve">
+    <value>温度</value>
+  </data>
+  <data name="AssistantTopPBox.Header" xml:space="preserve">
+    <value>Top P</value>
+  </data>
+  <data name="AssistantMaxTokensBox.Header" xml:space="preserve">
+    <value>最大输出 Token</value>
+  </data>
+  <data name="AssistantDialogAddTitle" xml:space="preserve">
+    <value>添加助手</value>
+  </data>
+  <data name="AssistantDialogEditTitle" xml:space="preserve">
+    <value>编辑助手</value>
+  </data>
+  <data name="AssistantUseCurrentProvider" xml:space="preserve">
+    <value>使用当前 Provider</value>
+  </data>
+  <data name="AssistantDeleteTitle" xml:space="preserve">
+    <value>删除助手？</value>
+  </data>
+  <data name="AssistantDeleteMessage" xml:space="preserve">
+    <value>已有对话会保留已经快照的设置。</value>
+  </data>
+  <data name="AssistantValidationNameRequired" xml:space="preserve">
+    <value>请输入助手名称。</value>
+  </data>
+  <data name="AssistantValidationTemperature" xml:space="preserve">
+    <value>温度必须在 0 到 2 之间。</value>
+  </data>
+  <data name="AssistantValidationTopP" xml:space="preserve">
+    <value>Top P 必须在 0 到 1 之间。</value>
+  </data>
+  <data name="AssistantValidationMaxTokens" xml:space="preserve">
+    <value>最大输出 Token 必须大于 0。</value>
+  </data>
+  <data name="AssistantValidationNumberFormat" xml:space="preserve">
+    <value>请输入有效的数字。</value>
+  </data>
   <data name="AboutSection.Text" xml:space="preserve">
     <value>关于</value>
   </data>

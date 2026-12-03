@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using ChatQuay.App.Services;
+using ChatQuay.Core.Conversations;
 using ChatQuay.Core.Models;
 using ChatQuay.Core.Providers;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -30,6 +31,13 @@ public sealed record ProviderSaveResult(bool Success, ProviderValidationError? V
     public static ProviderSaveResult Fail(ProviderValidationError? error) => new(false, error);
 }
 
+public sealed record AssistantSaveResult(bool Success, AssistantValidationError? ValidationError)
+{
+    public static AssistantSaveResult Ok { get; } = new(true, null);
+
+    public static AssistantSaveResult Fail(AssistantValidationError? error) => new(false, error);
+}
+
 /// <summary>
 /// Drives the settings page. Provider CRUD and preference persistence are
 /// delegated to Core services.
@@ -37,6 +45,7 @@ public sealed record ProviderSaveResult(bool Success, ProviderValidationError? V
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ProviderService _providerService;
+    private readonly AssistantService _assistantService;
     private readonly AppSettingsService _settings;
     private readonly ILocalizer _localizer;
     private readonly ILogger<SettingsViewModel> _logger;
@@ -45,11 +54,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         ProviderService providerService,
+        AssistantService assistantService,
         AppSettingsService settings,
         ILocalizer localizer,
         ILogger<SettingsViewModel> logger)
     {
         _providerService = providerService;
+        _assistantService = assistantService;
         _settings = settings;
         _localizer = localizer;
         _logger = logger;
@@ -73,7 +84,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public ObservableCollection<ProviderConfig> Providers { get; } = [];
 
+    public ObservableCollection<Assistant> Assistants { get; } = [];
+
     public ObservableCollection<string> Models { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasAssistants { get; set; }
 
     public IReadOnlyList<LanguageOption> LanguageOptions { get; }
 
@@ -103,6 +119,66 @@ public sealed partial class SettingsViewModel : ObservableObject
         Language = _settings.Current.Language;
         Theme = _settings.Current.Theme;
         await ReloadProvidersAsync(cancellationToken).ConfigureAwait(true);
+        await ReloadAssistantsAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    public async Task<AssistantSaveResult> SaveAssistantAsync(
+        AssistantDraft draft,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _assistantService.SaveAsync(draft, cancellationToken).ConfigureAwait(true);
+            await ReloadAssistantsAsync(cancellationToken).ConfigureAwait(true);
+            return AssistantSaveResult.Ok;
+        }
+        catch (AssistantValidationException ex)
+        {
+            return AssistantSaveResult.Fail(ex.Error);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save an assistant.");
+            ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
+            return AssistantSaveResult.Fail(null);
+        }
+    }
+
+    public async Task DeleteAssistantAsync(Assistant assistant, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _assistantService.DeleteAsync(assistant.Id, cancellationToken).ConfigureAwait(true);
+            await _assistantService.EnsureDefaultAsync(_localizer.Get("DefaultAssistantName"), cancellationToken)
+                .ConfigureAwait(true);
+            await ReloadAssistantsAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to delete assistant {AssistantId}.", assistant.Id);
+            ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
+        }
+    }
+
+    private async Task ReloadAssistantsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var assistants = await _assistantService.ListAsync(cancellationToken).ConfigureAwait(true);
+
+            Assistants.Clear();
+            foreach (var assistant in assistants)
+            {
+                Assistants.Add(assistant);
+            }
+
+            HasAssistants = Assistants.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load assistants.");
+            ErrorOccurred?.Invoke(this, _localizer.Get("ErrorLoadFailed"));
+        }
     }
 
     public async Task SetLanguageAsync(AppLanguage language, CancellationToken cancellationToken = default)

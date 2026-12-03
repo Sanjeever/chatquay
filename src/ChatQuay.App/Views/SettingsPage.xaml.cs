@@ -242,4 +242,78 @@ public sealed partial class SettingsPage : Page
         (sender as FrameworkElement)?.Tag is string id
             ? ViewModel.Providers.FirstOrDefault(provider => provider.Id == id)
             : null;
+
+    private async void AddAssistant_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowAssistantDialogAsync(existing: null);
+    }
+
+    private async void EditAssistant_Click(object sender, RoutedEventArgs e)
+    {
+        var assistant = FindAssistant(sender);
+        if (assistant is null)
+        {
+            return;
+        }
+
+        await ShowAssistantDialogAsync(assistant);
+    }
+
+    private async void DeleteAssistant_Click(object sender, RoutedEventArgs e)
+    {
+        var assistant = FindAssistant(sender);
+        if (assistant is null)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = _localizer.Get("AssistantDeleteTitle"),
+            Content = new TextBlock
+            {
+                Text = _localizer.Get("AssistantDeleteMessage"),
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = _localizer.Get("DeleteButton.Content"),
+            CloseButtonText = _localizer.Get("CancelButton.Content"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+        {
+            await ViewModel.DeleteAssistantAsync(assistant);
+        }
+    }
+
+    private async Task ShowAssistantDialogAsync(Assistant? existing)
+    {
+        if (_dialogOpen)
+        {
+            return;
+        }
+
+        _dialogOpen = true;
+        try
+        {
+            var dialog = new AssistantEditDialog(_localizer, ViewModel, existing);
+            dialog.XamlRoot = XamlRoot;
+            await dialog.ShowAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to show the assistant dialog.");
+            CrashDiagnostics.Write(ex, "Assistant dialog");
+            OnErrorOccurred(this, _localizer.Get("ErrorUnexpected"));
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+    }
+
+    private Assistant? FindAssistant(object sender) =>
+        (sender as FrameworkElement)?.Tag is Guid id
+            ? ViewModel.Assistants.FirstOrDefault(assistant => assistant.Id == id)
+            : null;
 }

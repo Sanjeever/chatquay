@@ -1,9 +1,20 @@
+using ChatQuay.Core.Conversations;
 using ChatQuay.Core.Providers;
 
 namespace ChatQuay.App.Services;
 
 public static class LocalizationExtensions
 {
+    public static string GetAssistantValidationMessage(this ILocalizer localizer, AssistantValidationError? error) =>
+        localizer.Get(error switch
+        {
+            AssistantValidationError.NameRequired => "AssistantValidationNameRequired",
+            AssistantValidationError.TemperatureOutOfRange => "AssistantValidationTemperature",
+            AssistantValidationError.TopPOutOfRange => "AssistantValidationTopP",
+            AssistantValidationError.MaxOutputTokensOutOfRange => "AssistantValidationMaxTokens",
+            _ => "ErrorUnexpected",
+        });
+
     public static string GetProviderValidationMessage(this ILocalizer localizer, ProviderValidationError? error) =>
         localizer.Get(error switch
         {

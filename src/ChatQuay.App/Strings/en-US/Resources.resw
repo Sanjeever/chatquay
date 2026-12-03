@@ -304,6 +304,84 @@
   <data name="ProviderValidationDefaultModelRequired" xml:space="preserve">
     <value>Enter a default model.</value>
   </data>
+  <data name="AssistantPicker.PlaceholderText" xml:space="preserve">
+    <value>Assistant</value>
+  </data>
+  <data name="AssistantPicker.AutomationProperties.Name" xml:space="preserve">
+    <value>Assistant</value>
+  </data>
+  <data name="AssistantsSection.Text" xml:space="preserve">
+    <value>Assistants</value>
+  </data>
+  <data name="AddAssistantButton.Content" xml:space="preserve">
+    <value>Add assistant</value>
+  </data>
+  <data name="NoAssistantsText.Text" xml:space="preserve">
+    <value>No assistants yet.</value>
+  </data>
+  <data name="EditAssistantButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Edit assistant</value>
+  </data>
+  <data name="EditAssistantButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Edit assistant</value>
+  </data>
+  <data name="DeleteAssistantButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Delete assistant</value>
+  </data>
+  <data name="DeleteAssistantButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Delete assistant</value>
+  </data>
+  <data name="AssistantNameBox.Header" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AssistantSystemPromptBox.Header" xml:space="preserve">
+    <value>System prompt</value>
+  </data>
+  <data name="AssistantProviderBox.Header" xml:space="preserve">
+    <value>Default provider</value>
+  </data>
+  <data name="AssistantModelBox.Header" xml:space="preserve">
+    <value>Default model</value>
+  </data>
+  <data name="AssistantTemperatureBox.Header" xml:space="preserve">
+    <value>Temperature</value>
+  </data>
+  <data name="AssistantTopPBox.Header" xml:space="preserve">
+    <value>Top P</value>
+  </data>
+  <data name="AssistantMaxTokensBox.Header" xml:space="preserve">
+    <value>Max output tokens</value>
+  </data>
+  <data name="AssistantDialogAddTitle" xml:space="preserve">
+    <value>Add assistant</value>
+  </data>
+  <data name="AssistantDialogEditTitle" xml:space="preserve">
+    <value>Edit assistant</value>
+  </data>
+  <data name="AssistantUseCurrentProvider" xml:space="preserve">
+    <value>Use current provider</value>
+  </data>
+  <data name="AssistantDeleteTitle" xml:space="preserve">
+    <value>Delete assistant?</value>
+  </data>
+  <data name="AssistantDeleteMessage" xml:space="preserve">
+    <value>Conversations keep the settings they already snapshotted.</value>
+  </data>
+  <data name="AssistantValidationNameRequired" xml:space="preserve">
+    <value>Enter an assistant name.</value>
+  </data>
+  <data name="AssistantValidationTemperature" xml:space="preserve">
+    <value>Temperature must be between 0 and 2.</value>
+  </data>
+  <data name="AssistantValidationTopP" xml:space="preserve">
+    <value>Top P must be between 0 and 1.</value>
+  </data>
+  <data name="AssistantValidationMaxTokens" xml:space="preserve">
+    <value>Max output tokens must be greater than 0.</value>
+  </data>
+  <data name="AssistantValidationNumberFormat" xml:space="preserve">
+    <value>Enter valid numbers.</value>
+  </data>
   <data name="AboutSection.Text" xml:space="preserve">
     <value>About</value>
   </data>

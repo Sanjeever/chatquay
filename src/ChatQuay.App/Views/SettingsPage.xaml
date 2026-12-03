@@ -126,6 +126,70 @@
                 Margin="0,12"
                 Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+            <Grid>
+                <TextBlock x:Uid="AssistantsSection" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <Button
+                    x:Uid="AddAssistantButton"
+                    HorizontalAlignment="Right"
+                    Click="AddAssistant_Click" />
+            </Grid>
+
+            <ListView ItemsSource="{x:Bind ViewModel.Assistants}" SelectionMode="None">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:Assistant">
+                        <Grid Padding="4,8" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock
+                                    Text="{x:Bind SystemPrompt}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Button
+                                x:Uid="EditAssistantButton"
+                                Grid.Column="1"
+                                Padding="6"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="EditAssistant_Click"
+                                Tag="{x:Bind Id}">
+                                <FontIcon FontSize="14" Glyph="&#xE70F;" />
+                            </Button>
+
+                            <Button
+                                x:Uid="DeleteAssistantButton"
+                                Grid.Column="2"
+                                Padding="6"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="DeleteAssistant_Click"
+                                Tag="{x:Bind Id}">
+                                <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <TextBlock
+                x:Uid="NoAssistantsText"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Visibility="{x:Bind ViewModel.HasAssistants, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+
+            <Border
+                Height="1"
+                Margin="0,12"
+                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
             <TextBlock x:Uid="AboutSection" Style="{StaticResource SubtitleTextBlockStyle}" />
 
             <TextBlock
