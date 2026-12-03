@@ -13,6 +13,7 @@ public sealed class ChatGenerationService(ProviderRegistry registry)
         ProviderConfig provider,
         string model,
         IReadOnlyList<Message> messages,
+        ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(provider);
@@ -24,7 +25,21 @@ public sealed class ChatGenerationService(ProviderRegistry registry)
         }
 
         var llm = await registry.CreateAsync(provider, cancellationToken).ConfigureAwait(false);
-        var request = new ChatRequest(model.Trim(), messages.Select(message => message.ToChatMessage()).ToList());
+
+        var requestMessages = new List<ChatMessage>(messages.Count + 1);
+        if (!string.IsNullOrWhiteSpace(options?.SystemPrompt))
+        {
+            requestMessages.Add(ChatMessage.Text(MessageRole.System, options.SystemPrompt.Trim()));
+        }
+
+        requestMessages.AddRange(messages.Select(message => message.ToChatMessage()));
+
+        var request = new ChatRequest(model.Trim(), requestMessages)
+        {
+            Temperature = options?.Temperature,
+            TopP = options?.TopP,
+            MaxOutputTokens = options?.MaxOutputTokens,
+        };
 
         await foreach (var streamEvent in llm.StreamChatAsync(request, cancellationToken).ConfigureAwait(false))
         {

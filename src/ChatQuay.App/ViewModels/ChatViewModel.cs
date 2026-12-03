@@ -374,7 +374,7 @@ public sealed partial class ChatViewModel : ObservableObject
             long lastUiUpdate = -UiUpdateIntervalMilliseconds;
 
             await foreach (var streamEvent in _generationService
-                .StreamAsync(provider, model, _currentConversation.Messages, cancellationToken)
+                .StreamAsync(provider, model, _currentConversation.Messages, cancellationToken: cancellationToken)
                 .ConfigureAwait(true))
             {
                 switch (streamEvent)

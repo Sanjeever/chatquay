@@ -12,9 +12,14 @@ public sealed record Message(
     TokenUsage? Usage = null)
 {
     /// <summary>
-    /// Concatenated text parts. Non-text parts are ignored for now.
+    /// Concatenated text parts. Reasoning parts are kept separate.
     /// </summary>
     public string Text => string.Concat(Content.OfType<TextContentPart>().Select(part => part.Text));
+
+    /// <summary>
+    /// Concatenated reasoning parts, if the model exposed any.
+    /// </summary>
+    public string Reasoning => string.Concat(Content.OfType<ReasoningContentPart>().Select(part => part.Text));
 
     public ChatMessage ToChatMessage() => new(Role, Content);
 }

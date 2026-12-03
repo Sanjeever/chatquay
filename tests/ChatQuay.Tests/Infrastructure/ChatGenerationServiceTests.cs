@@ -49,6 +49,40 @@ public sealed class ChatGenerationServiceTests
     }
 
     [Fact]
+    public async Task PrependsSystemPromptAndForwardsGenerationOptions()
+    {
+        var factory = new RecordingFactory();
+        var registry = new ProviderRegistry();
+        registry.Register(factory);
+        var service = new ChatGenerationService(registry);
+
+        var messages = new List<Message>
+        {
+            new(Guid.NewGuid(), MessageRole.User, [new TextContentPart("Hello")], DateTimeOffset.UtcNow),
+        };
+
+        var options = new ChatOptions
+        {
+            SystemPrompt = "Be brief.",
+            Temperature = 0.4,
+            TopP = 0.9,
+            MaxOutputTokens = 128,
+        };
+
+        await foreach (var _ in service.StreamAsync(Provider, "test-model", messages, options))
+        {
+        }
+
+        Assert.NotNull(factory.LastRequest);
+        Assert.Equal(2, factory.LastRequest!.Messages.Count);
+        Assert.Equal(MessageRole.System, factory.LastRequest.Messages[0].Role);
+        Assert.Equal("Be brief.", factory.LastRequest.Messages[0].PlainText);
+        Assert.Equal(0.4, factory.LastRequest.Temperature);
+        Assert.Equal(0.9, factory.LastRequest.TopP);
+        Assert.Equal(128, factory.LastRequest.MaxOutputTokens);
+    }
+
+    [Fact]
     public async Task RejectsEmptyModelWhenEnumerated()
     {
         var registry = new ProviderRegistry();

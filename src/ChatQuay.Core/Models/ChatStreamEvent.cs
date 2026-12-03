@@ -8,6 +8,9 @@ public abstract record ChatStreamEvent
     /// <summary>An incremental piece of assistant text.</summary>
     public sealed record TextDelta(string Text) : ChatStreamEvent;
 
+    /// <summary>An incremental piece of model reasoning, when the provider exposes it.</summary>
+    public sealed record ReasoningDelta(string Text) : ChatStreamEvent;
+
     /// <summary>Updated token usage reported by the provider.</summary>
     public sealed record UsageUpdated(TokenUsage Usage) : ChatStreamEvent;
 
