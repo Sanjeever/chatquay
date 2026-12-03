@@ -11,6 +11,12 @@ public abstract record ChatStreamEvent
     /// <summary>An incremental piece of model reasoning, when the provider exposes it.</summary>
     public sealed record ReasoningDelta(string Text) : ChatStreamEvent;
 
+    /// <summary>A tool call that the generation loop is about to execute.</summary>
+    public sealed record ToolCallStarted(ToolCall Call) : ChatStreamEvent;
+
+    /// <summary>The result returned by a tool call.</summary>
+    public sealed record ToolResultReady(ToolCall Call, string Result) : ChatStreamEvent;
+
     /// <summary>Updated token usage reported by the provider.</summary>
     public sealed record UsageUpdated(TokenUsage Usage) : ChatStreamEvent;
 

@@ -125,6 +125,12 @@ body {
   color: var(--fg-secondary);
 }
 
+.tool-note {
+  margin: 2px 0;
+  color: var(--fg-secondary);
+  font-size: 12px;
+}
+
 .markdown {
   min-height: 1.4em;
 }

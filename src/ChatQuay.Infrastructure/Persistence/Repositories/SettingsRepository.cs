@@ -12,6 +12,7 @@ public sealed class SettingsRepository(IDbContextFactory<ChatQuayDbContext> cont
     private const string ThemeKey = "theme";
     private const string ProviderIdKey = "current_provider_id";
     private const string ModelKey = "current_model";
+    private const string WebSearchProviderKey = "web_search_provider";
 
     public async Task<AppSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -31,6 +32,7 @@ public sealed class SettingsRepository(IDbContextFactory<ChatQuayDbContext> cont
             Theme = AppThemeValues.FromStorageValue(values.GetValueOrDefault(ThemeKey)),
             CurrentProviderId = values.GetValueOrDefault(ProviderIdKey),
             CurrentModel = values.GetValueOrDefault(ModelKey),
+            WebSearchProvider = values.GetValueOrDefault(WebSearchProviderKey),
         };
     }
 
@@ -45,6 +47,7 @@ public sealed class SettingsRepository(IDbContextFactory<ChatQuayDbContext> cont
         SetValue(db, rows, ThemeKey, settings.Theme.ToStorageValue());
         SetValue(db, rows, ProviderIdKey, settings.CurrentProviderId ?? string.Empty);
         SetValue(db, rows, ModelKey, settings.CurrentModel ?? string.Empty);
+        SetValue(db, rows, WebSearchProviderKey, settings.WebSearchProvider ?? string.Empty);
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }

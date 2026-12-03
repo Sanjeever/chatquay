@@ -1,5 +1,7 @@
 using System.Net.Http;
 using ChatQuay.Core.Abstractions;
+using ChatQuay.Core.Models;
+using ChatQuay.Core.Tools;
 using ChatQuay.Infrastructure.Logging;
 using ChatQuay.Infrastructure.Markdown;
 using ChatQuay.Infrastructure.Persistence;
@@ -9,6 +11,7 @@ using ChatQuay.Infrastructure.Providers.Anthropic;
 using ChatQuay.Infrastructure.Providers.OpenAiCompatible;
 using ChatQuay.Infrastructure.Security;
 using ChatQuay.Infrastructure.Storage;
+using ChatQuay.Infrastructure.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -38,6 +41,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISettingsRepository, SettingsRepository>();
         services.AddSingleton<DatabaseInitializer>();
         services.AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
+        services.AddSingleton<IChatTool, GetCurrentTimeTool>();
+        services.AddSingleton<IChatTool, WebSearchTool>();
 
         services.AddHttpClient(OpenAiCompatibleProviderFactory.HttpClientName)
             .ConfigureHttpClient(client => client.Timeout = Timeout.InfiniteTimeSpan)

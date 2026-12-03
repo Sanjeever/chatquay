@@ -10,4 +10,6 @@ public sealed record ChatRequest(string Model, IReadOnlyList<ChatMessage> Messag
     public double? TopP { get; init; }
 
     public int? MaxOutputTokens { get; init; }
+
+    public IReadOnlyList<ToolDefinition>? Tools { get; init; }
 }

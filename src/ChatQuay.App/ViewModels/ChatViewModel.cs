@@ -30,6 +30,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private readonly ChatGenerationService _generationService;
     private readonly AppSettingsService _settings;
     private readonly IMarkdownRenderer _renderer;
+    private readonly IReadOnlyList<IChatTool> _tools;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ChatViewModel> _logger;
 
@@ -46,6 +47,7 @@ public sealed partial class ChatViewModel : ObservableObject
         ChatGenerationService generationService,
         AppSettingsService settings,
         IMarkdownRenderer renderer,
+        IEnumerable<IChatTool> tools,
         ILocalizer localizer,
         ILogger<ChatViewModel> logger)
     {
@@ -55,6 +57,7 @@ public sealed partial class ChatViewModel : ObservableObject
         _generationService = generationService;
         _settings = settings;
         _renderer = renderer;
+        _tools = tools.ToList();
         _localizer = localizer;
         _logger = logger;
 
@@ -413,7 +416,12 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var buffer = new StringBuilder();
         var reasoningBuffer = new StringBuilder();
+        var toolNotes = new StringBuilder();
         var hasStructuredReasoning = false;
+
+        string BuildReasoningHtml() =>
+            _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning))
+            + toolNotes;
         TokenUsage? usage = null;
         string? errorMessage = null;
         var streamingStarted = false;
@@ -479,6 +487,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 TopP = conversation.TopP,
                 MaxOutputTokens = conversation.MaxOutputTokens,
                 ContextTokenLimit = conversation.ContextTokenLimit,
+                Tools = _tools,
             };
 
             var stopwatch = Stopwatch.StartNew();
@@ -499,9 +508,29 @@ public sealed partial class ChatViewModel : ObservableObject
                             lastUiUpdate = reasoningElapsed;
                             RaiseStreamingUpdated(
                                 _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
-                                _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)));
+                                BuildReasoningHtml());
                         }
 
+                        break;
+
+                    case ChatStreamEvent.ToolCallStarted toolCall:
+                        toolNotes.Append("<div class=\"tool-note\">")
+                            .Append(HtmlEncoder.Default.Encode(
+                                _localizer.Format("ToolCallStartedFormat", toolCall.Call.Name)))
+                            .Append("</div>");
+                        RaiseStreamingUpdated(
+                            _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
+                            BuildReasoningHtml());
+                        break;
+
+                    case ChatStreamEvent.ToolResultReady toolResult:
+                        toolNotes.Append("<div class=\"tool-note\">")
+                            .Append(HtmlEncoder.Default.Encode(
+                                _localizer.Format("ToolCallCompletedFormat", toolResult.Call.Name)))
+                            .Append("</div>");
+                        RaiseStreamingUpdated(
+                            _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
+                            BuildReasoningHtml());
                         break;
 
                     case ChatStreamEvent.TextDelta delta:
@@ -512,7 +541,7 @@ public sealed partial class ChatViewModel : ObservableObject
                             lastUiUpdate = elapsed;
                             RaiseStreamingUpdated(
                                 _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
-                                _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)));
+                                BuildReasoningHtml());
                         }
 
                         break;
@@ -564,7 +593,7 @@ public sealed partial class ChatViewModel : ObservableObject
             var rawText = buffer.ToString();
             var text = ResolveText(rawText, reasoningBuffer, hasStructuredReasoning);
             var reasoning = ResolveReasoning(rawText, reasoningBuffer, hasStructuredReasoning);
-            var reasoningHtml = _renderer.ToHtml(reasoning);
+            var reasoningHtml = _renderer.ToHtml(reasoning) + toolNotes;
             Message? assistantMessage = null;
             var cancelled = cancellationToken.IsCancellationRequested;
 

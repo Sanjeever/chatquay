@@ -331,6 +331,12 @@
   <data name="ErrorAttachmentReadFailed" xml:space="preserve">
     <value>The file could not be read.</value>
   </data>
+  <data name="ToolCallStartedFormat" xml:space="preserve">
+    <value>Running tool: {0}</value>
+  </data>
+  <data name="ToolCallCompletedFormat" xml:space="preserve">
+    <value>Tool finished: {0}</value>
+  </data>
   <data name="MessageActionCopy" xml:space="preserve">
     <value>Copy</value>
   </data>
@@ -441,6 +447,27 @@
   </data>
   <data name="AssistantValidationNumberFormat" xml:space="preserve">
     <value>Enter valid numbers.</value>
+  </data>
+  <data name="WebSearchSection.Text" xml:space="preserve">
+    <value>Web search</value>
+  </data>
+  <data name="WebSearchProviderSetting.Header" xml:space="preserve">
+    <value>Search provider</value>
+  </data>
+  <data name="WebSearchProviderNone" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="WebSearchProviderTavily" xml:space="preserve">
+    <value>Tavily</value>
+  </data>
+  <data name="WebSearchProviderBrave" xml:space="preserve">
+    <value>Brave Search</value>
+  </data>
+  <data name="WebSearchApiKeyBox.Header" xml:space="preserve">
+    <value>API key</value>
+  </data>
+  <data name="SaveWebSearchButton.Content" xml:space="preserve">
+    <value>Save web search</value>
   </data>
   <data name="AboutSection.Text" xml:space="preserve">
     <value>About</value>

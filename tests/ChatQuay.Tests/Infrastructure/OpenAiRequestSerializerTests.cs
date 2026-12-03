@@ -89,6 +89,56 @@ public sealed class OpenAiRequestSerializerTests
     }
 
     [Fact]
+    public void SerializesToolsAndToolMessages()
+    {
+        var request = new ChatRequest("m",
+        [
+            ChatMessage.Text(MessageRole.User, "time?"),
+            new ChatMessage(MessageRole.Assistant,
+            [
+                new TextContentPart("checking"),
+                new ToolCallContentPart("call_1", "get_current_time", "{}"),
+            ]),
+            new ChatMessage(MessageRole.Tool,
+            [
+                new ToolResultContentPart("call_1", "get_current_time", "{\"utc\":\"2026-01-01T00:00:00Z\"}"),
+            ]),
+        ])
+        {
+            Tools =
+            [
+                new ToolDefinition(
+                    "get_current_time",
+                    "Get the current time.",
+                    "{\"type\":\"object\",\"properties\":{}}"),
+            ],
+        };
+
+        var json = OpenAiRequestSerializer.Serialize(request);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        Assert.Equal("auto", root.GetProperty("tool_choice").GetString());
+        var tools = root.GetProperty("tools");
+        Assert.Equal("function", tools[0].GetProperty("type").GetString());
+        Assert.Equal("get_current_time", tools[0].GetProperty("function").GetProperty("name").GetString());
+        Assert.Equal("object", tools[0].GetProperty("function").GetProperty("parameters").GetProperty("type").GetString());
+
+        var messages = root.GetProperty("messages");
+        var assistant = messages[1];
+        Assert.Equal("assistant", assistant.GetProperty("role").GetString());
+        Assert.Equal("call_1", assistant.GetProperty("tool_calls")[0].GetProperty("id").GetString());
+        Assert.Equal(
+            "get_current_time",
+            assistant.GetProperty("tool_calls")[0].GetProperty("function").GetProperty("name").GetString());
+
+        var tool = messages[2];
+        Assert.Equal("tool", tool.GetProperty("role").GetString());
+        Assert.Equal("call_1", tool.GetProperty("tool_call_id").GetString());
+        Assert.Equal("{\"utc\":\"2026-01-01T00:00:00Z\"}", tool.GetProperty("content").GetString());
+    }
+
+    [Fact]
     public void SerializesGenerationOptionsAndOmitsUnsetValues()
     {
         var request = new ChatRequest("m", [ChatMessage.Text(MessageRole.User, "Hello")])

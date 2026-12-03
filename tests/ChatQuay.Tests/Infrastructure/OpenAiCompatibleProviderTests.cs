@@ -93,6 +93,33 @@ public sealed class OpenAiCompatibleProviderTests
     }
 
     [Fact]
+    public async Task AssemblesStreamedToolCalls()
+    {
+        const string body =
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"get_current_time\",\"arguments\":\"\"}}]}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{}\"}}]}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+            "data: [DONE]\n\n";
+
+        var handler = new MockHttpMessageHandler((_, _) =>
+            Task.FromResult(MockHttpMessageHandler.SseResponse(body)));
+        var provider = CreateProvider(handler);
+
+        var events = await CollectAsync(provider);
+
+        Assert.Collection(
+            events,
+            item =>
+            {
+                var call = Assert.IsType<ChatStreamEvent.ToolCallStarted>(item).Call;
+                Assert.Equal("call_1", call.Id);
+                Assert.Equal("get_current_time", call.Name);
+                Assert.Equal("{}", call.ArgumentsJson);
+            },
+            item => Assert.Equal("tool_calls", Assert.IsType<ChatStreamEvent.Completed>(item).FinishReason));
+    }
+
+    [Fact]
     public async Task SendsBearerTokenAndExpectedRequest()
     {
         var handler = new MockHttpMessageHandler((_, _) =>

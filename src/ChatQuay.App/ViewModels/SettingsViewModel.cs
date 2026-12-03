@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using ChatQuay.App.Services;
+using ChatQuay.Core.Abstractions;
 using ChatQuay.Core.Conversations;
 using ChatQuay.Core.Models;
+using ChatQuay.Core.Security;
 using ChatQuay.Core.Providers;
 using ChatQuay.Infrastructure.Providers;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,6 +14,8 @@ namespace ChatQuay.App.ViewModels;
 public sealed record LanguageOption(AppLanguage Value, string Label);
 
 public sealed record ThemeOption(AppTheme Value, string Label);
+
+public sealed record WebSearchProviderOption(string? Value, string Label);
 
 public sealed record ProviderEditorInput(
     string? Id,
@@ -50,6 +54,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly AssistantService _assistantService;
     private readonly ModelDiscoveryService _modelDiscovery;
     private readonly AppSettingsService _settings;
+    private readonly ISecretStore _secretStore;
     private readonly ILocalizer _localizer;
     private readonly ILogger<SettingsViewModel> _logger;
 
@@ -60,6 +65,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AssistantService assistantService,
         ModelDiscoveryService modelDiscovery,
         AppSettingsService settings,
+        ISecretStore secretStore,
         ILocalizer localizer,
         ILogger<SettingsViewModel> logger)
     {
@@ -67,6 +73,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _assistantService = assistantService;
         _modelDiscovery = modelDiscovery;
         _settings = settings;
+        _secretStore = secretStore;
         _localizer = localizer;
         _logger = logger;
 
@@ -83,8 +90,17 @@ public sealed partial class SettingsViewModel : ObservableObject
             new ThemeOption(AppTheme.Dark, localizer.Get("ThemeDark")),
         ];
 
+        WebSearchProviderOptions =
+        [
+            new WebSearchProviderOption(null, localizer.Get("WebSearchProviderNone")),
+            new WebSearchProviderOption(WebSearchProviders.Tavily, localizer.Get("WebSearchProviderTavily")),
+            new WebSearchProviderOption(WebSearchProviders.Brave, localizer.Get("WebSearchProviderBrave")),
+        ];
+
         Language = settings.Current.Language;
         Theme = settings.Current.Theme;
+        SelectedWebSearchProvider = WebSearchProviderOptions.FirstOrDefault(
+            option => option.Value == settings.Current.WebSearchProvider) ?? WebSearchProviderOptions[0];
     }
 
     public ObservableCollection<ProviderConfig> Providers { get; } = [];
@@ -99,6 +115,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<LanguageOption> LanguageOptions { get; }
 
     public IReadOnlyList<ThemeOption> ThemeOptions { get; }
+
+    public IReadOnlyList<WebSearchProviderOption> WebSearchProviderOptions { get; }
+
+    [ObservableProperty]
+    public partial WebSearchProviderOption? SelectedWebSearchProvider { get; set; }
 
     [ObservableProperty]
     public partial ProviderConfig? SelectedProvider { get; set; }
@@ -252,6 +273,28 @@ public sealed partial class SettingsViewModel : ObservableObject
             _logger.LogError(ex, "Failed to save a provider.");
             ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
             return ProviderSaveResult.Fail(null);
+        }
+    }
+
+    public async Task SaveWebSearchAsync(string? apiKey, CancellationToken cancellationToken = default)
+    {
+        var provider = SelectedWebSearchProvider?.Value;
+
+        try
+        {
+            await _settings.SetWebSearchProviderAsync(provider, cancellationToken).ConfigureAwait(true);
+
+            if (!string.IsNullOrWhiteSpace(apiKey) && WebSearchProviders.IsSupported(provider))
+            {
+                await _secretStore
+                    .SetAsync(SecretKeyNames.ForWebSearch(provider!), apiKey, cancellationToken)
+                    .ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save the web search configuration.");
+            ErrorOccurred?.Invoke(this, _localizer.Get("ErrorSaveFailed"));
         }
     }
 

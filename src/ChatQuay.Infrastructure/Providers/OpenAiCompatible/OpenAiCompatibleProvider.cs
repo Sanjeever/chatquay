@@ -126,6 +126,7 @@ public sealed class OpenAiCompatibleProvider(
 
             var enumerator = SseParser.ParseAsync(reader, cancellationToken).GetAsyncEnumerator(cancellationToken);
             string? finishReason = null;
+            var toolCalls = new SortedDictionary<int, ToolCallBuilder>();
 
             try
             {
@@ -165,6 +166,11 @@ public sealed class OpenAiCompatibleProvider(
                     var sse = enumerator.Current;
                     if (string.Equals(sse.Data.Trim(), "[DONE]", StringComparison.Ordinal))
                     {
+                        foreach (var toolCallEvent in BuildToolCallEvents(toolCalls))
+                        {
+                            yield return toolCallEvent;
+                        }
+
                         yield return new ChatStreamEvent.Completed(finishReason);
                         yield break;
                     }
@@ -219,6 +225,20 @@ public sealed class OpenAiCompatibleProvider(
                             yield return new ChatStreamEvent.TextDelta(choice.Delta.Content);
                         }
 
+                        if (choice.Delta?.ToolCalls is { Count: > 0 } toolCallDeltas)
+                        {
+                            foreach (var toolCallDelta in toolCallDeltas)
+                            {
+                                if (!toolCalls.TryGetValue(toolCallDelta.Index, out var builder))
+                                {
+                                    builder = new ToolCallBuilder(toolCallDelta.Index);
+                                    toolCalls[toolCallDelta.Index] = builder;
+                                }
+
+                                builder.Append(toolCallDelta);
+                            }
+                        }
+
                         if (!string.IsNullOrWhiteSpace(choice.FinishReason))
                         {
                             finishReason = choice.FinishReason;
@@ -231,7 +251,58 @@ public sealed class OpenAiCompatibleProvider(
                 await enumerator.DisposeAsync().ConfigureAwait(false);
             }
 
+            foreach (var toolCallEvent in BuildToolCallEvents(toolCalls))
+            {
+                yield return toolCallEvent;
+            }
+
             yield return new ChatStreamEvent.Completed(finishReason);
+        }
+    }
+
+    private static IEnumerable<ChatStreamEvent> BuildToolCallEvents(
+        SortedDictionary<int, ToolCallBuilder> builders)
+    {
+        foreach (var builder in builders.Values)
+        {
+            if (string.IsNullOrWhiteSpace(builder.Name))
+            {
+                continue;
+            }
+
+            yield return new ChatStreamEvent.ToolCallStarted(
+                new ToolCall(builder.Id ?? $"call_{builder.Index}", builder.Name, builder.Arguments.ToString()));
+        }
+    }
+
+    private sealed class ToolCallBuilder(int index)
+    {
+        private readonly StringBuilder _arguments = new();
+
+        public int Index { get; } = index;
+
+        public string? Id { get; private set; }
+
+        public string? Name { get; private set; }
+
+        public StringBuilder Arguments => _arguments;
+
+        public void Append(OpenAiToolCallDelta delta)
+        {
+            if (!string.IsNullOrEmpty(delta.Id))
+            {
+                Id = delta.Id;
+            }
+
+            if (!string.IsNullOrEmpty(delta.Function?.Name))
+            {
+                Name = delta.Function.Name;
+            }
+
+            if (!string.IsNullOrEmpty(delta.Function?.Arguments))
+            {
+                _arguments.Append(delta.Function.Arguments);
+            }
         }
     }
 

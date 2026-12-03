@@ -20,13 +20,15 @@ public static class OpenAiRequestSerializer
         var payload = new OpenAiRequestPayload(
             request.Model,
             request.Messages
-                .Select(message => new OpenAiRequestMessage(MapRole(message.Role), BuildContent(message)))
+                .Select(BuildMessage)
                 .ToList(),
             Stream: true,
             StreamOptions: new OpenAiStreamOptions(IncludeUsage: true),
             Temperature: request.Temperature,
             TopP: request.TopP,
-            MaxTokens: request.MaxOutputTokens);
+            MaxTokens: request.MaxOutputTokens,
+            Tools: BuildTools(request.Tools),
+            ToolChoice: request.Tools is { Count: > 0 } ? "auto" : null);
 
         return JsonSerializer.Serialize(payload, Options);
     }
@@ -34,7 +36,64 @@ public static class OpenAiRequestSerializer
     public static string BuildChatCompletionsUrl(string baseUrl) =>
         string.Concat(baseUrl.TrimEnd('/'), "/chat/completions");
 
-    private static object BuildContent(ChatMessage message)
+    private static OpenAiRequestMessage BuildMessage(ChatMessage message)
+    {
+        var toolResult = message.Content.OfType<ToolResultContentPart>().FirstOrDefault();
+        if (message.Role == MessageRole.Tool && toolResult is not null)
+        {
+            return new OpenAiRequestMessage("tool", toolResult.Content, null, toolResult.CallId);
+        }
+
+        var toolCalls = message.Content
+            .OfType<ToolCallContentPart>()
+            .Select(call => new OpenAiToolCall(
+                call.CallId,
+                "function",
+                new OpenAiFunctionCall(call.Name, call.ArgumentsJson)))
+            .ToList();
+
+        var content = BuildContent(message);
+        if (toolCalls.Count > 0 && content is string text && text.Length == 0)
+        {
+            content = null;
+        }
+
+        return new OpenAiRequestMessage(
+            MapRole(message.Role),
+            content,
+            toolCalls.Count > 0 ? toolCalls : null,
+            null);
+    }
+
+    private static IReadOnlyList<OpenAiToolDefinition>? BuildTools(IReadOnlyList<ToolDefinition>? tools)
+    {
+        if (tools is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return tools
+            .Select(tool => new OpenAiToolDefinition(
+                "function",
+                new OpenAiFunctionDefinition(tool.Name, tool.Description, ParseSchema(tool.ParametersJson))))
+            .ToList();
+    }
+
+    private static System.Text.Json.JsonElement ParseSchema(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            using var fallback = JsonDocument.Parse("{\"type\":\"object\",\"properties\":{}}");
+            return fallback.RootElement.Clone();
+        }
+    }
+
+    private static object? BuildContent(ChatMessage message)
     {
         var images = message.Content.OfType<ImageContentPart>().ToList();
         if (images.Count == 0)

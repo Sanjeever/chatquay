@@ -11,6 +11,8 @@ namespace ChatQuay.Core.Models;
 [JsonDerivedType(typeof(ReasoningContentPart), "reasoning")]
 [JsonDerivedType(typeof(ImageContentPart), "image")]
 [JsonDerivedType(typeof(DocumentContentPart), "document")]
+[JsonDerivedType(typeof(ToolCallContentPart), "tool_call")]
+[JsonDerivedType(typeof(ToolResultContentPart), "tool_result")]
 public abstract record ContentPart;
 
 /// <summary>
@@ -35,3 +37,13 @@ public sealed record ImageContentPart(string MediaType, string DataUri) : Conten
 /// provider; the original file is not stored.
 /// </summary>
 public sealed record DocumentContentPart(string FileName, string MediaType, string Text) : ContentPart;
+
+/// <summary>
+/// A tool invocation requested by the model.
+/// </summary>
+public sealed record ToolCallContentPart(string CallId, string Name, string ArgumentsJson) : ContentPart;
+
+/// <summary>
+/// The output of a tool invocation, sent back to the model.
+/// </summary>
+public sealed record ToolResultContentPart(string CallId, string Name, string Content) : ContentPart;

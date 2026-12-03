@@ -9,11 +9,33 @@ internal sealed record OpenAiRequestPayload(
     [property: JsonPropertyName("stream_options")] OpenAiStreamOptions? StreamOptions,
     [property: JsonPropertyName("temperature")] double? Temperature,
     [property: JsonPropertyName("top_p")] double? TopP,
-    [property: JsonPropertyName("max_tokens")] int? MaxTokens);
+    [property: JsonPropertyName("max_tokens")] int? MaxTokens,
+    [property: JsonPropertyName("tools")] IReadOnlyList<OpenAiToolDefinition>? Tools,
+    [property: JsonPropertyName("tool_choice")] string? ToolChoice);
 
 internal sealed record OpenAiRequestMessage(
     [property: JsonPropertyName("role")] string Role,
-    [property: JsonPropertyName("content")] object Content);
+    [property: JsonPropertyName("content")] object? Content,
+    [property: JsonPropertyName("tool_calls")] IReadOnlyList<OpenAiToolCall>? ToolCalls,
+    [property: JsonPropertyName("tool_call_id")] string? ToolCallId);
+
+internal sealed record OpenAiToolDefinition(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("function")] OpenAiFunctionDefinition Function);
+
+internal sealed record OpenAiFunctionDefinition(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("parameters")] System.Text.Json.JsonElement Parameters);
+
+internal sealed record OpenAiToolCall(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("function")] OpenAiFunctionCall Function);
+
+internal sealed record OpenAiFunctionCall(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("arguments")] string Arguments);
 
 internal sealed record OpenAiTextContentPart(
     [property: JsonPropertyName("type")] string Type,
@@ -60,6 +82,33 @@ internal sealed class OpenAiDelta
 
     [JsonPropertyName("reasoning")]
     public string? Reasoning { get; init; }
+
+    [JsonPropertyName("tool_calls")]
+    public List<OpenAiToolCallDelta>? ToolCalls { get; init; }
+}
+
+internal sealed class OpenAiToolCallDelta
+{
+    [JsonPropertyName("index")]
+    public int Index { get; init; }
+
+    [JsonPropertyName("id")]
+    public string? Id { get; init; }
+
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+
+    [JsonPropertyName("function")]
+    public OpenAiFunctionDelta? Function { get; init; }
+}
+
+internal sealed class OpenAiFunctionDelta
+{
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
+    [JsonPropertyName("arguments")]
+    public string? Arguments { get; init; }
 }
 
 internal sealed class OpenAiUsage

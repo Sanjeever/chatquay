@@ -30,7 +30,7 @@ public static class AnthropicRequestSerializer
         var messages = new List<AnthropicRequestMessage>();
         foreach (var message in request.Messages)
         {
-            if (message.Role is not (MessageRole.User or MessageRole.Assistant))
+            if (message.Role is not (MessageRole.User or MessageRole.Assistant or MessageRole.Tool))
             {
                 continue;
             }
@@ -41,7 +41,7 @@ public static class AnthropicRequestSerializer
                 continue;
             }
 
-            var role = message.Role == MessageRole.User ? "user" : "assistant";
+            var role = message.Role == MessageRole.Assistant ? "assistant" : "user";
             if (messages.Count > 0 &&
                 messages[^1].Role == role &&
                 messages[^1].Content is string previous &&
@@ -61,15 +61,26 @@ public static class AnthropicRequestSerializer
             Stream: true,
             System: system.Length > 0 ? system : null,
             Temperature: request.Temperature,
-            TopP: request.TopP);
+            TopP: request.TopP,
+            Tools: BuildTools(request.Tools));
 
         return JsonSerializer.Serialize(payload, Options);
     }
 
     private static object BuildContent(ChatMessage message)
     {
+        var toolResult = message.Content.OfType<ToolResultContentPart>().FirstOrDefault();
+        if (toolResult is not null)
+        {
+            return new List<object>
+            {
+                new AnthropicToolResultBlock("tool_result", toolResult.CallId, toolResult.Content),
+            };
+        }
+
+        var toolCalls = message.Content.OfType<ToolCallContentPart>().ToList();
         var images = message.Content.OfType<ImageContentPart>().ToList();
-        if (images.Count == 0)
+        if (toolCalls.Count == 0 && images.Count == 0)
         {
             return message.PlainText;
         }
@@ -91,7 +102,45 @@ public static class AnthropicRequestSerializer
             }
         }
 
+        foreach (var toolCall in toolCalls)
+        {
+            blocks.Add(new AnthropicToolUseBlock(
+                "tool_use",
+                toolCall.CallId,
+                toolCall.Name,
+                ParseArguments(toolCall.ArgumentsJson)));
+        }
+
         return blocks;
+    }
+
+    private static IReadOnlyList<AnthropicToolDefinition>? BuildTools(IReadOnlyList<ToolDefinition>? tools)
+    {
+        if (tools is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return tools
+            .Select(tool => new AnthropicToolDefinition(
+                tool.Name,
+                tool.Description,
+                ParseArguments(tool.ParametersJson)))
+            .ToList();
+    }
+
+    private static System.Text.Json.JsonElement ParseArguments(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            using var fallback = JsonDocument.Parse("{}");
+            return fallback.RootElement.Clone();
+        }
     }
 
     private static bool TryParseDataUri(string dataUri, out string mediaType, out string data)

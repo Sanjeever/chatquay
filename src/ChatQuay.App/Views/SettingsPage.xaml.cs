@@ -248,6 +248,12 @@ public sealed partial class SettingsPage : Page
         await ViewModel.RefreshModelsAsync();
     }
 
+    private async void SaveWebSearch_Click(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.SaveWebSearchAsync(WebSearchKeyBox.Password);
+        WebSearchKeyBox.Password = string.Empty;
+    }
+
     private async void AddAssistant_Click(object sender, RoutedEventArgs e)
     {
         await ShowAssistantDialogAsync(existing: null);

@@ -78,4 +78,15 @@ public sealed record AppSettings
     public string? CurrentProviderId { get; init; }
 
     public string? CurrentModel { get; init; }
+
+    public string? WebSearchProvider { get; init; }
+}
+
+public static class WebSearchProviders
+{
+    public const string Tavily = "tavily";
+    public const string Brave = "brave";
+
+    public static bool IsSupported(string? provider) =>
+        provider is Tavily or Brave;
 }

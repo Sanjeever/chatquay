@@ -14,4 +14,6 @@ public sealed record ChatOptions
     public int? MaxOutputTokens { get; init; }
 
     public int? ContextTokenLimit { get; init; }
+
+    public IReadOnlyList<IChatTool>? Tools { get; init; }
 }

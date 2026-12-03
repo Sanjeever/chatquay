@@ -73,6 +73,42 @@ public sealed class AnthropicProviderTests
     }
 
     [Fact]
+    public async Task StreamsToolUseBlocks()
+    {
+        const string body =
+            "event: message_start\n" +
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}\n\n" +
+            "event: content_block_start\n" +
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_1\",\"name\":\"get_current_time\"}}\n\n" +
+            "event: content_block_delta\n" +
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{}\"}}\n\n" +
+            "event: content_block_stop\n" +
+            "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n" +
+            "event: message_delta\n" +
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":5}}\n\n" +
+            "event: message_stop\n" +
+            "data: {\"type\":\"message_stop\"}\n\n";
+
+        var handler = new MockHttpMessageHandler((_, _) =>
+            Task.FromResult(MockHttpMessageHandler.SseResponse(body)));
+        var provider = CreateProvider(handler);
+
+        var events = await CollectAsync(provider);
+
+        Assert.Collection(
+            events,
+            item =>
+            {
+                var call = Assert.IsType<ChatStreamEvent.ToolCallStarted>(item).Call;
+                Assert.Equal("call_1", call.Id);
+                Assert.Equal("get_current_time", call.Name);
+                Assert.Equal("{}", call.ArgumentsJson);
+            },
+            item => Assert.IsType<ChatStreamEvent.UsageUpdated>(item),
+            item => Assert.Equal("tool_use", Assert.IsType<ChatStreamEvent.Completed>(item).FinishReason));
+    }
+
+    [Fact]
     public async Task SendsApiKeyVersionAndExpectedRequest()
     {
         var handler = new MockHttpMessageHandler((_, _) =>

@@ -66,4 +66,7 @@ public sealed class AppSettingsService(
 
     public Task SetCurrentModelAsync(string? model, CancellationToken cancellationToken = default) =>
         UpdateAsync(settings => settings with { CurrentModel = model }, cancellationToken);
+
+    public Task SetWebSearchProviderAsync(string? provider, CancellationToken cancellationToken = default) =>
+        UpdateAsync(settings => settings with { WebSearchProvider = provider }, cancellationToken);
 }

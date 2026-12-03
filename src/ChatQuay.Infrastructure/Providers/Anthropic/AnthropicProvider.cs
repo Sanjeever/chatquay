@@ -130,6 +130,7 @@ public sealed class AnthropicProvider(
             int? inputTokens = null;
             int? outputTokens = null;
             var usageEmitted = false;
+            var toolCalls = new SortedDictionary<int, ToolCallBuilder>();
 
             try
             {
@@ -200,6 +201,17 @@ public sealed class AnthropicProvider(
                             outputTokens = streamEvent.Message?.Usage?.OutputTokens ?? outputTokens;
                             break;
 
+                        case "content_block_start":
+                            if (streamEvent.ContentBlock?.Type == "tool_use" && streamEvent.Index is { } toolIndex)
+                            {
+                                toolCalls[toolIndex] = new ToolCallBuilder(
+                                    toolIndex,
+                                    streamEvent.ContentBlock.Id,
+                                    streamEvent.ContentBlock.Name);
+                            }
+
+                            break;
+
                         case "content_block_delta":
                             if (streamEvent.Delta?.Type == "thinking_delta" &&
                                 !string.IsNullOrEmpty(streamEvent.Delta.Thinking))
@@ -210,6 +222,27 @@ public sealed class AnthropicProvider(
                                      !string.IsNullOrEmpty(streamEvent.Delta.Text))
                             {
                                 yield return new ChatStreamEvent.TextDelta(streamEvent.Delta.Text);
+                            }
+                            else if (streamEvent.Delta?.Type == "input_json_delta" &&
+                                     streamEvent.Index is { } deltaIndex &&
+                                     toolCalls.TryGetValue(deltaIndex, out var toolCallBuilder) &&
+                                     !string.IsNullOrEmpty(streamEvent.Delta.PartialJson))
+                            {
+                                toolCallBuilder.Arguments.Append(streamEvent.Delta.PartialJson);
+                            }
+
+                            break;
+
+                        case "content_block_stop":
+                            if (streamEvent.Index is { } completedIndex &&
+                                toolCalls.Remove(completedIndex, out var completedToolCall) &&
+                                !string.IsNullOrWhiteSpace(completedToolCall.Name))
+                            {
+                                yield return new ChatStreamEvent.ToolCallStarted(
+                                    new ToolCall(
+                                        completedToolCall.Id ?? $"call_{completedIndex}",
+                                        completedToolCall.Name,
+                                        completedToolCall.Arguments.ToString()));
                             }
 
                             break;
@@ -239,6 +272,11 @@ public sealed class AnthropicProvider(
                             break;
 
                         case "message_stop":
+                            foreach (var pendingToolCall in BuildToolCallEvents(toolCalls))
+                            {
+                                yield return pendingToolCall;
+                            }
+
                             if (!usageEmitted && TryCreateUsage(inputTokens, outputTokens, out var finalUsage))
                             {
                                 yield return new ChatStreamEvent.UsageUpdated(finalUsage);
@@ -252,8 +290,6 @@ public sealed class AnthropicProvider(
                             yield break;
 
                         case "ping":
-                        case "content_block_start":
-                        case "content_block_stop":
                         default:
                             break;
                     }
@@ -271,6 +307,35 @@ public sealed class AnthropicProvider(
 
             yield return new ChatStreamEvent.Completed(finishReason);
         }
+    }
+
+    private static IEnumerable<ChatStreamEvent> BuildToolCallEvents(
+        SortedDictionary<int, ToolCallBuilder> builders)
+    {
+        foreach (var builder in builders.Values)
+        {
+            if (string.IsNullOrWhiteSpace(builder.Name))
+            {
+                continue;
+            }
+
+            yield return new ChatStreamEvent.ToolCallStarted(
+                new ToolCall(
+                    builder.Id ?? $"call_{builder.Index}",
+                    builder.Name,
+                    builder.Arguments.ToString()));
+        }
+    }
+
+    private sealed class ToolCallBuilder(int index, string? id, string? name)
+    {
+        public int Index { get; } = index;
+
+        public string? Id { get; } = id;
+
+        public string? Name { get; } = name;
+
+        public StringBuilder Arguments { get; } = new();
     }
 
     private static bool TryCreateUsage(int? inputTokens, int? outputTokens, out TokenUsage usage)

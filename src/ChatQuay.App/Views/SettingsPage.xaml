@@ -198,6 +198,32 @@
                 Margin="0,12"
                 Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+            <TextBlock x:Uid="WebSearchSection" Style="{StaticResource SubtitleTextBlockStyle}" />
+
+            <ComboBox
+                x:Uid="WebSearchProviderSetting"
+                Width="280"
+                HorizontalAlignment="Left"
+                DisplayMemberPath="Label"
+                ItemsSource="{x:Bind ViewModel.WebSearchProviderOptions}"
+                SelectedItem="{x:Bind ViewModel.SelectedWebSearchProvider, Mode=TwoWay}" />
+
+            <PasswordBox
+                x:Name="WebSearchKeyBox"
+                x:Uid="WebSearchApiKeyBox"
+                Width="280"
+                HorizontalAlignment="Left" />
+
+            <Button
+                x:Uid="SaveWebSearchButton"
+                HorizontalAlignment="Left"
+                Click="SaveWebSearch_Click" />
+
+            <Border
+                Height="1"
+                Margin="0,12"
+                Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
             <TextBlock x:Uid="AboutSection" Style="{StaticResource SubtitleTextBlockStyle}" />
 
             <TextBlock
