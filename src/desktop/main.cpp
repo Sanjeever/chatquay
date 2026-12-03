@@ -9,6 +9,8 @@
 #include <QTemporaryDir>
 #include <QStyleHints>
 #include <QQuickStyle>
+#include <QQmlExtensionPlugin>
+Q_IMPORT_QML_PLUGIN(ChatQuayPlugin)
 
 int main(int argc,char **argv) {
     QGuiApplication app(argc,argv);
@@ -38,6 +40,7 @@ int main(int argc,char **argv) {
         app.styleHints()->setColorScheme(theme == "dark" ? Qt::ColorScheme::Dark : theme == "light" ? Qt::ColorScheme::Light : Qt::ColorScheme::Unknown);
     });
     engine.rootContext()->setContextProperty("backend",&controller);
+    if (scratch) engine.setInitialProperties({{"visible",false}});
     engine.loadFromModule("ChatQuay","Main");
     if (engine.rootObjects().isEmpty()) return 1;
     if (app.arguments().contains("--smoke-test")) {

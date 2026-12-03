@@ -19,7 +19,7 @@ static QVariantList variants(const Rows &rows) {
 QVariantList Controller::chats() const { return variants(state.chats); }
 QVariantList Controller::providers() const { return variants(state.providers); }
 QVariantList Controller::assistants() const { return variants(state.assistants); }
-Controller::Controller(QString path) : path(std::move(path)) {
+Controller::Controller(QString path, SecretReader readSecret) : path(std::move(path)), readSecret(std::move(readSecret)) {
     worker.setMaxThreadCount(1);
     worker.setExpiryTimeout(-1);
 }
@@ -132,7 +132,7 @@ void Controller::send(QString text,QList<QUrl> files,QString provider,QString mo
         std::exception_ptr failure;
         try {
             auto config = w.db.query("select * from providers where id=?",{chat.value("provider_id")}).first();
-            auto key = secrets::read("provider:" + config.value("id").toString());
+            auto key = readSecret("provider:" + config.value("id").toString());
             QElapsedTimer frame;
             frame.start();
             QString pendingText,pendingThought;
@@ -163,7 +163,7 @@ void Controller::discover(Row d,QString key) {
     run([=,this](Workspace &) mutable {
         auto api = apiFor(d.value("provider_type").toString());
         auto url = endpoint(d.value("base_url").toString(),api,true);
-        if (key.isEmpty() && !d.value("id").toString().isEmpty()) key = secrets::read("provider:" + d.value("id").toString());
+        if (key.isEmpty() && !d.value("id").toString().isEmpty()) key = readSecret("provider:" + d.value("id").toString());
         Transport network(cancelled);
         auto data = QJsonDocument::fromJson(network.exchange(Transport::request(api,url,key))).object().value("data");
         if (!data.isArray()) throw std::runtime_error("Invalid model list");

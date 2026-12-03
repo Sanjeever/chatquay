@@ -1,6 +1,7 @@
 #pragma once
 #include "messagemodel.h"
 #include "workspace.h"
+#include "secrets.h"
 #include <QThreadPool>
 #include <memory>
 
@@ -17,7 +18,8 @@ class Controller : public QObject {
     Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY pageChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 public:
-    explicit Controller(QString path);
+    using SecretReader = std::function<QString(const QString &)>;
+    explicit Controller(QString path, SecretReader readSecret = cq::secrets::read);
     ~Controller() override;
     QVariantList chats() const;
     QVariantList providers() const;
@@ -62,6 +64,7 @@ private:
     void post(std::function<void()> fn);
     void edit(Task task);
     QString path;
+    SecretReader readSecret;
     QThreadPool worker;
     std::unique_ptr<cq::Workspace> workspace;
     std::atomic_bool cancelled = false;

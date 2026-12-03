@@ -70,6 +70,7 @@ ColumnLayout {
             id: formatted
             TextEdit {
                 id: formattedText
+                objectName: "formattedMessage"
                 readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; color: palette.text
                 property string markdown: row.body
                 Markdown { id: renderer }

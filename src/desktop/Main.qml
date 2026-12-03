@@ -146,6 +146,7 @@ ApplicationWindow {
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid }
                 ListView {
                     id: thread
+                    objectName: "messageList"
                     Layout.fillWidth: true; Layout.fillHeight: true
                     clip: true; reuseItems: true; spacing: 18
                     model: backend.messages

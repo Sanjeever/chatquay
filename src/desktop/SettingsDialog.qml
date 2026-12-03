@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Dialog {
     id: panel
+    objectName: "settingsDialog"
     modal: true; title: qsTr("Settings")
     standardButtons: Dialog.Close
     property bool providerTab: tabs.currentIndex === 0
