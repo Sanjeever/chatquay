@@ -19,7 +19,7 @@ public sealed class MarkdownRendererTests
     [InlineData("[click](javascript:alert(1))")]
     [InlineData("[click](JaVaScRiPt:alert(1))")]
     [InlineData("[click](vbscript:msgbox(1))")]
-    [InlineData("![img](file:///C:/secret.txt)")]
+    [InlineData("![img](file:///secret.txt)")]
     public void ReplacesUnsafeLinkSchemes(string markdown)
     {
         var html = _renderer.ToHtml(markdown);
