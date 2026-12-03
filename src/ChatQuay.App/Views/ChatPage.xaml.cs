@@ -125,7 +125,10 @@ public sealed partial class ChatPage : Page
 
     private async void OnStreamingUpdated(object? sender, StreamingUpdate update)
     {
-        await RunRendererAsync(() => ChatWeb.UpdateStreamingAsync(update.Html, update.ReasoningHtml));
+        await RunRendererAsync(() => ChatWeb.UpdateStreamingAsync(
+            update.Html,
+            update.ReasoningHtml,
+            update.ToolsHtml));
     }
 
     private async void OnStreamingCompleted(object? sender, DisplayMessage message)

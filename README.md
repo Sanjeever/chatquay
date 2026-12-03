@@ -95,7 +95,7 @@ See [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) for details.
 
 ## Tests
 
-The test suite currently contains 127 tests covering:
+The test suite currently contains 129 tests covering:
 
 - SSE parsing, including multi-line data, comments and EOF flushing.
 - OpenAI-compatible and Anthropic request serialization, streamed text, reasoning, tool calls, usage and completion.
@@ -110,7 +110,7 @@ The test suite currently contains 127 tests covering:
 
 - Document attachments currently extract plain text only; PDF, DOCX, PPTX and EPUB parsing is not implemented. Images are supported for vision-capable models.
 - Message branching and multiple saved variants are not implemented. Editing truncates later messages and regeneration replaces the previous reply.
-- Tool calls, tool results and MCP context are not persisted; only the final assistant text and reasoning are stored. Tools run without an approval dialog.
+- Tool call and result metadata is persisted for display, but it is not replayed to providers; MCP context is not persisted. Tools run without an approval dialog.
 - MCP support covers one local stdio server at a time, configured by command and arguments. HTTP MCP transports, OAuth and per-tool approval are not implemented.
 - Web search requires a Tavily or Brave API key and runs through the user's account.
 - The context budget uses a conservative character-based estimate rather than a model-specific tokenizer.

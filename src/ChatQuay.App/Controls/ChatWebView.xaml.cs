@@ -54,13 +54,13 @@ public sealed partial class ChatWebView : UserControl
     public Task BeginStreamingAsync(DisplayMessage message) =>
         ExecuteScriptAsync(BuildAddScript(message, streaming: true));
 
-    public Task UpdateStreamingAsync(string html, string reasoningHtml) =>
+    public Task UpdateStreamingAsync(string html, string reasoningHtml, string toolsHtml) =>
         ExecuteScriptAsync(
-            $"window.chatquay.updateMessage(\"__streaming\", {JsString(html)}, {JsString(reasoningHtml)});");
+            $"window.chatquay.updateMessage(\"__streaming\", {JsString(html)}, {JsString(reasoningHtml)}, {JsString(toolsHtml)});");
 
     public Task EndStreamingAsync(DisplayMessage message) =>
         ExecuteScriptAsync(
-            $"window.chatquay.endMessage(\"__streaming\", {JsString(message.Html)}, {JsString(message.Meta)}, {JsString(message.ReasoningHtml)});");
+            $"window.chatquay.endMessage(\"__streaming\", {JsString(message.Html)}, {JsString(message.Meta)}, {JsString(message.ReasoningHtml)}, {JsString(message.ToolsHtml)});");
 
     public Task RemoveStreamingAsync() =>
         ExecuteScriptAsync("window.chatquay.removeMessage(\"__streaming\");");
@@ -256,7 +256,7 @@ public sealed partial class ChatWebView : UserControl
     }
 
     private static string BuildAddScript(DisplayMessage message, bool streaming) =>
-        $"window.chatquay.addMessage({JsString(message.Id)}, {JsString(message.RoleClass)}, {JsString(message.RoleLabel)}, {JsString(message.Html)}, {JsString(message.Meta)}, {(streaming ? "true" : "false")}, {JsString(message.ReasoningHtml)}, {JsString(message.ReasoningLabel)});";
+        $"window.chatquay.addMessage({JsString(message.Id)}, {JsString(message.RoleClass)}, {JsString(message.RoleLabel)}, {JsString(message.Html)}, {JsString(message.Meta)}, {(streaming ? "true" : "false")}, {JsString(message.ReasoningHtml)}, {JsString(message.ReasoningLabel)}, {JsString(message.ToolsHtml)}, {JsString(message.ToolsLabel)});";
 
     private static string JsString(string value) => JsonSerializer.Serialize(value);
 }

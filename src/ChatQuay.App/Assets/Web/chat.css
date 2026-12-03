@@ -125,6 +125,27 @@ body {
   color: var(--fg-secondary);
 }
 
+.tool-calls {
+  margin: 0 0 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--border);
+  color: var(--fg-secondary);
+  font-size: 13px;
+}
+
+.tool-calls summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.tool-calls[open] summary {
+  margin-bottom: 4px;
+}
+
+.tool-calls .tool-calls-body {
+  color: var(--fg-secondary);
+}
+
 .tool-note {
   margin: 2px 0;
   color: var(--fg-secondary);
@@ -287,7 +308,7 @@ body {
   height: auto;
 }
 
-.message.streaming .markdown::after {
+.message.streaming .message-body::after {
   content: "▍";
   color: var(--accent);
   animation: chatquay-blink 1s steps(2, start) infinite;
@@ -300,7 +321,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .message.streaming .markdown::after {
+  .message.streaming .message-body::after {
     animation: none;
   }
 }

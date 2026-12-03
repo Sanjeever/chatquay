@@ -101,7 +101,7 @@ WinUI 3 应用：
 5. 每个块转换为 `ChatStreamEvent`，支持文本、推理、Usage、工具调用增量、`[DONE]` 与 Anthropic 停止事件。
 6. HTTP 状态码映射为 `ChatErrorKind`（`Authentication`、`RateLimit`、`InvalidRequest`、`Server`、`Network`、`InvalidResponse`），并解析 Provider 错误体用于诊断。
 7. 模型请求工具时，循环通过 `IChatTool` 执行工具，发出 `ToolCallStarted`/`ToolResultReady`，把助手工具调用与工具结果追加到消息列表，再发起后续补全。循环最多 8 步。
-8. ViewModel 累积增量文本，最多每 80 毫秒向 WebView 推送一次渲染后的 HTML，最后持久化完整或部分助手消息。工具调用与结果不会持久化。
+8. ViewModel 累积增量文本，最多每 80 毫秒向 WebView 推送一次渲染后的 HTML，最后持久化完整或部分助手消息。工具调用与结果会为展示而持久化，但在后续发送给 Provider 的历史中会被移除。
 
 `OpenAiCompatibleProvider` 与 `AnthropicProvider` 通过 `ProviderRegistry` 注册；`ModelDiscoveryService` 为两种协议调用 `/models`。
 
@@ -162,7 +162,7 @@ settings(key TEXT PK, value TEXT)
 
 流式更新在 ViewModel 中合并到约每秒 12 帧，避免每个 Token 都触发完整 Markdown 解析与 WebView 往返。数学公式与 Mermaid 只在持久化消息和流式结束时渲染。
 
-工具执行进度以本地化状态行追加到推理区域；工具调用与结果不会持久化。
+工具调用显示在独立的可折叠“工具调用”区域。调用与结果为展示而持久化，并在后续 Provider 请求中移除。
 
 ## 国际化
 
@@ -204,7 +204,7 @@ settings(key TEXT PK, value TEXT)
 
 - 会话在首次发送时快照生成设置；新会话使用全局默认值与用户选中的助手。这样全局设置变化不会改写历史。
 - 图片以 data URI 保存在消息 JSON 中；文本文档提取为纯文本。PDF/DOCX/PPTX/EPUB 解析属于后续工作。
-- 工具调用与结果不会持久化，只保存最终助手文本和推理内容，后续轮次无法回放工具上下文。
+- 工具调用与结果仅为展示而持久化，并在后续 Provider 请求中移除，因此工具上下文不会跨轮次回放。
 - MCP 只支持一个本地 stdio 服务器，没有逐工具审批。HTTP 传输、OAuth 与多服务器属于后续工作。
 - 上下文裁剪使用保守的字符估算，而不是模型专属 tokenizer。
 - 单个 WebView 渲染整个会话；超长会话依赖 HTML 滚动而非 UI 虚拟化。后续可做消息虚拟化或改为原生消息列表配合单条渲染器。

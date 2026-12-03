@@ -423,11 +423,13 @@ public sealed partial class ChatViewModel : ObservableObject
         var buffer = new StringBuilder();
         var reasoningBuffer = new StringBuilder();
         var toolNotes = new StringBuilder();
+        var toolParts = new List<ContentPart>();
         var hasStructuredReasoning = false;
 
         string BuildReasoningHtml() =>
-            _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning))
-            + toolNotes;
+            _renderer.ToHtml(ResolveReasoning(buffer.ToString(), reasoningBuffer, hasStructuredReasoning));
+
+        string BuildToolsHtml() => toolNotes.ToString();
         TokenUsage? usage = null;
         string? errorMessage = null;
         var streamingStarted = false;
@@ -483,7 +485,9 @@ public sealed partial class ChatViewModel : ObservableObject
                 string.Empty,
                 BuildStreamingMeta(model),
                 string.Empty,
-                _localizer.Get("ReasoningSummary")));
+                _localizer.Get("ReasoningSummary"),
+                string.Empty,
+                _localizer.Get("ToolCallsSummary")));
             streamingStarted = true;
 
             var options = new ChatOptions
@@ -514,29 +518,40 @@ public sealed partial class ChatViewModel : ObservableObject
                             lastUiUpdate = reasoningElapsed;
                             RaiseStreamingUpdated(
                                 _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
-                                BuildReasoningHtml());
+                                BuildReasoningHtml(),
+                                BuildToolsHtml());
                         }
 
                         break;
 
                     case ChatStreamEvent.ToolCallStarted toolCall:
+                        toolParts.Add(new ToolCallContentPart(
+                            toolCall.Call.Id,
+                            toolCall.Call.Name,
+                            toolCall.Call.ArgumentsJson));
                         toolNotes.Append("<div class=\"tool-note\">")
                             .Append(HtmlEncoder.Default.Encode(
-                                _localizer.Format("ToolCallStartedFormat", toolCall.Call.Name)))
+                                _localizer.Format("ToolCallFormat", toolCall.Call.Name)))
                             .Append("</div>");
                         RaiseStreamingUpdated(
                             _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
-                            BuildReasoningHtml());
+                            BuildReasoningHtml(),
+                            BuildToolsHtml());
                         break;
 
                     case ChatStreamEvent.ToolResultReady toolResult:
+                        toolParts.Add(new ToolResultContentPart(
+                            toolResult.Call.Id,
+                            toolResult.Call.Name,
+                            toolResult.Result));
                         toolNotes.Append("<div class=\"tool-note\">")
                             .Append(HtmlEncoder.Default.Encode(
-                                _localizer.Format("ToolCallCompletedFormat", toolResult.Call.Name)))
+                                _localizer.Format("ToolResultFormat", TruncateToolResult(toolResult.Result))))
                             .Append("</div>");
                         RaiseStreamingUpdated(
                             _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
-                            BuildReasoningHtml());
+                            BuildReasoningHtml(),
+                            BuildToolsHtml());
                         break;
 
                     case ChatStreamEvent.TextDelta delta:
@@ -547,7 +562,8 @@ public sealed partial class ChatViewModel : ObservableObject
                             lastUiUpdate = elapsed;
                             RaiseStreamingUpdated(
                                 _renderer.ToHtml(ResolveText(buffer.ToString(), reasoningBuffer, hasStructuredReasoning)),
-                                BuildReasoningHtml());
+                                BuildReasoningHtml(),
+                                BuildToolsHtml());
                         }
 
                         break;
@@ -599,11 +615,12 @@ public sealed partial class ChatViewModel : ObservableObject
             var rawText = buffer.ToString();
             var text = ResolveText(rawText, reasoningBuffer, hasStructuredReasoning);
             var reasoning = ResolveReasoning(rawText, reasoningBuffer, hasStructuredReasoning);
-            var reasoningHtml = _renderer.ToHtml(reasoning) + toolNotes;
+            var reasoningHtml = _renderer.ToHtml(reasoning);
+            var toolsHtml = toolNotes.ToString();
             Message? assistantMessage = null;
             var cancelled = cancellationToken.IsCancellationRequested;
 
-            if (text.Length > 0 || reasoning.Length > 0)
+            if (text.Length > 0 || reasoning.Length > 0 || toolParts.Count > 0)
             {
                 try
                 {
@@ -612,6 +629,7 @@ public sealed partial class ChatViewModel : ObservableObject
                             conversation.Id,
                             text,
                             reasoning.Length > 0 ? reasoning : null,
+                            toolParts,
                             model,
                             usage,
                             CancellationToken.None)
@@ -638,7 +656,9 @@ public sealed partial class ChatViewModel : ObservableObject
                         _renderer.ToHtml(text),
                         BuildMeta(assistantMessage),
                         reasoningHtml,
-                        _localizer.Get("ReasoningSummary")));
+                        _localizer.Get("ReasoningSummary"),
+                        toolsHtml,
+                        _localizer.Get("ToolCallsSummary")));
                 }
                 catch (Exception ex)
                 {
@@ -650,7 +670,9 @@ public sealed partial class ChatViewModel : ObservableObject
                         _renderer.ToHtml(text),
                         BuildStreamingMeta(model),
                         reasoningHtml,
-                        _localizer.Get("ReasoningSummary")));
+                        _localizer.Get("ReasoningSummary"),
+                        toolsHtml,
+                        _localizer.Get("ToolCallsSummary")));
                     errorMessage ??= _localizer.Get("ErrorSaveFailed");
                 }
             }
@@ -1185,7 +1207,9 @@ public sealed partial class ChatViewModel : ObservableObject
                 string.Concat(BuildAttachmentsHtml(message), _renderer.ToHtml(message.Text)),
                 BuildMeta(message),
                 _renderer.ToHtml(message.Reasoning),
-                _localizer.Get("ReasoningSummary")))
+                _localizer.Get("ReasoningSummary"),
+                BuildToolPartsHtml(message),
+                _localizer.Get("ToolCallsSummary")))
             .ToList());
 
     private static string BuildAttachmentsHtml(Message message)
@@ -1214,6 +1238,37 @@ public sealed partial class ChatViewModel : ObservableObject
         }
 
         return builder.ToString();
+    }
+
+    private string BuildToolPartsHtml(Message message)
+    {
+        var builder = new StringBuilder();
+        foreach (var part in message.Content)
+        {
+            switch (part)
+            {
+                case ToolCallContentPart toolCall:
+                    builder.Append("<div class=\"tool-note\">")
+                        .Append(HtmlEncoder.Default.Encode(
+                            _localizer.Format("ToolCallFormat", toolCall.Name)))
+                        .Append("</div>");
+                    break;
+                case ToolResultContentPart toolResult:
+                    builder.Append("<div class=\"tool-note\">")
+                        .Append(HtmlEncoder.Default.Encode(
+                            _localizer.Format("ToolResultFormat", TruncateToolResult(toolResult.Content))))
+                        .Append("</div>");
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static string TruncateToolResult(string content)
+    {
+        var singleLine = content.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return singleLine.Length <= 300 ? singleLine : singleLine[..300] + "…";
     }
 
     private string BuildMeta(Message message)
@@ -1266,8 +1321,8 @@ public sealed partial class ChatViewModel : ObservableObject
     private void RaiseStreamingStarted(DisplayMessage message) =>
         StreamingStarted?.Invoke(this, message);
 
-    private void RaiseStreamingUpdated(string html, string reasoningHtml) =>
-        StreamingUpdated?.Invoke(this, new StreamingUpdate(html, reasoningHtml));
+    private void RaiseStreamingUpdated(string html, string reasoningHtml, string toolsHtml) =>
+        StreamingUpdated?.Invoke(this, new StreamingUpdate(html, reasoningHtml, toolsHtml));
 
     private void RaiseStreamingCompleted(DisplayMessage message) =>
         StreamingCompleted?.Invoke(this, message);

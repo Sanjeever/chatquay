@@ -21,5 +21,15 @@ public sealed record Message(
     /// </summary>
     public string Reasoning => string.Concat(Content.OfType<ReasoningContentPart>().Select(part => part.Text));
 
-    public ChatMessage ToChatMessage() => new(Role, Content);
+    public ChatMessage ToChatMessage(bool includeToolParts = true)
+    {
+        if (includeToolParts)
+        {
+            return new ChatMessage(Role, Content);
+        }
+
+        return new ChatMessage(
+            Role,
+            Content.Where(part => part is not (ToolCallContentPart or ToolResultContentPart)).ToList());
+    }
 }

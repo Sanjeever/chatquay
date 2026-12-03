@@ -13,11 +13,13 @@ public sealed record DisplayMessage(
     string Html,
     string Meta,
     string ReasoningHtml = "",
-    string ReasoningLabel = "");
+    string ReasoningLabel = "",
+    string ToolsHtml = "",
+    string ToolsLabel = "");
 
 public sealed record DisplayDocument(IReadOnlyList<DisplayMessage> Messages);
 
-public sealed record StreamingUpdate(string Html, string ReasoningHtml);
+public sealed record StreamingUpdate(string Html, string ReasoningHtml, string ToolsHtml);
 
 public sealed record ChatMessageAction(string Action, string MessageId);
 

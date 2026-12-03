@@ -188,12 +188,62 @@
         html,
         label || article.dataset.reasoningLabel,
         true);
-      const body = article.querySelector('.markdown');
+      const body = article.querySelector('.message-body');
       article.insertBefore(reasoning, body);
       return;
     }
 
     const body = existing.querySelector('.reasoning-body');
+    if (body) {
+      body.innerHTML = html;
+    }
+
+    const summary = existing.querySelector('summary');
+    if (summary && label) {
+      summary.textContent = label;
+    }
+  }
+
+  function createToolCalls(html, label, open) {
+    const details = document.createElement('details');
+    details.className = 'tool-calls';
+    if (open) {
+      details.open = true;
+    }
+
+    const summary = document.createElement('summary');
+    summary.textContent = label || 'Tools';
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'tool-calls-body';
+    body.innerHTML = html || '';
+    details.appendChild(body);
+
+    return details;
+  }
+
+  function setToolCalls(article, html, label) {
+    const existing = article.querySelector('details.tool-calls');
+    if (!html) {
+      if (existing) {
+        existing.remove();
+      }
+      return;
+    }
+
+    if (!existing) {
+      const tools = createToolCalls(
+        html,
+        label || article.dataset.toolsLabel,
+        article.classList.contains('streaming'));
+      const anchor = article.querySelector('details.reasoning') ||
+        article.querySelector('.message-body');
+      article.insertBefore(tools, anchor);
+      return;
+    }
+
+    const body = existing.querySelector('.tool-calls-body');
     if (body) {
       body.innerHTML = html;
     }
@@ -227,12 +277,13 @@
     return actions;
   }
 
-  function createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel) {
+  function createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel, toolsHtml, toolsLabel) {
     const article = document.createElement('article');
     article.id = 'msg-' + id;
     article.className = 'message ' + (roleClass === 'user' ? 'user' : 'assistant');
     article.dataset.messageId = id;
     article.dataset.reasoningLabel = reasoningLabel || '';
+    article.dataset.toolsLabel = toolsLabel || '';
     if (streaming) {
       article.classList.add('streaming');
     }
@@ -243,12 +294,16 @@
     }
     article.appendChild(header);
 
+    if (toolsHtml) {
+      article.appendChild(createToolCalls(toolsHtml, toolsLabel, streaming));
+    }
+
     if (reasoningHtml) {
       article.appendChild(createReasoning(reasoningHtml, reasoningLabel, streaming));
     }
 
     const body = document.createElement('div');
-    body.className = 'markdown';
+    body.className = 'message-body markdown';
     body.innerHTML = html || '';
     article.appendChild(body);
 
@@ -270,7 +325,7 @@
   }
 
   function copyMessage(article) {
-    const body = article.querySelector('.markdown');
+    const body = article.querySelector('.message-body');
     const text = body ? body.innerText : '';
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).catch(function () {
@@ -334,13 +389,13 @@
       });
     },
 
-    addMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel) {
+    addMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel, toolsHtml, toolsLabel) {
       const existing = document.getElementById('msg-' + id);
       if (existing) {
         existing.remove();
       }
 
-      const article = createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel);
+      const article = createMessage(id, roleClass, roleLabel, html, meta, streaming, reasoningHtml, reasoningLabel, toolsHtml, toolsLabel);
       messagesElement.appendChild(article);
       highlight(article);
       if (!streaming) {
@@ -349,24 +404,25 @@
       scrollIfNeeded(streaming);
     },
 
-    updateMessage(id, html, reasoningHtml) {
+    updateMessage(id, html, reasoningHtml, toolsHtml) {
       const article = document.getElementById('msg-' + id);
       if (!article) {
         return;
       }
 
-      const body = article.querySelector('.markdown');
+      const body = article.querySelector('.message-body');
       if (!body) {
         return;
       }
 
       body.innerHTML = html || '';
+      setToolCalls(article, toolsHtml, '');
       setReasoning(article, reasoningHtml, '');
       highlight(article);
       scrollIfNeeded(false);
     },
 
-    endMessage(id, html, meta, reasoningHtml) {
+    endMessage(id, html, meta, reasoningHtml, toolsHtml) {
       const article = document.getElementById('msg-' + id);
       if (!article) {
         return;
@@ -374,11 +430,12 @@
 
       article.classList.remove('streaming');
 
-      const body = article.querySelector('.markdown');
+      const body = article.querySelector('.message-body');
       if (body) {
         body.innerHTML = html || '';
       }
 
+      setToolCalls(article, toolsHtml, '');
       setReasoning(article, reasoningHtml, '');
       setMeta(article, meta);
       highlight(article);

@@ -65,6 +65,33 @@ public sealed class ConversationServiceTests
     }
 
     [Fact]
+    public async Task PersistsAssistantToolMetadataForDisplay()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var repository = new ConversationRepository(database.Factory);
+        var service = new ConversationService(repository);
+
+        var conversation = await service.CreateAsync();
+        await service.AppendAssistantMessageAsync(
+            conversation.Id,
+            "answer",
+            null,
+            [
+                new ToolCallContentPart("call_1", "get_current_time", "{}"),
+                new ToolResultContentPart("call_1", "get_current_time", "{\"utc\":\"now\"}"),
+            ],
+            "m",
+            null);
+
+        var loaded = await service.GetAsync(conversation.Id);
+
+        Assert.Single(loaded!.Messages);
+        Assert.Contains(loaded.Messages[0].Content, part => part is ToolCallContentPart);
+        Assert.Contains(loaded.Messages[0].Content, part => part is ToolResultContentPart);
+        Assert.Equal("answer", loaded.Messages[0].Text);
+    }
+
+    [Fact]
     public async Task EditingUserMessagePreservesAttachments()
     {
         await using var database = await TestDatabase.CreateAsync();

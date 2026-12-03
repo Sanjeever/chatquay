@@ -119,7 +119,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - 切换语言后需重启。
 - Provider 与模型选择在会话首次发送时快照；新会话使用全局默认值和用户选中的助手。
 - 文档附件只提取纯文本；尚未实现 PDF/DOCX/PPTX/EPUB 解析。
-- 工具调用与结果不会持久化，只保存最终助手文本和推理内容。工具执行没有审批对话框。
+- 工具调用与结果为展示而持久化，但在发送给 Provider 的历史中会被移除；MCP 上下文不会持久化。工具执行没有审批对话框。
 - MCP 仅支持一个本地 stdio 服务器，没有 HTTP MCP 传输或逐工具审批。
 - 远程 Markdown 图片被阻止。本地附加图片通过 data URI 渲染，KaTeX/Mermaid 资源随应用本地打包。
 - 会话、Provider 与助手列表使用 `ChatQuayListViewItemStyle`，规避 WinUI 3.3 在鼠标悬停时更新选择指示器导致的访问冲突。除非 Windows App SDK 已包含上游修复，否则保留自定义 Item 模板。

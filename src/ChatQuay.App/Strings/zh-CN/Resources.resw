@@ -331,11 +331,14 @@
   <data name="ErrorAttachmentReadFailed" xml:space="preserve">
     <value>无法读取该文件。</value>
   </data>
-  <data name="ToolCallStartedFormat" xml:space="preserve">
-    <value>正在运行工具：{0}</value>
+  <data name="ToolCallsSummary" xml:space="preserve">
+    <value>工具调用</value>
   </data>
-  <data name="ToolCallCompletedFormat" xml:space="preserve">
-    <value>工具完成：{0}</value>
+  <data name="ToolCallFormat" xml:space="preserve">
+    <value>工具：{0}</value>
+  </data>
+  <data name="ToolResultFormat" xml:space="preserve">
+    <value>结果：{0}</value>
   </data>
   <data name="MessageActionCopy" xml:space="preserve">
     <value>复制</value>

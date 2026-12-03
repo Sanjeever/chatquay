@@ -119,7 +119,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src\ChatQuay.Infrastru
 - Language changes take effect after restart.
 - Provider and model selection is snapshotted per conversation on the first send; new conversations use the global defaults and the selected assistant.
 - Document attachments extract plain text only; PDF/DOCX/PPTX/EPUB parsing is not implemented.
-- Tool calls and results are not persisted; only final assistant text and reasoning are stored. Tools run without an approval dialog.
+- Tool call and result metadata is persisted for display but is stripped from provider history; MCP context is not persisted. Tools run without an approval dialog.
 - MCP supports one local stdio server; there is no HTTP MCP transport or per-tool approval.
 - Remote Markdown images are blocked. Locally attached images render through data URIs, and KaTeX/Mermaid assets are bundled locally.
 - Conversation, provider and assistant lists use `ChatQuayListViewItemStyle` to avoid a WinUI 3.3 selection-indicator access violation during pointer hover. Keep the custom item template unless the Windows App SDK version includes the upstream fix.

@@ -101,7 +101,7 @@ Cancellation is represented by `OperationCanceledException`, not by a stream eve
 5. Each chunk is translated into `ChatStreamEvent`s. Text, reasoning, usage, tool-call deltas, `[DONE]` and Anthropic stop events are handled.
 6. HTTP status codes are mapped to `ChatErrorKind` values (`Authentication`, `RateLimit`, `InvalidRequest`, `Server`, `Network`, `InvalidResponse`). Provider error bodies are parsed for diagnostics.
 7. When the model requests tools, the loop executes them through `IChatTool`, yields `ToolCallStarted`/`ToolResultReady`, appends the assistant tool call and tool result messages, and requests a follow-up completion. The loop is capped at eight steps.
-8. The ViewModel appends deltas to a buffer and pushes rendered HTML to the WebView at most every 80 ms, then persists the final or partial assistant message. Tool calls and results are not persisted.
+8. The ViewModel appends deltas to a buffer and pushes rendered HTML to the WebView at most every 80 ms, then persists the final or partial assistant message. Tool call and result parts are persisted for display but stripped from later provider history.
 
 `OpenAiCompatibleProvider` and `AnthropicProvider` are registered through `ProviderRegistry`. `ModelDiscoveryService` calls `/models` for both protocols.
 
@@ -162,7 +162,7 @@ The renderer receives HTML produced by `MarkdownRenderer`. Markdig runs with `Di
 
 Streaming updates are coalesced in the ViewModel to roughly 12 frames per second, avoiding a full markdown parse and WebView round trip per token. Math and Mermaid rendering runs only for persisted messages and when streaming finishes.
 
-Tool progress is appended to the reasoning area as localized status lines; tool calls and results are not persisted.
+Tool calls are shown in a separate collapsible "Tools" section. Calls and results are persisted as display-only content parts and stripped from later provider requests.
 
 ## Internationalization
 
@@ -204,7 +204,7 @@ Tool progress is appended to the reasoning area as localized status lines; tool 
 
 - Conversation generation settings are snapshotted on the first send; new conversations use global defaults and the selected assistant. This avoids rewriting history when global settings change.
 - Attachments store images as data URIs inside message JSON. Text documents are extracted to plain text; PDF/DOCX/PPTX/EPUB parsing is future work.
-- Tool calls and results are not persisted. Only the final assistant text and reasoning are stored, so later turns cannot replay tool context.
+- Tool call and result metadata is persisted for display only and stripped from later provider requests, so tool context is not replayed across turns.
 - MCP covers one local stdio server with no per-tool approval. HTTP transports, OAuth and multiple servers are future work.
 - Context trimming uses a conservative character-based estimate instead of a model-specific tokenizer.
 - The single WebView renders the entire conversation; very long conversations rely on HTML scrolling rather than UI virtualization. A future version may virtualize messages or move to a native message list with per-message renderers.

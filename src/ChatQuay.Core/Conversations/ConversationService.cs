@@ -165,12 +165,14 @@ public sealed class ConversationService(IConversationRepository repository)
             cancellationToken);
 
     /// <summary>
-    /// Appends an assistant response that optionally carries model reasoning.
+    /// Appends an assistant response that optionally carries model reasoning
+    /// and display-only tool call metadata.
     /// </summary>
     public Task<Message> AppendAssistantMessageAsync(
         Guid conversationId,
         string text,
         string? reasoning,
+        IReadOnlyList<ContentPart>? extraParts,
         string? modelId,
         TokenUsage? usage,
         CancellationToken cancellationToken = default)
@@ -181,6 +183,11 @@ public sealed class ConversationService(IConversationRepository repository)
             content.Add(new ReasoningContentPart(reasoning));
         }
 
+        if (extraParts is { Count: > 0 })
+        {
+            content.AddRange(extraParts);
+        }
+
         return repository.AppendMessageAsync(
             conversationId,
             MessageRole.Assistant,
@@ -189,4 +196,20 @@ public sealed class ConversationService(IConversationRepository repository)
             usage,
             cancellationToken);
     }
+
+    public Task<Message> AppendAssistantMessageAsync(
+        Guid conversationId,
+        string text,
+        string? reasoning,
+        string? modelId,
+        TokenUsage? usage,
+        CancellationToken cancellationToken = default) =>
+        AppendAssistantMessageAsync(
+            conversationId,
+            text,
+            reasoning,
+            extraParts: null,
+            modelId,
+            usage,
+            cancellationToken);
 }

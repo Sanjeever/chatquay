@@ -83,6 +83,38 @@ public sealed class ChatGenerationServiceTests
     }
 
     [Fact]
+    public async Task DoesNotReplayPersistedToolMetadata()
+    {
+        var factory = new RecordingFactory();
+        var registry = new ProviderRegistry();
+        registry.Register(factory);
+        var service = new ChatGenerationService(registry);
+
+        var messages = new List<Message>
+        {
+            new(
+                Guid.NewGuid(),
+                MessageRole.Assistant,
+                [
+                    new TextContentPart("answer"),
+                    new ToolCallContentPart("call_1", "get_current_time", "{}"),
+                    new ToolResultContentPart("call_1", "get_current_time", "{}"),
+                ],
+                DateTimeOffset.UtcNow),
+            new(Guid.NewGuid(), MessageRole.User, [new TextContentPart("next")], DateTimeOffset.UtcNow),
+        };
+
+        await foreach (var _ in service.StreamAsync(Provider, "test-model", messages))
+        {
+        }
+
+        Assert.NotNull(factory.LastRequest);
+        Assert.DoesNotContain(
+            factory.LastRequest!.Messages[0].Content,
+            part => part is ToolCallContentPart or ToolResultContentPart);
+    }
+
+    [Fact]
     public async Task ExecutesToolsAndSendsResultsBackToProvider()
     {
         var factory = new ToolFlowFactory();

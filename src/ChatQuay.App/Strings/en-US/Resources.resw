@@ -331,11 +331,14 @@
   <data name="ErrorAttachmentReadFailed" xml:space="preserve">
     <value>The file could not be read.</value>
   </data>
-  <data name="ToolCallStartedFormat" xml:space="preserve">
-    <value>Running tool: {0}</value>
+  <data name="ToolCallsSummary" xml:space="preserve">
+    <value>Tools</value>
   </data>
-  <data name="ToolCallCompletedFormat" xml:space="preserve">
-    <value>Tool finished: {0}</value>
+  <data name="ToolCallFormat" xml:space="preserve">
+    <value>Tool: {0}</value>
+  </data>
+  <data name="ToolResultFormat" xml:space="preserve">
+    <value>Result: {0}</value>
   </data>
   <data name="MessageActionCopy" xml:space="preserve">
     <value>Copy</value>

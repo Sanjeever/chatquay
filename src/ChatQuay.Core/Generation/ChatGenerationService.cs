@@ -131,7 +131,9 @@ public sealed class ChatGenerationService(ProviderRegistry registry)
             requestMessages.Add(ChatMessage.Text(MessageRole.System, options.SystemPrompt.Trim()));
         }
 
-        requestMessages.AddRange(messages.Select(message => message.ToChatMessage()));
+        // Persisted tool metadata is display-only; only live tool-loop messages
+        // carry tool calls and results back to the provider.
+        requestMessages.AddRange(messages.Select(message => message.ToChatMessage(includeToolParts: false)));
         return requestMessages;
     }
 
