@@ -3,14 +3,28 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
-#include <QElapsedTimer>
+#include <QFile>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QTimer>
 #include <limits>
 using namespace cq;
 static constexpr qint64 newest = std::numeric_limits<qint64>::max();
 static constexpr int pageSize = 32;
+// Callers supply local error categories or SQLite diagnostics, never request/response bodies.
+static void recordFailure(const QString &databasePath,const QString &error) {
+    QDir dir(QFileInfo(databasePath).absolutePath());
+    const auto now = QDateTime::currentDateTimeUtc();
+    QFile file(dir.filePath("logs/chatquay-" + now.date().toString("yyyyMMdd") + ".log"));
+    if (!dir.mkpath("logs") || !file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+        qWarning("Could not open the ChatQuay diagnostic log");
+        return;
+    }
+    QJsonObject entry{{"timestamp",now.toString(Qt::ISODateWithMs)},{"level","error"},{"message",error}};
+    file.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + '\n');
+}
 static QVariantList variants(const Rows &rows) {
     QVariantList list;
     for (const auto &row : rows) list.append(row);
@@ -48,6 +62,7 @@ void Controller::run(Task task,bool generation) {
         } catch (const Stopped &) {
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
+            recordFailure(path,error);
         }
         post([this,error]{
             working = running = false;
@@ -116,16 +131,19 @@ void Controller::send(QString text,QList<QUrl> files,QString provider,QString mo
         refresh(w,id);
         post([this]{ model.startReply(); emit acceptedTurn(); emit jumpToLatest(); });
         try {
-            QElapsedTimer frame;
-            frame.start();
+            QTimer frame;
+            frame.setSingleShot(true);
+            frame.setInterval(40);
             QString pendingText,pendingThought;
+            auto flush = [&] {
+                if (!pendingText.isEmpty() || !pendingThought.isEmpty())
+                    post([this,t = std::exchange(pendingText,{}),r = std::exchange(pendingThought,{})]{model.delta(t,r);});
+            };
+            QObject::connect(&frame,&QTimer::timeout,&frame,flush);
             w.reply(chat,readSecret,cancelled,[&](auto &t,auto &r){
                 pendingText += t;
                 pendingThought += r;
-                if (frame.elapsed() >= 40) {
-                    post([this,t = std::exchange(pendingText,{}),r = std::exchange(pendingThought,{})]{model.delta(t,r);});
-                    frame.restart();
-                }
+                if (!frame.isActive()) frame.start();
             });
         } catch (...) { refresh(w,id); throw; }
         refresh(w,id);
