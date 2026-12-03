@@ -232,6 +232,15 @@
   <data name="CurrentModelSetting.PlaceholderText" xml:space="preserve">
     <value>选择模型</value>
   </data>
+  <data name="ProviderTypeBox.Header" xml:space="preserve">
+    <value>Provider 类型</value>
+  </data>
+  <data name="ProviderTypeOpenAi" xml:space="preserve">
+    <value>OpenAI 兼容</value>
+  </data>
+  <data name="ProviderTypeAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
   <data name="ProviderNameBox.Header" xml:space="preserve">
     <value>名称</value>
   </data>

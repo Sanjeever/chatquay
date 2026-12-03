@@ -8,6 +8,11 @@
         <StackPanel MinWidth="380" Spacing="10">
             <TextBox x:Name="NameBox" x:Uid="ProviderNameBox" />
 
+            <ComboBox
+                x:Name="ProviderTypeBox"
+                x:Uid="ProviderTypeBox"
+                HorizontalAlignment="Stretch" />
+
             <TextBox x:Name="BaseUrlBox" x:Uid="BaseUrlBox" />
 
             <PasswordBox x:Name="ApiKeyBox" x:Uid="ApiKeyBox" />

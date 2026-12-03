@@ -9,6 +9,7 @@ using ChatQuay.Core.Models;
 using ChatQuay.Core.Providers;
 using ChatQuay.Infrastructure.DependencyInjection;
 using ChatQuay.Infrastructure.Persistence;
+using ChatQuay.Infrastructure.Providers.Anthropic;
 using ChatQuay.Infrastructure.Providers.OpenAiCompatible;
 using ChatQuay.Infrastructure.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +47,7 @@ public partial class App : Application
 
             var registry = services.GetRequiredService<ProviderRegistry>();
             registry.Register(services.GetRequiredService<OpenAiCompatibleProviderFactory>());
+            registry.Register(services.GetRequiredService<AnthropicProviderFactory>());
 
             _window = services.GetRequiredService<MainWindow>();
             _window.Closed += OnWindowClosed;

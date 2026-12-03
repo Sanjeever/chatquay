@@ -33,6 +33,15 @@ public sealed partial class ProviderEditDialog : ContentDialog
         CloseButtonText = localizer.Get("CancelButton.Content");
         DefaultButton = ContentDialogButton.Primary;
 
+        var providerTypes = new List<ProviderTypeChoice>
+        {
+            new(ProviderTypes.OpenAiCompatible, localizer.Get("ProviderTypeOpenAi")),
+            new(ProviderTypes.Anthropic, localizer.Get("ProviderTypeAnthropic")),
+        };
+        ProviderTypeBox.ItemsSource = providerTypes;
+        ProviderTypeBox.SelectedItem = providerTypes.FirstOrDefault(
+            choice => choice.Value == existing?.ProviderType) ?? providerTypes[0];
+
         if (existing is not null)
         {
             NameBox.Text = existing.Name;
@@ -57,13 +66,17 @@ public sealed partial class ProviderEditDialog : ContentDialog
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            var providerType = (ProviderTypeBox.SelectedItem as ProviderTypeChoice)?.Value
+                ?? ProviderTypes.OpenAiCompatible;
+
             var input = new ProviderEditorInput(
                 _existing?.Id,
                 NameBox.Text,
                 BaseUrlBox.Text,
                 apiKey,
                 DefaultModelBox.Text,
-                models);
+                models,
+                providerType);
 
             var result = await _viewModel.SaveProviderAsync(input);
             if (!result.Success)
@@ -78,4 +91,6 @@ public sealed partial class ProviderEditDialog : ContentDialog
             deferral.Complete();
         }
     }
+
+    private sealed record ProviderTypeChoice(string Value, string Label);
 }

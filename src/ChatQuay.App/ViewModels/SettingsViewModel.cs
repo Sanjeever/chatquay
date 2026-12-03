@@ -18,10 +18,11 @@ public sealed record ProviderEditorInput(
     string BaseUrl,
     string? ApiKey,
     string DefaultModel,
-    IReadOnlyList<string> Models)
+    IReadOnlyList<string> Models,
+    string ProviderType = ProviderTypes.OpenAiCompatible)
 {
     public static ProviderEditorInput From(ProviderConfig config) =>
-        new(config.Id, config.Name, config.BaseUrl, null, config.DefaultModel, config.Models);
+        new(config.Id, config.Name, config.BaseUrl, null, config.DefaultModel, config.Models, config.ProviderType);
 }
 
 public sealed record ProviderSaveResult(bool Success, ProviderValidationError? ValidationError)
@@ -231,7 +232,8 @@ public sealed partial class SettingsViewModel : ObservableObject
                 input.Name,
                 input.BaseUrl,
                 input.DefaultModel,
-                input.Models);
+                input.Models,
+                input.ProviderType);
 
             await _providerService.SaveAsync(draft, input.ApiKey, cancellationToken).ConfigureAwait(true);
             await ReloadProvidersAsync(cancellationToken).ConfigureAwait(true);

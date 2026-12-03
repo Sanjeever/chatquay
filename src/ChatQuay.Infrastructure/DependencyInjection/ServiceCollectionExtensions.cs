@@ -4,6 +4,7 @@ using ChatQuay.Infrastructure.Logging;
 using ChatQuay.Infrastructure.Markdown;
 using ChatQuay.Infrastructure.Persistence;
 using ChatQuay.Infrastructure.Persistence.Repositories;
+using ChatQuay.Infrastructure.Providers.Anthropic;
 using ChatQuay.Infrastructure.Providers.OpenAiCompatible;
 using ChatQuay.Infrastructure.Security;
 using ChatQuay.Infrastructure.Storage;
@@ -46,6 +47,7 @@ public static class ServiceCollectionExtensions
             });
 
         services.AddSingleton<OpenAiCompatibleProviderFactory>();
+        services.AddSingleton<AnthropicProviderFactory>();
 
         return services;
     }

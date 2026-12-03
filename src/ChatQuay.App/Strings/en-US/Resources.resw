@@ -232,6 +232,15 @@
   <data name="CurrentModelSetting.PlaceholderText" xml:space="preserve">
     <value>Select a model</value>
   </data>
+  <data name="ProviderTypeBox.Header" xml:space="preserve">
+    <value>Provider type</value>
+  </data>
+  <data name="ProviderTypeOpenAi" xml:space="preserve">
+    <value>OpenAI compatible</value>
+  </data>
+  <data name="ProviderTypeAnthropic" xml:space="preserve">
+    <value>Anthropic Messages</value>
+  </data>
   <data name="ProviderNameBox.Header" xml:space="preserve">
     <value>Name</value>
   </data>

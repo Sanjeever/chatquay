@@ -6,6 +6,8 @@ namespace ChatQuay.Core.Models;
 public static class ProviderTypes
 {
     public const string OpenAiCompatible = "openai-compatible";
+
+    public const string Anthropic = "anthropic";
 }
 
 /// <summary>
