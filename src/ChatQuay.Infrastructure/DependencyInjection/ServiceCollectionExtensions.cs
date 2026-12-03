@@ -30,7 +30,7 @@ public static class ServiceCollectionExtensions
         paths.EnsureCreated();
 
         services.AddSingleton(paths);
-        services.AddSingleton<ISecretStore, WindowsCredentialStore>();
+        services.AddSingleton<ISecretStore>(_ => SecretStoreFactory.Create());
 
         services.AddDbContextFactory<ChatQuayDbContext>(options =>
             options.UseSqlite($"Data Source={paths.DatabasePath}"));
