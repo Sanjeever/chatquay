@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ChatQuay.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChatQuay.Core\ChatQuay.Core.csproj" />
+    <ProjectReference Include="..\..\src\ChatQuay.Infrastructure\ChatQuay.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\src\ChatQuay.App\Strings\en-US\Resources.resw" Link="Localization\en-US\Resources.resw" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\ChatQuay.App\Strings\zh-CN\Resources.resw" Link="Localization\zh-CN\Resources.resw" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None
+        Include="..\..\src\ChatQuay.App\**\*.xaml"
+        Exclude="..\..\src\ChatQuay.App\bin\**;..\..\src\ChatQuay.App\obj\**"
+        Link="Xaml\%(RecursiveDir)%(Filename)%(Extension)"
+        CopyToOutputDirectory="PreserveNewest" />
+    <None
+        Include="..\..\src\ChatQuay.App\**\*.cs"
+        Exclude="..\..\src\ChatQuay.App\bin\**;..\..\src\ChatQuay.App\obj\**"
+        Link="AppSource\%(RecursiveDir)%(Filename)%(Extension)"
+        CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
