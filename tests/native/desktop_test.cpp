@@ -29,6 +29,29 @@ static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
 class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
+    void draftSurvivesConversationSwitch() {
+        QTemporaryDir dir;
+        Controller controller(dir.filePath("chatquay.db"));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *root = engine.rootObjects().first();
+        auto *composer = root->findChild<QObject *>("composer");
+        QVERIFY(composer);
+        controller.open();
+        QTRY_VERIFY(!controller.busy());
+        const auto first = controller.current().value("id").toString();
+        QVERIFY(!first.isEmpty());
+        QVERIFY(composer->setProperty("text", "An unfinished thought"));
+        controller.newChat();
+        QTRY_VERIFY(!controller.busy());
+        QVERIFY(controller.current().value("id") != first);
+        QCOMPARE(composer->property("text").toString(), QString{});
+        controller.selectChat(first);
+        QTRY_VERIFY(!controller.busy());
+        QCOMPARE(composer->property("text").toString(), "An unfinished thought");
+    }
     void historyScene() {
         QTemporaryDir dir;
         auto path = dir.filePath("chatquay.db");
