@@ -1,4 +1,5 @@
 using ChatQuay.Core.Conversations;
+using ChatQuay.Core.Models;
 using ChatQuay.Infrastructure.Persistence.Repositories;
 
 namespace ChatQuay.Tests.Infrastructure;

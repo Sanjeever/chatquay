@@ -24,6 +24,15 @@ public sealed class ConversationService(IConversationRepository repository)
         repository.DeleteAsync(id, cancellationToken);
 
     /// <summary>
+    /// Stores the generation settings snapshot taken when a conversation first sends.
+    /// </summary>
+    public Task UpdateConfigAsync(
+        Guid conversationId,
+        ConversationConfig config,
+        CancellationToken cancellationToken = default) =>
+        repository.UpdateConfigAsync(conversationId, config, cancellationToken);
+
+    /// <summary>
     /// Appends a user message and, if the conversation has no title yet,
     /// derives one from the message text.
     /// </summary>
