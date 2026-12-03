@@ -1,0 +1,73 @@
+#pragma once
+#include "messagemodel.h"
+#include "workspace.h"
+#include <QThreadPool>
+#include <memory>
+
+class Controller : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList chats READ chats NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList providers READ providers NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList assistants READ assistants NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap current READ current NOTIFY stateChanged)
+    Q_PROPERTY(QAbstractItemModel* messages READ messages CONSTANT)
+    Q_PROPERTY(bool busy READ busy NOTIFY activityChanged)
+    Q_PROPERTY(bool generating READ generating NOTIFY activityChanged)
+    Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY pageChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+public:
+    explicit Controller(QString path);
+    ~Controller() override;
+    QVariantList chats() const;
+    QVariantList providers() const;
+    QVariantList assistants() const;
+    QVariantMap settings() const { return state.settings; }
+    QVariantMap current() const { return selected; }
+    QAbstractItemModel *messages() { return &model; }
+    bool busy() const { return working; }
+    bool generating() const { return running; }
+    bool hasOlder() const { return more; }
+    QString error() const { return issue; }
+    void open();
+    Q_INVOKABLE void selectChat(QString id);
+    Q_INVOKABLE void newChat();
+    Q_INVOKABLE void older();
+    Q_INVOKABLE void renameChat(QString title);
+    Q_INVOKABLE void deleteChat();
+    Q_INVOKABLE void truncate(qint64 sequence);
+    Q_INVOKABLE void send(QString text,QList<QUrl> files,QString provider,QString modelId,QString assistant,qint64 replaceFrom,bool regenerate);
+    Q_INVOKABLE void stop() { cancelled = true; }
+    Q_INVOKABLE void saveProvider(QVariantMap draft,QString key);
+    Q_INVOKABLE void saveAssistant(QVariantMap draft);
+    Q_INVOKABLE void preferences(QVariantMap draft,QString key);
+    Q_INVOKABLE void removeProfile(bool provider,QString id);
+    Q_INVOKABLE void discover(QVariantMap draft,QString key);
+    Q_INVOKABLE void copyText(QString text);
+    Q_INVOKABLE void openLink(QUrl url);
+signals:
+    void stateChanged();
+    void activityChanged();
+    void pageChanged();
+    void errorChanged();
+    void jumpToLatest();
+    void acceptedTurn();
+    void saved();
+    void modelsFound(QStringList models);
+private:
+    using Task = std::function<void(cq::Workspace &)>;
+    void run(Task task,bool generation = false);
+    void refresh(cq::Workspace &w,QString id,bool reload = true);
+    void page(cq::Workspace &w,const QString &id,qint64 before,bool older);
+    void post(std::function<void()> fn);
+    void edit(Task task);
+    QString path;
+    QThreadPool worker;
+    std::unique_ptr<cq::Workspace> workspace;
+    std::atomic_bool cancelled = false;
+    cq::WorkspaceState state;
+    cq::Row selected;
+    MessageModel model;
+    QString issue;
+    bool working = false, running = false, more = false;
+};

@@ -1,0 +1,387 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="zh_CN" sourcelanguage="en_US">
+<context>
+    <name>Errors</name>
+    <message>
+        <source>Authentication failed. Check the API key.</source>
+        <translation>认证失败，请检查 API 密钥。</translation>
+    </message>
+    <message>
+        <source>The provider saved for this conversation is missing.</source>
+        <translation>此对话使用的服务商已不存在。</translation>
+    </message>
+    <message>
+        <source>The provider rate limit was reached.</source>
+        <translation>已达到服务商的请求频率限制。</translation>
+    </message>
+    <message>
+        <source>Network request failed.</source>
+        <translation>网络请求失败。</translation>
+    </message>
+    <message>
+        <source>Use an HTTPS endpoint, or HTTP on localhost.</source>
+        <translation>请使用 HTTPS 端点，本机服务可使用 HTTP。</translation>
+    </message>
+    <message>
+        <source>Check the numeric generation settings.</source>
+        <translation>请检查生成参数的数值。</translation>
+    </message>
+    <message>
+        <source>This database version is unsupported.</source>
+        <translation>当前应用无法打开此版本的数据库。</translation>
+    </message>
+    <message>
+        <source>Fill in the required fields.</source>
+        <translation>请填写必填项。</translation>
+    </message>
+    <message>
+        <source>Choose a UTF-8 document or a supported image.</source>
+        <translation>请选择 UTF-8 文档或支持的图片。</translation>
+    </message>
+    <message>
+        <source>Could not read the attachment.</source>
+        <translation>无法读取附件。</translation>
+    </message>
+    <message>
+        <source>Each attachment must be 16 MiB or smaller.</source>
+        <translation>单个附件不能超过 16 MiB。</translation>
+    </message>
+    <message>
+        <source>Select a provider and model.</source>
+        <translation>请选择服务商和模型。</translation>
+    </message>
+    <message>
+        <source>The provider rejected the request. Check the model and settings.</source>
+        <translation>服务商拒绝了请求，请检查模型和配置。</translation>
+    </message>
+    <message>
+        <source>The response stream ended incorrectly.</source>
+        <translation>流式响应异常结束。</translation>
+    </message>
+    <message>
+        <source>The tool call limit was reached.</source>
+        <translation>已达到工具调用轮次上限。</translation>
+    </message>
+    <message>
+        <source>Could not open the conversation database.</source>
+        <translation>无法打开对话数据库。</translation>
+    </message>
+    <message>
+        <source>MCP request failed. Check the server and arguments.</source>
+        <translation>MCP 请求失败，请检查服务程序和参数。</translation>
+    </message>
+    <message>
+        <source>Could not access the system credential store.</source>
+        <translation>无法访问系统凭据存储。</translation>
+    </message>
+    <message>
+        <source>The operation could not be completed.</source>
+        <translation>操作失败。</translation>
+    </message>
+</context>
+<context>
+    <name>Main</name>
+    <message>
+        <source>New conversation</source>
+        <translation>新对话</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>Conversation actions</source>
+        <translation>对话操作</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Delete conversation</source>
+        <translation>删除对话</translation>
+    </message>
+    <message>
+        <source>Delete this conversation?</source>
+        <translation>删除此对话？</translation>
+    </message>
+    <message>
+        <source>Default assistant</source>
+        <translation>默认助手</translation>
+    </message>
+    <message>
+        <source>Assistant</source>
+        <translation>助手</translation>
+    </message>
+    <message>
+        <source>Provider</source>
+        <translation>服务商</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>模型</translation>
+    </message>
+    <message>
+        <source>Load earlier messages</source>
+        <translation>加载更早的消息</translation>
+    </message>
+    <message>
+        <source>Edit and replace subsequent messages?</source>
+        <translation>编辑并替换后续消息？</translation>
+    </message>
+    <message>
+        <source>Regenerate and replace subsequent messages?</source>
+        <translation>重新生成并替换后续消息？</translation>
+    </message>
+    <message>
+        <source>Delete this message and everything after it?</source>
+        <translation>删除此消息及后续消息？</translation>
+    </message>
+    <message>
+        <source>Editing message</source>
+        <translation>正在编辑消息</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>输入消息</translation>
+    </message>
+    <message>
+        <source>Attach files</source>
+        <translation>添加附件</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <source>Rename conversation</source>
+        <translation>重命名对话</translation>
+    </message>
+</context>
+<context>
+    <name>MessageView</name>
+    <message>
+        <source>You</source>
+        <translation>你</translation>
+    </message>
+    <message>
+        <source>Assistant</source>
+        <translation>助手</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>系统</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>%1 tokens</source>
+        <translation>%1 个词元</translation>
+    </message>
+    <message>
+        <source>Message actions</source>
+        <translation>消息操作</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Edit and resend</source>
+        <translation>编辑并重发</translation>
+    </message>
+    <message>
+        <source>Regenerate</source>
+        <translation>重新生成</translation>
+    </message>
+    <message>
+        <source>Delete from here</source>
+        <translation>从此处删除</translation>
+    </message>
+    <message>
+        <source>Reasoning</source>
+        <translation>思考过程</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>工具调用</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileDialog</name>
+    <message>
+        <source>Provider</source>
+        <translation>服务商</translation>
+    </message>
+    <message>
+        <source>Assistant</source>
+        <translation>助手</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Protocol</source>
+        <translation>协议</translation>
+    </message>
+    <message>
+        <source>Endpoint</source>
+        <translation>端点</translation>
+    </message>
+    <message>
+        <source>New API key</source>
+        <translation>新 API 密钥</translation>
+    </message>
+    <message>
+        <source>Current provider</source>
+        <translation>当前服务商</translation>
+    </message>
+    <message>
+        <source>Default model</source>
+        <translation>默认模型</translation>
+    </message>
+    <message>
+        <source>Reasoning effort</source>
+        <translation>思考强度</translation>
+    </message>
+    <message>
+        <source>Provider default</source>
+        <translation>服务商默认值</translation>
+    </message>
+    <message>
+        <source>Model IDs, one per line</source>
+        <translation>模型 ID，每行一个</translation>
+    </message>
+    <message>
+        <source>Discover models</source>
+        <translation>获取模型列表</translation>
+    </message>
+    <message>
+        <source>System prompt</source>
+        <translation>系统提示词</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>温度</translation>
+    </message>
+    <message>
+        <source>Max output tokens</source>
+        <translation>最大输出词元数</translation>
+    </message>
+    <message>
+        <source>Context token limit</source>
+        <translation>上下文词元上限</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>Providers</source>
+        <translation>服务商</translation>
+    </message>
+    <message>
+        <source>Assistants</source>
+        <translation>助手</translation>
+    </message>
+    <message>
+        <source>Preferences</source>
+        <translation>偏好设置</translation>
+    </message>
+    <message>
+        <source>Add provider</source>
+        <translation>添加服务商</translation>
+    </message>
+    <message>
+        <source>Add assistant</source>
+        <translation>添加助手</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>主题</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>系统</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Web search</source>
+        <translation>网页搜索</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>New API key</source>
+        <translation>新 API 密钥</translation>
+    </message>
+    <message>
+        <source>Enable local MCP server</source>
+        <translation>启用本地 MCP 服务</translation>
+    </message>
+    <message>
+        <source>Executable</source>
+        <translation>可执行程序</translation>
+    </message>
+    <message>
+        <source>Arguments, one per line</source>
+        <translation>启动参数，每行一个</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Delete this provider?</source>
+        <translation>删除此服务商？</translation>
+    </message>
+    <message>
+        <source>Delete this assistant?</source>
+        <translation>删除此助手？</translation>
+    </message>
+</context>
+</TS>

@@ -1,0 +1,78 @@
+#include "messagemodel.h"
+#include <QJsonObject>
+#include <limits>
+int MessageModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : entries.size(); }
+qint64 MessageModel::firstSequence() const {
+    return entries.isEmpty() ? std::numeric_limits<qint64>::max() : entries.first().sequence;
+}
+QHash<int,QByteArray> MessageModel::roleNames() const {
+    return {{Author,"author"},{Body,"body"},{Thought,"thought"},{Tools,"toolDetails"},{Images,"images"},
+            {Documents,"documents"},{Sequence,"sequence"},{Streaming,"streaming"},{Tokens,"tokens"}};
+}
+QVariant MessageModel::data(const QModelIndex &idx,int role) const {
+    if (!idx.isValid() || idx.row() < 0 || idx.row() >= entries.size()) return {};
+    const auto &e = entries.at(idx.row());
+    switch (role) {
+        case Author: return e.role;
+        case Body: return e.body;
+        case Thought: return e.thought;
+        case Tools: return e.tools;
+        case Images: return e.images;
+        case Documents: return e.documents;
+        case Sequence: return e.sequence;
+        case Streaming: return e.live;
+        case Tokens: return e.tokens;
+    }
+    return {};
+}
+void MessageModel::load(cq::Rows rows,bool older) {
+    QList<Entry> page;
+    for (auto it = rows.crbegin(); it != rows.crend(); ++it) {
+        Entry e;
+        e.role = it->value("role").toInt();
+        e.sequence = it->value("sequence").toLongLong();
+        e.tokens = it->value("total_tokens").toInt();
+        for (auto v : it->value("parts").value<QJsonArray>()) {
+            auto p = v.toObject();
+            auto type = p.value("type").toString();
+            if (type == "text") e.body += p.value("Text").toString();
+            if (type == "reasoning") e.thought += p.value("Text").toString();
+            if (type == "document") e.documents.append(p.value("FileName").toString());
+            if (type == "image") {
+                const auto uri = p.value("DataUri").toString();
+                if (uri.startsWith("data:image/png;base64,") || uri.startsWith("data:image/jpeg;base64,") ||
+                    uri.startsWith("data:image/gif;base64,") || uri.startsWith("data:image/webp;base64,")) e.images.append(uri);
+            }
+            if (type == "tool_call" || type == "tool_result")
+                e.tools += p.value("Name").toString() + "\n" + p.value(type == "tool_call" ? "ArgumentsJson" : "Content").toString() + "\n";
+        }
+        page.append(std::move(e));
+    }
+    if (older) {
+        if (page.isEmpty()) return;
+        beginInsertRows({},0,page.size()-1);
+        page.append(std::move(entries));
+        entries = std::move(page);
+        endInsertRows();
+    } else {
+        beginResetModel();
+        entries = std::move(page);
+        endResetModel();
+    }
+}
+void MessageModel::startReply() {
+    Entry e;
+    e.role = 2;
+    e.live = true;
+    beginInsertRows({},entries.size(),entries.size());
+    entries.append(e);
+    endInsertRows();
+}
+void MessageModel::delta(const QString &text,const QString &thought) {
+    if (entries.isEmpty() || !entries.last().live) return;
+    auto &e = entries.last();
+    e.body += text;
+    e.thought += thought;
+    auto idx = index(entries.size()-1);
+    emit dataChanged(idx,idx,{Body,Thought});
+}
