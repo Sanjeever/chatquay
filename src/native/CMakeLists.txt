@@ -1,4 +1,4 @@
-add_library(chatquay_core STATIC store.cpp protocol.cpp transport.cpp)
+add_library(chatquay_core STATIC store.cpp protocol.cpp transport.cpp tools.cpp generation.cpp)
 target_include_directories(chatquay_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(chatquay_core PUBLIC Qt6::Core Qt6::Sql Qt6::Network)
 if(APPLE)
