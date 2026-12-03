@@ -1,6 +1,6 @@
 # ChatQuay
 
-A native Windows LLM chat client built with C# 14, .NET 10, WinUI 3 and the Windows App SDK. ChatQuay takes product inspiration from [RikkaHub](https://github.com/re-ovo/rikkahub) but is an independent implementation licensed under MIT.
+A native Windows LLM chat client built with C# 14, .NET 10, WinUI 3 and the Windows App SDK. ChatQuay is an independent implementation licensed under MIT.
 
 [简体中文](README.zh-CN.md) · [Architecture](docs/en/ARCHITECTURE.md) · [Development](docs/en/DEVELOPMENT.md)
 
@@ -114,5 +114,3 @@ The test suite currently contains 75 tests covering:
 ## License
 
 ChatQuay is licensed under the [MIT License](LICENSE). Third-party dependency licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-RikkaHub is used strictly as a product and interaction reference. Its source code and assets are AGPL-3.0 and have not been copied into this repository.

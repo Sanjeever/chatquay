@@ -104,5 +104,3 @@ The application references and redistributes Microsoft Windows App SDK, Windows 
 ## License compatibility
 
 All direct dependencies use MIT, BSD, Apache-2.0 or Microsoft platform licenses compatible with distributing ChatQuay under MIT. No GPL or AGPL dependency is included.
-
-RikkaHub is referenced as a product and interaction design inspiration only. Its AGPL-3.0 source code and assets are not copied into this repository.

@@ -1,6 +1,6 @@
 # ChatQuay
 
-面向 Windows 的原生 LLM 聊天客户端，使用 C# 14、.NET 10、WinUI 3 与 Windows App SDK 构建。ChatQuay 的产品设计参考 [RikkaHub](https://github.com/re-ovo/rikkahub)，但代码为独立实现，采用 MIT 协议。
+面向 Windows 的原生 LLM 聊天客户端，使用 C# 14、.NET 10、WinUI 3 与 Windows App SDK 构建，采用 MIT 协议，独立实现。
 
 [English](README.md) · [架构文档](docs/zh-CN/ARCHITECTURE.md) · [开发指南](docs/zh-CN/DEVELOPMENT.md)
 
@@ -114,5 +114,3 @@ ChatQuay.App（WinUI 3、MVVM）
 ## 许可证
 
 ChatQuay 使用 [MIT 许可证](LICENSE)。第三方依赖许可证见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-
-RikkaHub 仅作为产品与交互参考。其源代码和资源采用 AGPL-3.0，未复制到本仓库。

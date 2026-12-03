@@ -4,9 +4,9 @@ Guidance for coding agents working in this repository. Keep this file and `AGENT
 
 ## Project
 
-ChatQuay is a native Windows LLM chat client. The product and interaction model is inspired by RikkaHub, but ChatQuay is an independent MIT-licensed implementation.
+ChatQuay is a native Windows LLM chat client and an independent MIT-licensed implementation.
 
-RikkaHub is AGPL-3.0. Never copy, port, or adapt its source code, assets, images, or other copyrighted content. Product-level inspiration only.
+Do not copy, port, or adapt source code, assets, images, or other copyrighted content from other projects. Respect their licenses; product-level inspiration only.
 
 ## Stack
 
