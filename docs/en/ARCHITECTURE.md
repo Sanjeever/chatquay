@@ -4,7 +4,7 @@ This document describes the current architecture of ChatQuay. It covers the proj
 
 ## Goals
 
-- A real native Windows desktop application using WinUI 3, not a web shell.
+- A real native desktop application for Windows and macOS using Avalonia, not a web shell.
 - A small modular monolith that keeps provider, tool, MCP and multimodal concerns separated.
 - Provider adapters that do not force every API behind one wire format.
 - Localization and security treated as architecture, not as later polish.
@@ -13,14 +13,14 @@ This document describes the current architecture of ChatQuay. It covers the proj
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ ChatQuay.App (WinUI 3)                                       │
-│  MainWindow → NavigationView → ChatPage / SettingsPage       │
+│ ChatQuay.App (Avalonia 12)                                   │
+│  MainWindow → nav rail → ChatPage / SettingsPage             │
 │  ChatViewModel / SettingsViewModel (CommunityToolkit.Mvvm)   │
-│  ChatWebView (one WebView2) ── local HTML/CSS/JS assets       │
+│  ChatWebView (one native web view) ── local HTML/CSS/JS       │
 └───────────────┬──────────────────────────────────────────────┘
                 │ interfaces from Core, implementations from Infrastructure
 ┌───────────────▼──────────────────────────────────────────────┐
-│ ChatQuay.Core (net10.0, no WinUI)                            │
+│ ChatQuay.Core (net10.0, no UI framework)                     │
 │  Models · Abstractions · ProviderRegistry                    │
 │  ConversationService · ChatGenerationService · validation    │
 └───────────────┬──────────────────────────────────────────────┘
@@ -28,7 +28,7 @@ This document describes the current architecture of ChatQuay. It covers the proj
 ┌───────────────▼──────────────────────────────────────────────┐
 │ ChatQuay.Infrastructure (net10.0)                            │
 │  OpenAI-compatible adapter · SSE parser · EF Core SQLite     │
-│  Windows Credential Manager · Markdig renderer · JSON logs   │
+│  Credential Manager / Keychain · Markdig · JSON logs         │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -45,7 +45,7 @@ Contains portable domain logic:
 - `Generation`: builds a `ChatRequest` from persisted messages and streams provider events.
 - `Validation`: base URL rules.
 
-Core has no WinUI, HTTP or EF Core dependency. Its tests are fast and platform independent.
+Core has no UI, HTTP or EF Core dependency. Its tests are fast and platform independent.
 
 ### ChatQuay.Infrastructure
 
@@ -54,7 +54,7 @@ Contains concrete adapters:
 - `Providers/OpenAiCompatible`: request serializer, streaming adapter, HTTP error mapping.
 - `Providers/Sse`: spec-oriented Server-Sent Events reader.
 - `Persistence`: EF Core `ChatQuayDbContext`, entities, repositories, migrations and database initialization.
-- `Security`: Windows Credential Manager implementation of `ISecretStore`.
+- `Security`: Windows Credential Manager and macOS Keychain implementations of `ISecretStore`, selected by `SecretStoreFactory`.
 - `Markdown`: Markdig pipeline with raw HTML disabled and link scheme filtering.
 - `Logging`: asynchronous structured JSON-lines logger.
 - `Storage`: application paths under `%LOCALAPPDATA%\ChatQuay`.
@@ -62,16 +62,16 @@ Contains concrete adapters:
 
 ### ChatQuay.App
 
-WinUI 3 application:
+Avalonia application:
 
-- `MainWindow`: Mica backdrop, custom title bar, NavigationView, DI-resolved pages.
-- `Views/ChatPage`: conversation list, provider/model selectors, message surface, composer, error InfoBar.
-- `Views/SettingsPage`: language, theme, provider CRUD, current provider/model, about.
-- `Dialogs/ProviderEditDialog`: validation and editing of provider fields.
-- `Controls/ChatWebView`: the single WebView2 instance and its JS bridge.
+- `MainWindow`: compact navigation rail, native window chrome, DI-resolved pages.
+- `Views/ChatPage`: conversation list, provider/model selectors, message surface, composer, error and warning banners.
+- `Views/SettingsPage`: language, theme, provider CRUD, current provider/model, MCP, about.
+- `Dialogs`: provider and assistant editors, confirmation and text-prompt windows.
+- `Controls/ChatWebView`: the single native web view, the loopback asset server and its JS bridge.
 - `ViewModels`: presentation state and commands. They call Core services, never repositories or HTTP directly.
-- `Services`: localization, settings cache, navigation requests, restart and crash diagnostics.
-- `Strings/{en-US,zh-CN}/Resources.resw`: all UI strings.
+- `Services`: localization, settings cache, navigation requests, restart, crash diagnostics and the chat asset server.
+- `Strings/Resources.resx` and `Strings/Resources.zh-CN.resx`: all UI strings.
 - `Assets/Web`: local renderer page, styles, script and vendored highlight.js.
 
 ## Domain model
@@ -151,12 +151,12 @@ The shell follows MVVM:
 
 Only one `ChatWebView` exists for the whole chat surface. The control:
 
-- Loads `https://chatquay.local/chat.html` from a virtual host mapped to `Assets/Web`.
-- Disables host objects, script dialogs, swipe navigation, autofill and browser accelerators; keeps the default context menu for copy.
-- Enables web messages only for a small, source-checked action protocol (`edit`, `regenerate`, `delete`).
-- Denies permission requests, cancels downloads, and blocks navigation outside the virtual host. HTTP(S) links are opened in the default browser.
+- Serves `chat.html` and its assets from a loopback-only HTTP server bound to a random port, so the page has a real origin on both WebView2 and WKWebView.
+- The server answers `GET` only, serves only files inside `Assets/Web`, rejects path traversal and sends `no-store` plus `nosniff`.
+- Accepts a small action protocol from the page (`message-action` and `open-link`); links and new windows are opened in the system browser instead of the web view.
+- Cancels navigation outside the local asset origin on every platform.
 - Uses a strict CSP: no remote resources, no inline script, no network connections. `img-src` allows `self` and `data:` for local attachments; `style-src` allows inline styles because KaTeX and Mermaid require them.
-- Exposes a small JS API (`clear`, `addMessage`, `updateMessage`, `endMessage`, `removeMessage`, `scrollToBottom`, `setLanguage`, `setActionLabels`).
+- Exposes a small JS API (`clear`, `addMessage`, `updateMessage`, `endMessage`, `removeMessage`, `scrollToBottom`, `setLanguage`, `setTheme`, `setActionLabels`).
 
 The renderer receives HTML produced by `MarkdownRenderer`. Markdig runs with `DisableHtml()` and unsafe link schemes are replaced. KaTeX renders math delimiters and Mermaid renders `language-mermaid` code blocks from locally bundled assets. This is defense in depth together with the CSP and navigation blocking.
 
@@ -167,27 +167,26 @@ Tool calls are shown in a separate collapsible "Tools" section. Calls and result
 ## Internationalization
 
 - English is the source language; Simplified Chinese is maintained in parallel.
-- XAML uses `x:Uid`; code uses `ILocalizer` backed by `Microsoft.Windows.ApplicationModel.Resources.ResourceLoader`.
+- XAML uses the `{loc:Tr Key}` markup extension; code uses `ILocalizer` backed by `ResourceManager` over the embedded .resx files.
 - First launch maps any `zh-*` system culture to `zh-CN`; all other cultures fall back to `en-US`.
-- At startup, before any window or localized page is created, the app sets `Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride` and the thread cultures.
-- Changing language saves the setting and prompts for a restart. This is deliberate: WinUI does not reliably refresh already-loaded XAML resources.
-- Tests parse the two resw files and compare keys, duplicates and values, and scan XAML `x:Uid` values for matching resources.
-- MRT stores dotted keys such as `SaveButton.Content` as the hierarchy `SaveButton/Content`; `LocalizationService` retries the slash form so code can reuse XAML resource keys.
+- At startup, before any window or localized page is created, the app sets the thread cultures to the persisted language.
+- Changing language saves the setting and prompts for a restart because resources are resolved when views are created.
+- Tests parse the two resx files and compare keys, duplicates and values, and scan XAML `{loc:Tr}` keys for matching resources.
 
 ## Security
 
 - Endpoint validation: absolute URL, http/https only, HTTPS for non-loopback hosts, no user info, query or fragment.
 - API keys are retrieved only when a provider request is created; the `Authorization` header is omitted when no key is stored.
 - Logs are JSON lines and never include secrets. Provider error details are truncated for diagnostics.
-- Markdown is treated as untrusted: raw HTML disabled, unsafe URL schemes replaced, CSP restricts all resources, WebView2 navigation/downloads/permissions blocked.
-- Tool execution is explicit to the turn. The built-in time tool has no side effects; `web_search` uses the configured Tavily or Brave key from Windows Credential Manager; MCP starts only the locally configured stdio command. Tool output is treated as untrusted model input.
+- Markdown is treated as untrusted: raw HTML disabled, unsafe URL schemes replaced, CSP restricts all resources, navigation away from the local origin is cancelled and new windows are blocked.
+- Tool execution is explicit to the turn. The built-in time tool has no side effects; `web_search` uses the configured Tavily or Brave key from the platform secret store; MCP starts only the locally configured stdio command. Tool output is treated as untrusted model input.
 - The app performs no background network requests. Provider, search and MCP work happens only during a user-initiated generation.
 
 ## Logging and failure handling
 
 - `FileLoggerProvider` writes `%LOCALAPPDATA%\ChatQuay\logs\chatquay-YYYYMMDD.log`, flushing each entry so a crash does not lose the last records.
 - `CrashDiagnostics` appends fatal exceptions to `logs\crash.log` independently of DI.
-- Fatal WinUI errors can surface as a native stowed exception (`0xC000027B`); check the crash log and Windows Application event log.
+- UI dispatcher, AppDomain and unobserved-task exceptions are written to the crash log.
 - Provider errors become localized InfoBar messages; raw details stay in logs.
 
 ## Testing strategy
@@ -197,7 +196,7 @@ Tool calls are shown in a separate collapsible "Tools" section. Calls and result
 - Provider tests cover request shape, streaming order, reasoning, tool calls, usage, error mapping, malformed JSON and cancellation for OpenAI-compatible and Anthropic protocols.
 - Tool-loop tests verify execution, result replay and follow-up requests. Context-window tests verify trimming order and image cost.
 - Persistence tests use an in-memory SQLite connection and apply real migrations.
-- Localization tests load the actual resw files and linked XAML files.
+- Localization tests load the actual resx files and linked Avalonia XAML files.
 - Markdown tests verify HTML escaping, URL filtering, tables and code fences.
 
 ## Tradeoffs and future work
@@ -208,4 +207,4 @@ Tool calls are shown in a separate collapsible "Tools" section. Calls and result
 - MCP covers one local stdio server with no per-tool approval. HTTP transports, OAuth and multiple servers are future work.
 - Context trimming uses a conservative character-based estimate instead of a model-specific tokenizer.
 - The single WebView renders the entire conversation; very long conversations rely on HTML scrolling rather than UI virtualization. A future version may virtualize messages or move to a native message list with per-message renderers.
-- No MSIX packaging. The current build is an unpackaged x64 application with a self-contained Windows App SDK.
+- No installer. Windows and macOS ship as published build output.

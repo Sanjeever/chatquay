@@ -4,14 +4,13 @@ This guide covers building, running, testing and extending ChatQuay.
 
 ## Prerequisites
 
-- Windows 11 x64 (the project targets Windows 10 1809+, but this milestone was verified on Windows 11).
+- Windows 10 1809+ x64, or macOS 12+ on Apple Silicon or Intel. The Windows build is verified on Windows 11; the macOS build must be verified on macOS.
 - .NET 10 SDK. Verify with `dotnet --list-sdks`; the solution uses `global.json` with roll-forward to the latest .NET 10 feature band.
-- Microsoft Edge WebView2 Runtime. Windows 11 usually includes it; verify the runtime is installed if WebView2 fails to initialize.
+- On Windows, Microsoft Edge WebView2 Runtime. Windows 11 usually includes it; verify the runtime is installed if the web view fails to initialize.
 - Network access to NuGet. If you use a proxy, configure it for your shell before restore.
-- Optional: Visual Studio with the Windows application development workload for debugging, but the .NET CLI is sufficient to restore, build, test and run.
-- No separate Windows App SDK runtime installation is needed for development: `WindowsAppSDKSelfContained` is enabled and the required native binaries are copied to the output.
+- Optional: an IDE with Avalonia support. The .NET CLI is sufficient to restore, build, test and run; no Xcode installation is required for the Avalonia app.
 
-The app is unpackaged (`WindowsPackageType=None`) and does not require Developer Mode or an MSIX certificate.
+The app is a normal desktop executable; there is no MSIX packaging or developer mode requirement.
 
 ## First build
 
@@ -21,10 +20,10 @@ dotnet build ChatQuay.sln -c Debug
 dotnet test tests\ChatQuay.Tests\ChatQuay.Tests.csproj -c Debug
 ```
 
-The app project targets `net10.0-windows10.0.26100.0`, has a fixed `win-x64` runtime identifier and builds the x64 platform. A solution build places output at:
+The app project targets `net10.0`. A solution build places Windows output at:
 
 ```text
-src\ChatQuay.App\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\
+src\ChatQuay.App\bin\x64\Debug\net10.0\
 ```
 
 ## Run
@@ -36,17 +35,17 @@ dotnet run --project src\ChatQuay.App\ChatQuay.App.csproj -c Debug
 Or run the executable from a solution build:
 
 ```powershell
-& .\src\ChatQuay.App\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\ChatQuay.App.exe
+& .\src\ChatQuay.App\bin\x64\Debug\net10.0\ChatQuay.App.exe
 ```
 
 `dotnet run` may use `bin\Debug\...` rather than `bin\x64\Debug\...`; both are valid as long as the neighboring `Assets\Web` folder exists.
 
 On first launch the app:
 
-1. Creates `%LOCALAPPDATA%\ChatQuay\chatquay.db` and applies migrations.
+1. Creates the SQLite database under the platform application data directory and applies migrations.
 2. Loads persisted settings and chooses `zh-CN` or `en-US` from the system culture.
 3. Creates a first empty conversation if none exists.
-4. Opens the chat page and initializes the WebView2 renderer.
+4. Opens the chat page and initializes the native web view.
 
 ## Configure and smoke test a provider
 
@@ -90,23 +89,20 @@ Notes:
 
 ## Internationalization workflow
 
-1. Add the English string to `src/ChatQuay.App/Strings/en-US/Resources.resw`.
-2. Add the same key to `src/ChatQuay.App/Strings/zh-CN/Resources.resw` with a Chinese value.
-3. In XAML, add `x:Uid="MyElement"` and use resource keys such as `MyElement.Text`, `MyElement.Content`, `MyElement.Header`, `MyElement.PlaceholderText`, `MyElement.ToolTipService.ToolTip` or `MyElement.AutomationProperties.Name`.
+1. Add the English string to `src/ChatQuay.App/Strings/Resources.resx`.
+2. Add the same key to `src/ChatQuay.App/Strings/Resources.zh-CN.resx` with a Chinese value.
+3. In XAML, use `{loc:Tr MyKey}` for text, placeholder, tooltip or automation properties. Keys keep the existing dotted form such as `SaveButton.Content`.
 4. In C#, use `ILocalizer.Get(key)` or `ILocalizer.Format(key, args)`.
-5. Run the tests. `LocalizationTests` checks key parity, duplicates, empty values and `x:Uid` coverage.
+5. Run the tests. `LocalizationTests` checks key parity, duplicates, empty values and XAML `{loc:Tr}` coverage.
 
-The test project links both resw files and all App XAML files into its output, so these checks run without starting the UI.
-
-MRT stores a dotted key such as `SaveButton.Content` as the resource hierarchy `SaveButton/Content`. `ResourceLoader.GetString` in code needs the slash form; `LocalizationService` retries it automatically when a dotted lookup fails. Prefer flat keys for new strings used only from code, or call `ILocalizer` rather than the MRT API directly.
+The test project links both resx files and all App `.axaml` files into its output, so these checks run without starting the UI.
 
 ## Logs and diagnostics
 
-- Structured logs: `%LOCALAPPDATA%\ChatQuay\logs\chatquay-YYYYMMDD.log`.
-- Fatal UI exceptions: `%LOCALAPPDATA%\ChatQuay\logs\crash.log`.
-- Windows application event log: look for `ChatQuay.App.exe` errors, especially stowed exceptions (`0xC000027B`) where the faulting module may be `CoreMessagingXP.dll`.
-- WebView2 user data: `%LOCALAPPDATA%\ChatQuay\WebView2`; deleting it resets the renderer profile.
-- The WebView2 developer tools are enabled in Debug builds; use them to inspect the chat page. Do not enable devtools in Release.
+- Structured logs: `chatquay-YYYYMMDD.log` under `logs/` in the application data directory.
+- Fatal UI exceptions: `logs/crash.log` in the same directory.
+- Web view user data: the `WebView` folder under the application data directory on Windows; deleting it resets the renderer profile.
+- The web view developer tools are enabled in Debug builds; use them to inspect the chat page. Do not enable devtools in Release.
 - API keys are never logged. Do not add logging that prints request headers or the credential blob.
 
 ## Common issues
@@ -115,18 +111,18 @@ MRT stores a dotted key such as `SaveButton.Content` as the resource hierarchy `
 | --- | --- |
 | `dotnet build` reports XAML `WMC0001` unknown type errors | Usually caused by C# compilation errors in the same project. Fix the C# errors first, then rebuild; the XAML compiler compiles against the project assembly. |
 | App exits immediately with a missing runtime dialog | Install the .NET 10 Desktop Runtime, or use the .NET 10 SDK installation's runtime. Check `dotnet --list-runtimes`. |
-| `ErrorWebViewFailed` InfoBar | WebView2 Runtime is missing, or `Assets\Web` was not copied next to the executable. Verify the runtime and the output folder. |
+| `ErrorWebViewFailed` InfoBar | WebView2 Runtime is missing on Windows, or `Assets\Web` was not copied next to the executable. Verify the runtime and the output folder. |
 | Provider validation rejects the URL | Use HTTPS for remote hosts. HTTP is only accepted for `localhost`, `127.0.0.1` or `[::1]`; remove query strings, fragments and user info. |
 | Model list is empty | Enter a default model in the provider dialog; the default model is always included. |
 | Language change does not apply immediately | Expected. The app prompts for a restart; the new language is persisted and applied at next startup. |
 | SQLite ordering exception after adding a date column | Apply the same `DateTimeOffset` value converter used by the existing timestamp columns. |
-| XAML resource test fails after adding an `x:Uid` | Add matching keys to both resw files. |
+| XAML resource test fails after adding a `{loc:Tr}` | Add matching keys to both resx files. |
 
 ## Manual verification checklist
 
 Run these checks before considering a UI change complete:
 
-1. Start the app; the window opens with Mica and no unhandled exception.
+1. Start the app; the window opens with the system window chrome and no unhandled exception.
 2. The conversation list shows a first conversation; create, rename and delete conversations.
 3. Add a provider, save it, restart, and confirm it is still present.
 4. Send a message; confirm streaming, Stop, error InfoBar behavior and usage metadata when the provider returns it.
@@ -138,9 +134,9 @@ Run these checks before considering a UI change complete:
 
 ## Code review expectations
 
-- Keep Core free of WinUI, HTTP and EF Core types.
+- Keep Core free of UI, HTTP and EF Core types.
 - Keep ViewModels free of repository and `HttpClient` usage.
 - Pass cancellation tokens through streaming and database operations.
-- Do not weaken the Markdown or WebView2 security settings without a clear threat-model discussion.
+- Do not weaken the Markdown or web view security settings without a clear threat-model discussion.
 - Add tests for behavior changes rather than only for new classes.
 - Update both languages and both AGENTS files when conventions change.

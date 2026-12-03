@@ -4,7 +4,7 @@
 
 ## 目标
 
-- 使用 WinUI 3 构建真正的 Windows 原生桌面应用，而不是网页外壳。
+- 使用 Avalonia 构建真正的 Windows 与 macOS 原生桌面应用，而不是网页外壳。
 - 保持小型模块化单体，分离 Provider、工具、MCP 与多模态内容。
 - Provider 适配器相互独立，不强迫所有 API 使用完全相同的网络协议。
 - 从架构层面处理国际化与安全，而不是后续补充。
@@ -13,14 +13,14 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ ChatQuay.App（WinUI 3）                                      │
-│  MainWindow → NavigationView → ChatPage / SettingsPage       │
+│ ChatQuay.App（Avalonia 12）                                  │
+│  MainWindow → 导航栏 → ChatPage / SettingsPage               │
 │  ChatViewModel / SettingsViewModel（CommunityToolkit.Mvvm）  │
-│  ChatWebView（单个 WebView2）── 本地 HTML/CSS/JS 资源          │
+│  ChatWebView（单个原生 WebView）── 本地 HTML/CSS/JS 资源       │
 └───────────────┬──────────────────────────────────────────────┘
                 │ Core 定义接口，Infrastructure 提供实现
 ┌───────────────▼──────────────────────────────────────────────┐
-│ ChatQuay.Core（net10.0，无 WinUI）                            │
+│ ChatQuay.Core（net10.0，无 UI 框架）                           │
 │  Models · Abstractions · ProviderRegistry                    │
 │  ConversationService · ChatGenerationService · 校验           │
 └───────────────┬──────────────────────────────────────────────┘
@@ -28,7 +28,7 @@
 ┌───────────────▼──────────────────────────────────────────────┐
 │ ChatQuay.Infrastructure（net10.0）                            │
 │  OpenAI 兼容适配器 · SSE 解析 · EF Core SQLite                 │
-│  Windows 凭据管理器 · Markdig 渲染 · JSON 日志                 │
+│  凭据管理器 / Keychain · Markdig · JSON 日志                   │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -45,7 +45,7 @@
 - `Generation`：根据持久化消息构建 `ChatRequest` 并转发 Provider 流事件。
 - `Validation`：API 地址规则。
 
-Core 不依赖 WinUI、HTTP 或 EF Core，测试快速且与平台无关。
+Core 不依赖 UI、HTTP 或 EF Core，测试快速且与平台无关。
 
 ### ChatQuay.Infrastructure
 
@@ -54,24 +54,24 @@ Core 不依赖 WinUI、HTTP 或 EF Core，测试快速且与平台无关。
 - `Providers/OpenAiCompatible`：请求序列化、流式适配、HTTP 错误映射。
 - `Providers/Sse`：遵循 SSE 规范的读取器。
 - `Persistence`：EF Core `ChatQuayDbContext`、实体、仓储、迁移与数据库初始化。
-- `Security`：基于 Windows 凭据管理器的 `ISecretStore`。
+- `Security`：Windows 凭据管理器与 macOS Keychain 两种 `ISecretStore` 实现，由 `SecretStoreFactory` 选择。
 - `Markdown`：启用 `DisableHtml()` 与链接协议过滤的 Markdig 管道。
 - `Logging`：异步结构化 JSON 行日志。
-- `Storage`：`%LOCALAPPDATA%\ChatQuay` 下的应用路径。
+- `Storage`：平台应用数据目录下的应用路径。
 - `DependencyInjection`：Host 的服务注册。
 
 ### ChatQuay.App
 
-WinUI 3 应用：
+Avalonia 应用：
 
-- `MainWindow`：Mica 背景、自定义标题栏、NavigationView，通过 DI 解析页面。
-- `Views/ChatPage`：会话列表、Provider/模型选择器、消息区域、输入区、错误 InfoBar。
-- `Views/SettingsPage`：语言、主题、Provider CRUD、当前 Provider/模型、关于。
-- `Dialogs/ProviderEditDialog`：Provider 字段编辑与校验。
-- `Controls/ChatWebView`：唯一的 WebView2 实例及其 JS 桥。
+- `MainWindow`：紧凑导航栏、系统窗口边框，通过 DI 解析页面。
+- `Views/ChatPage`：会话列表、Provider/模型选择器、消息区域、输入区、错误与警告提示条。
+- `Views/SettingsPage`：语言、主题、Provider CRUD、当前 Provider/模型、MCP、关于。
+- `Dialogs`：Provider 与助手编辑窗口、确认窗口和文本输入窗口。
+- `Controls/ChatWebView`：唯一的原生 WebView、回环资源服务及其 JS 桥。
 - `ViewModels`：界面状态与命令，只调用 Core 服务，不直接访问仓储或 HTTP。
-- `Services`：本地化、设置缓存、导航请求、重启与崩溃诊断。
-- `Strings/{en-US,zh-CN}/Resources.resw`：全部界面文本。
+- `Services`：本地化、设置缓存、导航请求、重启、崩溃诊断与聊天资源服务。
+- `Strings/Resources.resx` 与 `Strings/Resources.zh-CN.resx`：全部界面文本。
 - `Assets/Web`：本地渲染页、样式、脚本与随仓库分发的 highlight.js。
 
 ## 领域模型
@@ -151,12 +151,12 @@ settings(key TEXT PK, value TEXT)
 
 整个聊天区域只有一个 `ChatWebView`。该控件：
 
-- 从映射到 `Assets/Web` 的虚拟主机加载 `https://chatquay.local/chat.html`。
-- 禁用 Host Objects、脚本对话框、滑动导航、自动填充与浏览器快捷键，保留默认右键菜单用于复制。
-- 仅为一个经过来源校验的小型动作协议（`edit`、`regenerate`、`delete`）启用 Web Messages。
-- 拒绝权限请求、取消下载，并阻止虚拟主机之外的导航；HTTP(S) 链接交给默认浏览器打开。
+- 通过仅监听回环地址、随机端口的 HTTP 服务加载 `chat.html` 及其资源，使 WebView2 与 WKWebView 都获得真实来源。
+- 服务只响应 `GET`，只读取 `Assets/Web` 内的文件，拒绝路径穿越，并发送 `no-store` 与 `nosniff`。
+- 只接受页面发来的小型动作协议（`message-action` 与 `open-link`）；链接和新窗口交给系统浏览器打开。
+- 在所有平台上取消离开本地资源来源的导航。
 - 使用严格 CSP：禁止远程资源、内联脚本与网络连接。`img-src` 允许 `self` 与 `data:` 以显示本地附件；`style-src` 允许内联样式，因为 KaTeX 与 Mermaid 需要。
-- 暴露小型 JS API（`clear`、`addMessage`、`updateMessage`、`endMessage`、`removeMessage`、`scrollToBottom`、`setLanguage`、`setActionLabels`）。
+- 暴露小型 JS API（`clear`、`addMessage`、`updateMessage`、`endMessage`、`removeMessage`、`scrollToBottom`、`setLanguage`、`setTheme`、`setActionLabels`）。
 
 渲染器接收 `MarkdownRenderer` 生成的 HTML。Markdig 启用 `DisableHtml()`，危险链接协议被替换；KaTeX 渲染数学定界符，Mermaid 渲染 `language-mermaid` 代码块，资源全部本地打包。与 CSP、导航拦截共同构成纵深防御。
 
@@ -167,27 +167,26 @@ settings(key TEXT PK, value TEXT)
 ## 国际化
 
 - 英文是源语言，简体中文同步维护。
-- XAML 使用 `x:Uid`；代码使用基于 `Microsoft.Windows.ApplicationModel.Resources.ResourceLoader` 的 `ILocalizer`。
+- XAML 使用 `{loc:Tr Key}` 标记扩展；代码使用基于嵌入 .resx 的 `ResourceManager` 实现的 `ILocalizer`。
 - 首次启动把任意 `zh-*` 系统区域映射到 `zh-CN`，其他区域回退到 `en-US`。
-- 在创建任何窗口或本地化页面之前，应用设置 `Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride` 与线程 Culture。
-- 切换语言会保存设置并提示重启。这是有意为之：WinUI 不能可靠刷新已加载的 XAML 资源。
-- 测试解析两份 resw，比较键、重复项与空值，并扫描 XAML `x:Uid` 查找匹配资源。
-- MRT 会把 `SaveButton.Content` 这类带点号的键存为层级路径 `SaveButton/Content`；`LocalizationService` 会重试斜杠形式，使代码可以复用 XAML 资源键。
+- 在创建任何窗口或本地化页面之前，应用把线程 Culture 设置为持久化的语言。
+- 切换语言会保存设置并提示重启，因为视图创建时就会解析资源。
+- 测试解析两份 resx，比较键、重复项与空值，并扫描 XAML `{loc:Tr}` 查找匹配资源。
 
 ## 安全
 
 - Endpoint 校验：绝对 URL；仅 http/https；非回环主机必须 HTTPS；禁止用户信息、查询与片段。
 - 只在创建 Provider 请求时读取 API Key；没有密钥时不发送 `Authorization`。
 - 日志为 JSON 行且不包含密钥。Provider 错误细节截断后用于诊断。
-- Markdown 视为不可信内容：禁用原始 HTML、替换危险协议、CSP 限制全部资源、WebView2 阻止导航/下载/权限请求。
-- 工具执行只发生在当前轮次。内置时间工具无副作用；`web_search` 使用 Windows 凭据管理器中的 Tavily 或 Brave 密钥；MCP 只启动用户本地配置的 stdio 命令。工具输出按不可信模型输入处理。
+- Markdown 视为不可信内容：禁用原始 HTML、替换危险协议、CSP 限制全部资源、阻止离开本地来源的导航与新窗口。
+- 工具执行只发生在当前轮次。内置时间工具无副作用；`web_search` 使用平台凭据存储中的 Tavily 或 Brave 密钥；MCP 只启动用户本地配置的 stdio 命令。工具输出按不可信模型输入处理。
 - 应用不进行后台网络请求，只有用户发起生成时才进行 Provider、搜索或 MCP 调用。
 
 ## 日志与故障处理
 
-- `FileLoggerProvider` 写入 `%LOCALAPPDATA%\ChatQuay\logs\chatquay-YYYYMMDD.log`，逐条刷新，崩溃时尽量保留最后记录。
-- `CrashDiagnostics` 独立于 DI 把致命异常追加到 `logs\crash.log`。
-- WinUI 致命错误可能表现为原生 stowed exception（`0xC000027B`），优先检查崩溃日志与 Windows 应用程序事件日志。
+- `FileLoggerProvider` 写入应用数据目录下的 `logs/chatquay-YYYYMMDD.log`，逐条刷新，崩溃时尽量保留最后记录。
+- `CrashDiagnostics` 独立于 DI 把致命异常追加到 `logs/crash.log`。
+- UI 调度器、AppDomain 与未观察任务的异常都会写入崩溃日志。
 - Provider 错误转换为本地化 InfoBar 信息，原始细节保留在日志中。
 
 ## 测试策略
@@ -197,7 +196,7 @@ settings(key TEXT PK, value TEXT)
 - Provider 测试覆盖 OpenAI 兼容与 Anthropic 两种协议的请求结构、流式顺序、推理、工具调用、Usage、错误映射、异常 JSON 与取消。
 - 工具循环测试验证执行、结果回放与后续请求；上下文窗口测试验证裁剪顺序与图片成本。
 - 持久化测试使用内存 SQLite 并应用真实迁移。
-- 本地化测试加载实际 resw 与链接的 XAML 文件。
+- 本地化测试加载实际 resx 与链接的 Avalonia XAML 文件。
 - Markdown 测试验证 HTML 转义、URL 过滤、表格与代码块。
 
 ## 取舍与后续工作
@@ -208,4 +207,4 @@ settings(key TEXT PK, value TEXT)
 - MCP 只支持一个本地 stdio 服务器，没有逐工具审批。HTTP 传输、OAuth 与多服务器属于后续工作。
 - 上下文裁剪使用保守的字符估算，而不是模型专属 tokenizer。
 - 单个 WebView 渲染整个会话；超长会话依赖 HTML 滚动而非 UI 虚拟化。后续可做消息虚拟化或改为原生消息列表配合单条渲染器。
-- 没有 MSIX 打包。当前为自包含 Windows App SDK 的非打包 x64 应用。
+- 尚未提供安装包，Windows 与 macOS 均以发布目录形式分发。

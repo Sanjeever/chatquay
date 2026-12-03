@@ -6,6 +6,10 @@ ChatQuay is licensed under the MIT License. It uses the following third-party pa
 
 | Package | Version | License |
 | --- | --- | --- |
+| Avalonia | 12.2.1 | MIT |
+| Avalonia.Controls.WebView | 12.1.2 | MIT |
+| Avalonia.Desktop | 12.2.1 | MIT |
+| Avalonia.Themes.Fluent | 12.2.1 | MIT |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT |
 | Markdig | 1.6.0 | BSD-2-Clause |
 | Microsoft.EntityFrameworkCore.Sqlite | 10.0.15 | MIT |
@@ -15,9 +19,7 @@ ChatQuay is licensed under the MIT License. It uses the following third-party pa
 | Microsoft.Extensions.Logging.Abstractions | 10.0.15 | MIT |
 | ModelContextProtocol | 1.4.2 | Apache-2.0, copyright ModelContextProtocol contributors |
 | Microsoft.Extensions.AI.Abstractions (transitive) | 10.5.2 | MIT |
-| Microsoft.WindowsAppSDK | 2.7.0 | Microsoft Software License Terms for the Windows App SDK (included with the package) |
-| Microsoft.Windows.SDK.BuildTools | 10.0.28000.3231 | Microsoft Windows SDK license (https://aka.ms/WinSDKLicenseURL) |
-| Microsoft.Web.WebView2 (transitive) | 1.0.3719.77 | BSD-3-Clause (Microsoft Corporation) |
+| Microsoft.Web.WebView2 (transitive, Windows) | 1.0.3719.77 | BSD-3-Clause (Microsoft Corporation) |
 | Microsoft.NET.Test.Sdk | 17.14.2 | MIT |
 | xunit | 2.9.3 | Apache-2.0 |
 | xunit.runner.visualstudio | 2.8.2 | Apache-2.0 |
@@ -105,7 +107,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Microsoft platform components
 
-The application references and redistributes Microsoft Windows App SDK, Windows SDK build tools and WebView2 components under their respective Microsoft license terms. Those terms are shipped with the NuGet packages and are not replaced by this file.
+On Windows the application uses the WebView2 component through Avalonia.Controls.WebView and redistributes it under Microsoft's license terms. Those terms ship with the NuGet package and are not replaced by this file. On macOS the application uses the system WKWebView and the Keychain, both provided by the operating system.
 
 ## License compatibility
 
