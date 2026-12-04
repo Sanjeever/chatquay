@@ -8,6 +8,9 @@ Rectangle {
     signal createRequested()
     signal selectRequested(string chatId)
     signal settingsRequested()
+    signal searchRequested()
+    signal renameRequested(string chatId, string title)
+    signal deleteRequested(string chatId)
     color: Theme.sidebar
 
     ColumnLayout {
@@ -38,6 +41,15 @@ Rectangle {
             hint: Qt.platform.os === "osx" ? "⌘N" : "Ctrl+N"
             enabled: !backend.busy
             onClicked: rail.createRequested()
+        }
+        WorkspaceButton {
+            Layout.fillWidth: true
+            alignLeft: true
+            glyph: "search"
+            text: qsTr("Search conversations")
+            hint: Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K"
+            enabled: !backend.busy
+            onClicked: rail.searchRequested()
         }
         Text {
             Layout.topMargin: 28
@@ -75,7 +87,7 @@ Rectangle {
                 }
                 contentItem: RowLayout {
                     spacing: 9
-                    Glyph { Layout.leftMargin: 10; name: "chat"; implicitWidth: 15; implicitHeight: 15; ink: entry.current ? Theme.accent : Theme.muted }
+                    Glyph { Layout.leftMargin: 10; name: entry.modelData.pinned ? "pin" : "chat"; implicitWidth: 15; implicitHeight: 15; ink: entry.current ? Theme.accent : Theme.muted }
                     Text {
                         text: entry.text
                         textFormat: Text.PlainText
@@ -86,7 +98,29 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.rightMargin: 8
                     }
+                    WorkspaceButton {
+                        glyph: "more"
+                        implicitWidth: 28
+                        hint: qsTr("Conversation actions")
+                        onClicked: actions.popup()
+                    }
                 }
+                Menu {
+                    id: actions
+                    MenuItem {
+                        text: entry.modelData.pinned ? qsTr("Unpin") : qsTr("Pin")
+                        onTriggered: backend.pinChat(entry.modelData.id, !entry.modelData.pinned)
+                    }
+                    MenuItem { text: qsTr("Rename"); onTriggered: rail.renameRequested(entry.modelData.id, entry.modelData.title) }
+                    MenuItem { text: qsTr("Delete conversation"); onTriggered: rail.deleteRequested(entry.modelData.id) }
+                }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: actions.popup() }
+            }
+            footer: WorkspaceButton {
+                visible: backend.hasMoreChats
+                enabled: !backend.busy
+                text: qsTr("More conversations")
+                onClicked: backend.loadMoreChats()
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 8; Layout.bottomMargin: 8 }

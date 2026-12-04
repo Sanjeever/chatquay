@@ -27,6 +27,15 @@ ApplicationWindow {
     property var attachments: []
     property bool following: true
     property var pendingAction
+    property int highlightedSequence: -1
+    property string renameId
+    function renameConversation(id, title) {
+        renameId = id
+        titleInput.text = title || ""
+        rename.open()
+        titleInput.forceActiveFocus()
+        titleInput.selectAll()
+    }
     function confirmAction(message, action) {
         confirm.title = message;
         pendingAction = action;
@@ -62,12 +71,25 @@ ApplicationWindow {
             Qt.callLater(modelChoice.sync)
         }
         function onJumpToLatest() {
+            win.highlightedSequence = -1
             win.following = true;
             Qt.callLater(thread.positionViewAtEnd);
+        }
+        function onLocated(index, sequence) {
+            win.following = false
+            win.highlightedSequence = sequence
+            Qt.callLater(() => thread.positionViewAtIndex(index, ListView.Center))
+            highlightTimer.restart()
         }
         function onAcceptedTurn() {
             win.clearDraft();
         }
+    }
+    Timer { id: highlightTimer; interval: 2000; onTriggered: win.highlightedSequence = -1 }
+    Shortcut {
+        sequence: "Ctrl+K"
+        enabled: !backend.busy && !searchDialog.visible
+        onActivated: searchDialog.open()
     }
     Shortcut {
         sequences: [StandardKey.New]
@@ -90,6 +112,9 @@ ApplicationWindow {
             onCreateRequested: backend.newChat()
             onSelectRequested: id => backend.selectChat(id)
             onSettingsRequested: settings.open()
+            onSearchRequested: searchDialog.open()
+            onRenameRequested: (id, title) => win.renameConversation(id, title)
+            onDeleteRequested: id => win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat(id))
         }
         Item {
             id: workspace
@@ -128,12 +153,7 @@ ApplicationWindow {
                             id: chatMenu
                             MenuItem {
                                 text: qsTr("Rename")
-                                onTriggered: {
-                                    titleInput.text = win.chat.title || ""
-                                    rename.open()
-                                    titleInput.forceActiveFocus()
-                                    titleInput.selectAll()
-                                }
+                                onTriggered: win.renameConversation(win.chat.id, win.chat.title)
                             }
                             MenuItem {
                                 text: qsTr("Delete conversation")
@@ -206,6 +226,7 @@ ApplicationWindow {
                     }
                     delegate: MessageView {
                         width: thread.width
+                        highlighted: sequence === win.highlightedSequence
                         onEditRequested: (seq, value) => {
                             win.confirmAction(qsTr("Edit and replace subsequent messages?"), () => {
                                 win.editing = seq
@@ -216,6 +237,13 @@ ApplicationWindow {
                         onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
                         onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
                     }
+                    footer: WorkspaceButton {
+                        visible: backend.hasNewer
+                        height: visible ? implicitHeight : 0
+                        enabled: !backend.busy
+                        text: qsTr("Load later messages")
+                        onClicked: backend.newer()
+                    }
                 }
             }
             ColumnLayout {
@@ -225,6 +253,13 @@ ApplicationWindow {
                 anchors.bottomMargin: 20
                 width: workspace.readingWidth
                 spacing: 8
+                WorkspaceButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
+                    enabled: !backend.busy
+                    text: qsTr("Jump to latest")
+                    onClicked: backend.latest()
+                }
                 Label {
                     visible: backend.error.length > 0
                     text: Errors.message(backend.error)
@@ -276,7 +311,13 @@ ApplicationWindow {
             width: 310
             maximumLength: 200
         }
-        onAccepted: backend.renameChat(titleInput.text)
+        onAccepted: backend.renameChat(titleInput.text, win.renameId)
+    }
+    HistorySearch {
+        id: searchDialog
+        anchors.centerIn: parent
+        width: Math.min(620, win.width - 60)
+        height: Math.min(520, win.height - 60)
     }
     SettingsDialog {
         id: settings

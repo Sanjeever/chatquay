@@ -112,6 +112,29 @@
     </message>
 </context>
 <context>
+    <name>HistorySearch</name>
+    <message>
+        <source>Search conversations</source>
+        <translation>搜索对话</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>没有找到结果</translation>
+    </message>
+    <message>
+        <source>Search titles and messages</source>
+        <translation>搜索标题和消息</translation>
+    </message>
+    <message>
+        <source>New conversation</source>
+        <translation>新对话</translation>
+    </message>
+    <message>
+        <source>More results</source>
+        <translation>更多结果</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>New conversation</source>
@@ -168,6 +191,14 @@
     <message>
         <source>Rename conversation</source>
         <translation>重命名对话</translation>
+    </message>
+    <message>
+        <source>Load later messages</source>
+        <translation>加载后续消息</translation>
+    </message>
+    <message>
+        <source>Jump to latest</source>
+        <translation>回到最新消息</translation>
     </message>
 </context>
 <context>
@@ -478,6 +509,34 @@
     <message>
         <source>Settings</source>
         <translation>设置</translation>
+    </message>
+    <message>
+        <source>Search conversations</source>
+        <translation>搜索对话</translation>
+    </message>
+    <message>
+        <source>Conversation actions</source>
+        <translation>对话操作</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>取消置顶</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>置顶</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Delete conversation</source>
+        <translation>删除对话</translation>
+    </message>
+    <message>
+        <source>More conversations</source>
+        <translation>更多对话</translation>
     </message>
 </context>
 </TS>

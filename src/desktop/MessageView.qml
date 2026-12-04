@@ -13,6 +13,7 @@ Item {
     required property int sequence
     required property bool streaming
     required property int tokens
+    property bool highlighted
     signal editRequested(int seq, string value)
     signal regenerateRequested(int seq)
     signal deleteRequested(int seq)
@@ -26,6 +27,15 @@ Item {
     ListView.onPooled: {
         reasoning.checked = false;
         tools.checked = false;
+    }
+    Rectangle {
+        anchors.fill: parent
+        visible: row.highlighted
+        color: "transparent"
+        border.color: Theme.accent
+        border.width: 2
+        radius: 8
+        z: 1
     }
     Rectangle {
         visible: row.outgoing

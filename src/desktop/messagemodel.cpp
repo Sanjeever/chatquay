@@ -36,7 +36,7 @@ QVariant MessageModel::data(const QModelIndex &idx, int role) const {
     }
     return {};
 }
-void MessageModel::load(cq::Rows rows, bool older) {
+void MessageModel::load(cq::Rows rows, LoadMode mode) {
     QList<Entry> page;
     for (auto it = rows.crbegin(); it != rows.crend(); ++it) {
         Entry e;
@@ -64,12 +64,14 @@ void MessageModel::load(cq::Rows rows, bool older) {
         }
         page.append(std::move(e));
     }
-    if (older) {
+    if (mode != Replace) {
         if (page.isEmpty())
             return;
-        beginInsertRows({}, 0, page.size() - 1);
-        page.append(std::move(entries));
-        entries = std::move(page);
+        const int start = mode == Prepend ? 0 : entries.size();
+        beginInsertRows({}, start, start + page.size() - 1);
+        if (mode == Prepend)
+            page.swap(entries);
+        entries.append(std::move(page));
         endInsertRows();
     } else {
         beginResetModel();

@@ -16,6 +16,8 @@ class Controller : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY activityChanged)
     Q_PROPERTY(bool generating READ generating NOTIFY activityChanged)
     Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY pageChanged)
+    Q_PROPERTY(bool hasNewer READ hasNewer NOTIFY pageChanged)
+    Q_PROPERTY(bool hasMoreChats READ hasMoreChats NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 public:
     using SecretReader = std::function<QString(const QString &)>;
@@ -30,13 +32,21 @@ public:
     bool busy() const { return working; }
     bool generating() const { return running; }
     bool hasOlder() const { return more; }
+    bool hasNewer() const { return newerAvailable; }
+    bool hasMoreChats() const { return moreChats; }
     QString error() const { return issue; }
     void open();
     Q_INVOKABLE void selectChat(QString id);
     Q_INVOKABLE void newChat();
     Q_INVOKABLE void older();
-    Q_INVOKABLE void renameChat(QString title);
-    Q_INVOKABLE void deleteChat();
+    Q_INVOKABLE void newer();
+    Q_INVOKABLE void latest();
+    Q_INVOKABLE void loadMoreChats();
+    Q_INVOKABLE void search(QString term, int offset);
+    Q_INVOKABLE void locate(QString id, qint64 sequence);
+    Q_INVOKABLE void renameChat(QString title, QString id = {});
+    Q_INVOKABLE void deleteChat(QString id = {});
+    Q_INVOKABLE void pinChat(QString id, bool pinned);
     Q_INVOKABLE void truncate(qint64 sequence);
     Q_INVOKABLE void send(QString text, QList<QUrl> files, QString provider, QString modelId,
                           QString assistant, qint64 replaceFrom, bool regenerate);
@@ -54,6 +64,8 @@ signals:
     void pageChanged();
     void errorChanged();
     void jumpToLatest();
+    void located(int index, qint64 sequence);
+    void searchFinished(QString term, int offset, QVariantList rows, bool hasMore, QString error);
     void acceptedTurn();
     void saved();
     void modelsFound(QStringList models);
@@ -62,7 +74,7 @@ private:
     using Task = std::function<void(cq::Workspace &)>;
     void run(Task task, bool generation = false);
     void refresh(cq::Workspace &w, QString id, bool reload = true);
-    void page(cq::Workspace &w, const QString &id, qint64 before, bool older);
+    void page(cq::Workspace &w, const QString &id, qint64 boundary, MessageModel::LoadMode mode);
     void post(std::function<void()> fn);
     void edit(Task task);
     QString path;
@@ -75,4 +87,6 @@ private:
     MessageModel model;
     QString issue;
     bool working = false, running = false, more = false;
+    bool newerAvailable = false, moreChats = false;
+    std::atomic_uint searchSerial = 0;
 };

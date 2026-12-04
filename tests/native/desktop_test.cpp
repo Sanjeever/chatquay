@@ -72,7 +72,7 @@ private slots:
                     w.db.append(id, i % 2 + 1,
                                 compose(i % 2
                                             ? "### Incremental output\n\n```cpp\nconst int tokens = 42;\n```"
-                                            : "How does streaming work?",
+                                            : i == 20 ? "检查 history_id" : "How does streaming work?",
                                         {}));
             });
         }
@@ -112,6 +112,25 @@ private slots:
         c.older();
         QTRY_VERIFY(!c.busy());
         QCOMPARE(c.messages()->rowCount(), 64);
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        auto query = win->findChild<QQuickItem *>("historyQuery");
+        QVERIFY(query);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QSignalSpy found(&c, &Controller::searchFinished);
+        query->setProperty("text", "检查");
+        QTRY_VERIFY(!found.isEmpty());
+        QCOMPARE(found.last().at(2).toList().size(), 1);
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_VERIFY(!c.busy());
+        QTRY_COMPARE(win->property("highlightedSequence").toInt(), 20);
+        QVERIFY(c.hasNewer() && c.hasOlder());
+        QCOMPARE(c.messages()->data(c.messages()->index(16, 0), MessageModel::Sequence).toInt(), 20);
+        c.newer();
+        QTRY_VERIFY(!c.busy());
+        QCOMPARE(c.messages()->rowCount(), 64);
+        c.latest();
+        QTRY_VERIFY(!c.busy());
+        QVERIFY(!c.hasNewer());
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_SCREENSHOT"); !output.isEmpty())
             QVERIFY(win->grabWindow().save(output));
         auto settings = win->findChild<QObject *>("settingsDialog");

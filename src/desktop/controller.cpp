@@ -78,36 +78,47 @@ void Controller::run(Task task, bool generation) {
         });
     });
 }
-void Controller::page(Workspace &w, const QString &id, qint64 before, bool previous) {
-    auto rows = w.db.page(id, before, pageSize + 1);
+static void unpack(Rows &rows) {
+    for (auto &row : rows)
+        row.insert("parts", QVariant::fromValue(parseArray(row.take("content_json").toString())));
+}
+void Controller::page(Workspace &w, const QString &id, qint64 boundary, MessageModel::LoadMode mode) {
+    auto rows = mode == MessageModel::Append ? w.db.after(id, boundary, pageSize + 1)
+                                            : w.db.page(id, boundary, pageSize + 1);
     bool extra = rows.size() > pageSize;
     if (extra)
         rows.removeLast();
-    for (auto &row : rows)
-        row.insert("parts", QVariant::fromValue(parseArray(row.take("content_json").toString())));
-    post([this, rows = std::move(rows), extra, previous] {
-        model.load(rows, previous);
-        more = extra;
+    if (mode == MessageModel::Append)
+        std::reverse(rows.begin(), rows.end());
+    unpack(rows);
+    post([this, rows = std::move(rows), extra, mode] {
+        model.load(rows, mode);
+        if (mode != MessageModel::Append)
+            more = extra;
+        if (mode != MessageModel::Prepend)
+            newerAvailable = mode == MessageModel::Append && extra;
         emit pageChanged();
-        if (!previous)
+        if (mode == MessageModel::Replace)
             emit jumpToLatest();
     });
 }
 void Controller::refresh(Workspace &w, QString id, bool reload) {
     auto snapshot = w.state();
-    Row current = snapshot.chats.first();
-    for (const auto &c : snapshot.chats)
-        if (c.value("id") == id) {
-            current = c;
-            break;
-        }
-    post([this, snapshot = std::move(snapshot), current] {
+    const bool overflow = snapshot.chats.size() > 64;
+    if (overflow)
+        snapshot.chats.removeLast();
+    auto rows = w.db.query("select * from conversations where id=?", {id});
+    if (rows.isEmpty())
+        rows = w.db.query("select * from conversations where id=?", {snapshot.chats.first().value("id")});
+    Row current = rows.first();
+    post([this, snapshot = std::move(snapshot), current, overflow] {
+        moreChats = overflow;
         state = snapshot;
         selected = current;
         emit stateChanged();
     });
     if (reload)
-        page(w, current.value("id").toString(), newest, false);
+        page(w, current.value("id").toString(), newest, MessageModel::Replace);
 }
 void Controller::open() { selectChat({}); }
 void Controller::selectChat(QString id) {
@@ -119,20 +130,97 @@ void Controller::newChat() {
 void Controller::older() {
     auto id = selected.value("id").toString();
     auto seq = model.firstSequence();
-    run([=, this](Workspace &w) { page(w, id, seq, true); });
+    run([=, this](Workspace &w) { page(w, id, seq, MessageModel::Prepend); });
 }
-void Controller::renameChat(QString title) {
-    auto id = selected.value("id").toString();
+void Controller::newer() {
+    const auto id = selected.value("id").toString();
+    const auto seq = model.lastSequence();
+    run([=, this](Workspace &w) { page(w, id, seq, MessageModel::Append); });
+}
+void Controller::latest() {
+    const auto id = selected.value("id").toString();
+    run([=, this](Workspace &w) { page(w, id, newest, MessageModel::Replace); });
+}
+void Controller::locate(QString id, qint64 sequence) {
+    if (sequence < 0) {
+        selectChat(id);
+        return;
+    }
     run([=, this](Workspace &w) {
-        w.renameChat(id, title);
+        auto left = w.db.page(id, sequence, pageSize / 2 + 1);
+        auto right = w.db.after(id, sequence - 1, pageSize / 2 + 1);
+        if (right.isEmpty() || right.first().value("sequence").toLongLong() != sequence)
+            throw std::runtime_error("Message no longer exists");
+        const bool before = left.size() > pageSize / 2, after = right.size() > pageSize / 2;
+        if (before) left.removeLast();
+        if (after) right.removeLast();
+        const int index = left.size();
+        std::reverse(right.begin(), right.end());
+        right.append(std::move(left));
+        unpack(right);
         refresh(w, id, false);
+        post([this, right = std::move(right), before, after, index, sequence] {
+            model.load(right, MessageModel::Replace);
+            more = before;
+            newerAvailable = after;
+            emit pageChanged();
+            emit located(index, sequence);
+        });
     });
 }
-void Controller::deleteChat() {
-    auto id = selected.value("id").toString();
+void Controller::search(QString term, int offset) {
+    const unsigned serial = ++searchSerial;
+    worker.start([this, term, offset, serial] {
+        if (serial != searchSerial) return;
+        Rows rows;
+        QString error;
+        try {
+            if (!workspace) throw std::runtime_error("Cannot open database");
+            rows = workspace->db.search(term, pageSize + 1, offset);
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+        }
+        const bool extra = rows.size() > pageSize;
+        if (extra) rows.removeLast();
+        post([this, term, offset, rows = std::move(rows), extra, error, serial] {
+            if (serial == searchSerial) emit searchFinished(term, offset, variants(rows), extra, error);
+        });
+    });
+}
+void Controller::loadMoreChats() {
+    if (!moreChats || state.chats.isEmpty()) return;
+    const Row cursor = state.chats.last();
+    run([this, cursor](Workspace &w) {
+        auto rows = w.db.chatSummaries(65, cursor);
+        post([this, rows = std::move(rows)]() mutable {
+            moreChats = rows.size() > 64;
+            if (moreChats) rows.removeLast();
+            state.chats.append(std::move(rows));
+            emit stateChanged();
+        });
+    });
+}
+void Controller::pinChat(QString id, bool pinned) {
+    const auto current = selected.value("id").toString();
+    run([=, this](Workspace &w) {
+        w.db.query("update conversations set pinned=? where id=?", {pinned, id});
+        refresh(w, current, false);
+    });
+}
+void Controller::renameChat(QString title, QString id) {
+    const auto current = selected.value("id").toString();
+    if (id.isEmpty()) id = current;
+    run([=, this](Workspace &w) {
+        w.renameChat(id, title);
+        refresh(w, current, false);
+    });
+}
+void Controller::deleteChat(QString id) {
+    const auto current = selected.value("id").toString();
+    if (id.isEmpty()) id = current;
     run([=, this](Workspace &w) {
         w.deleteChat(id);
-        refresh(w, {});
+        refresh(w, current, current == id);
     });
 }
 void Controller::truncate(qint64 seq) {

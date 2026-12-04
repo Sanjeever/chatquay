@@ -19,10 +19,12 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &idx, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
-    void load(cq::Rows rows, bool older);
+    enum LoadMode { Replace, Prepend, Append };
+    void load(cq::Rows rows, LoadMode mode);
     void startReply();
     void delta(const QString &text, const QString &thought);
     qint64 firstSequence() const;
+    qint64 lastSequence() const { return entries.isEmpty() ? -1 : entries.last().sequence; }
 
 private:
     struct Entry {

@@ -7,10 +7,10 @@
 #include <QStringDecoder>
 namespace cq {
 WorkspaceState Workspace::state() {
-    auto chats = db.query("select * from conversations order by updated_at desc,id");
+    auto chats = db.chatSummaries(65);
     if (chats.isEmpty()) {
-        auto id = db.createChat();
-        chats = db.query("select * from conversations where id=?", {id});
+        db.createChat();
+        chats = db.chatSummaries(65);
     }
     return {chats, db.query("select * from providers order by name,id"),
             db.query("select * from assistants order by name,id"), db.settings()};
