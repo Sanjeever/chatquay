@@ -4,7 +4,14 @@ FetchContent_Declare(md4c
     URL_HASH SHA256=bec8b1e6006873c23a06693be41399628f811bc084ed3dde35fe40957a97fa26
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE SOURCE_SUBDIR disabled)
 FetchContent_MakeAvailable(md4c)
-qt_add_library(chatquay_ui STATIC controller.cpp messagemodel.cpp richblocks.cpp "${md4c_SOURCE_DIR}/src/md4c.c")
+FetchContent_Declare(dagre
+    URL https://registry.npmjs.org/dagre/-/dagre-0.8.5.tgz
+    URL_HASH SHA256=ffaf576ea24546aed65aa2bed174d77fe4fbfe7985aa6c4a7cd0293c1994c4ed
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(dagre)
+qt_add_library(chatquay_ui STATIC controller.cpp messagemodel.cpp richblocks.cpp flowchart.cpp "${md4c_SOURCE_DIR}/src/md4c.c")
+qt_add_resources(chatquay_ui diagram_layout PREFIX /layout BASE "${dagre_SOURCE_DIR}/dist"
+    FILES "${dagre_SOURCE_DIR}/dist/dagre.min.js")
 target_include_directories(chatquay_ui PRIVATE "${md4c_SOURCE_DIR}/src")
 find_package(Qt6 REQUIRED COMPONENTS Concurrent)
 target_link_libraries(chatquay_ui PRIVATE Qt6::Concurrent)
@@ -49,6 +56,7 @@ endif()
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.md DESTINATION ${notice_dir})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/licenses DESTINATION ${notice_dir})
 install(FILES "${md4c_SOURCE_DIR}/LICENSE.md" DESTINATION "${notice_dir}/licenses" RENAME MD4C-MIT.md)
+install(FILES "${dagre_SOURCE_DIR}/LICENSE" DESTINATION "${notice_dir}/licenses" RENAME Dagre-Graphlib-MIT.txt)
 include(${PROJECT_SOURCE_DIR}/cmake/MathText.cmake)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Xml)
 chatquay_add_mathtext()

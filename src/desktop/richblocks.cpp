@@ -1,4 +1,5 @@
 #include "richblocks.h"
+#include "flowchart.h"
 #include <jkqtmathtext/jkqtmathtext.h>
 #include <md4c.h>
 #include <QCache>
@@ -155,13 +156,13 @@ void drawRichBlocks(QList<RichBlock> &blocks, const QFont &font, bool dark, qrea
     thread_local QCache<QString, QImage> cache(24 * 1024);
     qsizetype bytes = 0;
     for (auto &block : blocks) {
-        if (block.kind == RichBlock::Flowchart) continue;
         if (bytes >= 16 * 1024 * 1024) break;
         const auto key = QString::number(block.kind) + '/' + QString::number(dpr) + '/' +
                          QString::number(dark) + '/' + font.toString() + '/' + block.expression;
         if (auto *hit = cache.object(key)) block.image = *hit;
         else {
-            block.image = formula(block, font, dark, dpr);
+            block.image = block.kind == RichBlock::Flowchart ? drawFlowchart(block.expression, font, dark, dpr)
+                                                             : formula(block, font, dark, dpr);
             cache.insert(key, new QImage(block.image), 1 + (block.image.sizeInBytes() + key.size() * 2) / 1024);
         }
         bytes += block.image.sizeInBytes();

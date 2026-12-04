@@ -74,6 +74,29 @@ private slots:
         QVERIFY(originals.contains(matrix));
         QVERIFY(originals.contains("$x^2$"));
     }
+    void renderFlowcharts() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit { width: 500; font.pixelSize: 15 }", {});
+        std::unique_ptr<QObject> edit(component.create());
+        QVERIFY(edit);
+        auto *view = edit->property("textDocument").value<QQuickTextDocument *>();
+        Markdown renderer;
+        for (const auto &declaration : {"flowchart TD", "graph LR"}) {
+            const auto code = QString("%1\n A[输入] --> B{通过?}\n B -->|是| C(完成)\n B -- 否 --> A").arg(declaration);
+            const auto fence = "```mermaid\n" + code + "\n```";
+            renderer.render(view, fence, true, 500, 1.5);
+            auto *doc = view->textDocument();
+            QTRY_VERIFY2_WITH_TIMEOUT(doc->toPlainText().contains(QChar::ObjectReplacementCharacter),
+                                      qPrintable(doc->toPlainText()), 4000);
+            QCOMPARE(renderer.renderedSourceAt(view, doc->toPlainText().indexOf(QChar::ObjectReplacementCharacter)), fence);
+        }
+        const auto incomplete = QStringLiteral("```mermaid\nflowchart TD\nA --> B\n");
+        QVERIFY(richBlocks(incomplete.toUtf8()).isEmpty());
+        const auto unsupported = QStringLiteral("```mermaid\nsequenceDiagram\nAlice->>Bob: Hi\n```");
+        renderer.render(view, unsupported, true);
+        QVERIFY(view->textDocument()->toPlainText().contains("Alice->>Bob: Hi"));
+    }
     void copyCodeBlocks() {
         QQmlEngine engine;
         QQmlComponent component(&engine);
