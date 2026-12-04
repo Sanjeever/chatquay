@@ -14,7 +14,8 @@ qt_add_resources(chatquay_ui diagram_layout PREFIX /layout BASE "${dagre_SOURCE_
     FILES "${dagre_SOURCE_DIR}/dist/dagre.min.js")
 target_include_directories(chatquay_ui PRIVATE "${md4c_SOURCE_DIR}/src")
 find_package(Qt6 REQUIRED COMPONENTS Concurrent)
-target_link_libraries(chatquay_ui PRIVATE Qt6::Concurrent)
+target_sources(chatquay_ui PRIVATE mermaiddiagram.cpp)
+target_link_libraries(chatquay_ui PRIVATE Qt6::Concurrent Qt6::Svg)
 set_source_files_properties(Errors.qml Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(chatquay_ui URI ChatQuay VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ChatQuay
@@ -55,6 +56,7 @@ else()
 endif()
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.md DESTINATION ${notice_dir})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/licenses DESTINATION ${notice_dir})
+include(${PROJECT_SOURCE_DIR}/cmake/Mermaid.cmake)
 install(FILES "${md4c_SOURCE_DIR}/LICENSE.md" DESTINATION "${notice_dir}/licenses" RENAME MD4C-MIT.md)
 install(FILES "${dagre_SOURCE_DIR}/LICENSE" DESTINATION "${notice_dir}/licenses" RENAME Dagre-Graphlib-MIT.txt)
 include(${PROJECT_SOURCE_DIR}/cmake/MathText.cmake)

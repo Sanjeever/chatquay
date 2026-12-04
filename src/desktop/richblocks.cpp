@@ -1,5 +1,6 @@
 #include "richblocks.h"
 #include "flowchart.h"
+#include "mermaiddiagram.h"
 #include <jkqtmathtext/jkqtmathtext.h>
 #include <md4c.h>
 #include <QCache>
@@ -95,7 +96,7 @@ int leaveBlock(MD_BLOCKTYPE type, void *, void *data) {
     auto rest = pos;
     while (rest < s.input.size() && (s.input[rest] == ' ' || s.input[rest] == '\t' || s.input[rest] == '\r')) ++rest;
     if (pos - first >= s.fenceLength && (rest == s.input.size() || s.input[rest] == '\n'))
-        s.blocks.append({RichBlock::Flowchart, start, pos, QString::fromUtf8(s.content), {}});
+        s.blocks.append({RichBlock::Mermaid, start, pos, QString::fromUtf8(s.content), {}});
     return 0;
 }
 
@@ -154,20 +155,33 @@ QList<RichBlock> richBlocks(const QByteArray &source) {
     return scan.blocks;
 }
 
-void drawRichBlocks(QList<RichBlock> &blocks, const QFont &font, bool dark, qreal dpr) {
+void drawRichBlocks(QList<RichBlock> &blocks, const QFont &font, bool dark, qreal dpr,
+                    const std::function<bool()> &cancelled) {
     // Jobs run on a single rendering thread. Costs are in KiB.
     thread_local QCache<QString, QImage> cache(24 * 1024);
-    qsizetype bytes = 0;
+    const qsizetype pixelBudget = (4 * 1024 * 1024) / qMax<qsizetype>(1, blocks.size());
     for (auto &block : blocks) {
-        if (bytes >= 16 * 1024 * 1024) break;
+        if (cancelled && cancelled()) break;
         const auto key = QString::number(block.kind) + '/' + QString::number(dpr) + '/' +
-                         QString::number(dark) + '/' + font.toString() + '/' + block.expression;
+                         QString::number(pixelBudget) + '/' + QString::number(dark) + '/' + font.toString() + '/' + block.expression;
         if (auto *hit = cache.object(key)) block.image = *hit;
         else {
-            block.image = block.kind == RichBlock::Flowchart ? drawFlowchart(block.expression, font, dark, dpr)
-                                                             : formula(block, font, dark, dpr);
+            if (block.kind == RichBlock::Mermaid) {
+                block.image = drawFlowchart(block.expression, font, dark, dpr);
+                if (block.image.isNull())
+                    block.image = drawMermaidDiagram(block.expression, font, dark, dpr, pixelBudget);
+            } else {
+                block.image = formula(block, font, dark, dpr);
+            }
+            const auto pixels = qsizetype(block.image.width()) * block.image.height();
+            if (pixels > pixelBudget) {
+                const auto scale = qSqrt(qreal(pixelBudget) / pixels);
+                block.image = block.image.scaled(qMax(1, qFloor(block.image.width() * scale)),
+                                                 qMax(1, qFloor(block.image.height() * scale)),
+                                                 Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                block.image.setDevicePixelRatio(dpr * scale);
+            }
             cache.insert(key, new QImage(block.image), 1 + (block.image.sizeInBytes() + key.size() * 2) / 1024);
         }
-        bytes += block.image.sizeInBytes();
     }
 }

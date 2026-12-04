@@ -7,9 +7,11 @@
 #include <QtMath>
 
 namespace {
+enum class Shape { Rectangle, Rounded, Decision, Stadium };
+
 struct Node {
     QString id, label;
-    QChar shape;
+    Shape shape;
     QSizeF size;
     QPointF center;
 };
@@ -27,28 +29,33 @@ struct Graph {
         auto label = match.captured(3).trimmed();
         if (label.startsWith('"') && label.endsWith('"')) label = label.mid(1, label.size() - 2);
         if (label.size() > 160) return -1;
-        const auto shape = match.captured(2);
-        const auto close = match.captured(4);
-        if ((!shape.isEmpty() && (label.isEmpty() || close.isEmpty())) ||
-            (shape == "[" && close != "]") || (shape == "{" && close != "}") ||
-            (shape == "(" && close != ")")) return -1;
+        const auto open = match.capturedView(2);
+        const auto close = match.capturedView(4);
+        Shape shape = Shape::Rectangle;
+        if (!open.isEmpty()) {
+            if (label.isEmpty()) return -1;
+            if (open == u"([" && close == u"])") shape = Shape::Stadium;
+            else if (open == u"(" && close == u")") shape = Shape::Rounded;
+            else if (open == u"{" && close == u"}") shape = Shape::Decision;
+            else if (open != u"[" || close != u"]") return -1;
+        }
         for (int i = 0; i < nodes.size(); ++i) {
             if (nodes[i].id != id) continue;
-            if (!shape.isEmpty()) {
-                nodes[i].shape = shape.front();
+            if (!open.isEmpty()) {
+                nodes[i].shape = shape;
                 nodes[i].label = label;
             }
             return i;
         }
         if (nodes.size() >= 64) return -1;
-        nodes.append({id, shape.isEmpty() ? id : label, shape.isEmpty() ? u'[' : shape.front()});
+        nodes.append({id, open.isEmpty() ? id : label, shape});
         return nodes.size() - 1;
     }
 
     bool parse(const QString &source) {
         static const QRegularExpression header(R"(^\s*(?:flowchart|graph)[ \t]+(TD|TB|LR|RL|BT)[ \t]*(?:;|\r?\n|$))");
         static const QRegularExpression nodePattern(QStringLiteral(
-            R"rx(\s*([\p{L}\p{N}_]+(?:-(?!-)[\p{L}\p{N}_]+)*)(?:[ \t]*([\[({])("[^"\n]*"|[^\]\n})"]*)([\]})]))?)rx"));
+            R"rx(\s*([\p{L}\p{N}_]+(?:-(?!-)[\p{L}\p{N}_]+)*)(?:[ \t]*(\(\[|[\[({])("[^"\n]*"|[^\]\n})"]*)(\]\)|[\]})]))?)rx"));
         static const QRegularExpression arrow(R"([ \t]*(?:-->(?:[ \t]*\|([^|\n]+)\|)?|--[ \t]+([^;\n]+?)[ \t]+-->)[ \t]*)");
         const auto title = header.match(source);
         if (!title.hasMatch()) return false;
@@ -120,7 +127,7 @@ QPointF boundary(const Node &node, QPointF outer) {
     const auto delta = outer - node.center;
     const auto dx = qAbs(delta.x()) / (node.size.width() / 2);
     const auto dy = qAbs(delta.y()) / (node.size.height() / 2);
-    const auto factor = node.shape == '{' ? dx + dy : qMax(dx, dy);
+    const auto factor = node.shape == Shape::Decision ? dx + dy : qMax(dx, dy);
     return factor > 0 ? node.center + delta / factor : node.center;
 }
 }
@@ -135,7 +142,7 @@ QImage drawFlowchart(const QString &source, const QFont &font, bool dark, qreal 
     QFontMetricsF metrics(labelFont);
     QVariantList nodes, edges;
     for (auto &n : graph.nodes) {
-        const auto diamond = n.shape == '{';
+        const auto diamond = n.shape == Shape::Decision;
         n.size = {qMax(54., metrics.horizontalAdvance(n.label) + 22) * (diamond ? 1.6 : 1.),
                   (metrics.height() + 16) * (diamond ? 1.55 : 1.)};
         nodes.append(QVariantMap{{"width", n.size.width()}, {"height", n.size.height()}});
@@ -192,11 +199,11 @@ QImage drawFlowchart(const QString &source, const QFont &font, bool dark, qreal 
         box.moveCenter(n.center);
         p.setPen(QPen(line, 1.3));
         p.setBrush(fill);
-        if (n.shape == '{') {
+        if (n.shape == Shape::Decision) {
             p.drawPolygon(QPolygonF{{n.center.x(), box.top()}, {box.right(), n.center.y()},
                                     {n.center.x(), box.bottom()}, {box.left(), n.center.y()}});
         } else {
-            const int radius = n.shape == '(' ? 12 : 3;
+            const qreal radius = n.shape == Shape::Stadium ? box.height() / 2 : n.shape == Shape::Rounded ? 12 : 3;
             p.drawRoundedRect(box, radius, radius);
         }
         p.setPen(ink);

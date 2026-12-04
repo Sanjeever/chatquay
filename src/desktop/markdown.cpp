@@ -204,7 +204,7 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
         pool.setMaxThreadCount(1);
         watch->setFuture(QtConcurrent::run(&pool, [blocks = std::move(blocks), font = doc->defaultFont(), dark, dpr,
                                                    current = std::weak_ptr(ticket)]() mutable {
-            if (!current.expired()) drawRichBlocks(blocks, font, dark, qBound(1., dpr, 3.));
+            drawRichBlocks(blocks, font, dark, qBound(1., dpr, 3.), [&current] { return current.expired(); });
             return blocks;
         }));
     };

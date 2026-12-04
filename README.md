@@ -6,10 +6,10 @@ ChatQuay is an MIT-licensed desktop LLM client for macOS and Windows, written in
 
 ## Build and run
 
-Install a C++20 compiler, CMake 3.24+, Ninja and a shared Qt 6.8+ desktop SDK with Qt Quick Controls, Qt SQL's SQLite driver and Linguist Tools. On macOS with Homebrew:
+Install a C++20 compiler, a stable Rust toolchain with Cargo, CMake 3.24+, Ninja and a shared Qt 6.8+ desktop SDK with Qt Quick Controls, Qt SVG, Qt SQL's SQLite driver and Linguist Tools. On macOS with Homebrew:
 
 ```sh
-brew install cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
+brew install rust cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -27,7 +27,7 @@ cmake --install build --prefix dist
 .\dist\bin\ChatQuay.exe
 ```
 
-The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. For an offline build, set `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`, `FETCHCONTENT_SOURCE_DIR_MD4C` and `FETCHCONTENT_SOURCE_DIR_DAGRE` to the corresponding unpacked source directories. Keep the installed directory together when moving the app.
+The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. For an offline build, set `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`, `FETCHCONTENT_SOURCE_DIR_MD4C` and `FETCHCONTENT_SOURCE_DIR_DAGRE` to the corresponding unpacked source directories and prefetch the renderer dependencies with `cargo fetch --locked --manifest-path src/desktop/mermaid/Cargo.toml`. Keep the installed directory together when moving the app.
 
 ## Chat
 
@@ -37,7 +37,7 @@ The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. F
 
 Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. The history list loads the newest 32 messages and fetches older pages on demand.
 
-Assistant replies render `$…$` inline math and `$$…$$` display math offline, including fractions, roots, sums and matrices. A fenced `mermaid` block can display a `flowchart` or `graph` with rectangles, rounded nodes, decisions and labeled arrows. Other diagram types stay in code blocks. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
+Assistant replies render `$…$` inline math and `$$…$$` display math offline, including fractions, roots, sums and matrices. Fenced `mermaid` blocks render flowcharts, sequence, class, state and entity relationship diagrams, Gantt and pie charts, mind maps, Git graphs, user journeys, timelines and quadrant charts. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
 
 - Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text. Use the arrow keys and Enter to jump to a result. Use the sidebar row menu to pin, rename or delete a conversation.
 - One reply can run at a time. Browse history, search or prepare another draft with attachments while waiting. Use the active reply button in the composer to return to the conversation and stop generation.

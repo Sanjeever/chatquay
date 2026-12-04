@@ -10,9 +10,13 @@ macOS 构建目录中的程序为 `build/src/desktop/ChatQuay.app/Contents/MacOS
 
 ## macOS 通用构建
 
+Mermaid 渲染器需要 Rust 的 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` 两个编译目标。CMake 使用 `lipo` 将两份程序合并为通用二进制文件。
+
 构建 macOS 通用包时，选择同时包含两种架构的 Qt SDK，并设置 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`。部署目标和 macOS SDK 应与 Qt 套件匹配。本次通用构建使用 Qt 6.8.3、macOS 14.4 SDK，部署目标为 macOS 12.0。安装阶段为本地应用包添加临时签名。
 
 ## Windows 目标 SDK
+
+交叉构建 Mermaid 渲染器需要安装 Rust 编译目标 `x86_64-pc-windows-gnu`，并确保 Cargo 能调用 MinGW-w64 链接器。
 
 macOS 交叉构建 Windows 时使用 `cmake/toolchains/mingw-x64.cmake`。MinGW-w64 编译器和 Windows Qt 动态库必须匹配 C 运行库和架构。将 `QT_HOST_PATH` 指向同版本 macOS Qt SDK，`CMAKE_PREFIX_PATH` 指向目标 SDK，`CMAKE_FIND_ROOT_PATH` 包含目标 SDK 和编译器 sysroot。使用独立构建目录、上述工具链文件和 `-DBUILD_TESTING=OFF`。安装阶段使用宿主工具扫描 QML 模块和 PE 导入表，目标 SDK 的 bin 目录须包含传递依赖的 DLL。Windows CI 单独执行原生测试。
 

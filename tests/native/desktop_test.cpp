@@ -95,11 +95,53 @@ private slots:
                                       qPrintable(doc->toPlainText()), 4000);
             QCOMPARE(renderer.renderedSourceAt(view, doc->toPlainText().indexOf(QChar::ObjectReplacementCharacter)), fence);
         }
+        const auto login = QStringLiteral(
+            "```mermaid\nflowchart TD\n"
+            "    A[开始] --> B{是否已登录?}\n"
+            "    B -- 否 --> C[跳转登录页]\n"
+            "    C --> D[输入账号密码]\n"
+            "    D --> E{校验通过?}\n"
+            "    E -- 否 --> D\n"
+            "    E -- 是 --> F[写入 Token]\n"
+            "    F --> B\n"
+            "    B -- 是 --> G[加载用户数据]\n"
+            "    G --> H[渲染首页]\n"
+            "    H --> I([结束])\n```");
+        renderer.render(view, login, false, 500, 1.5);
+        QTRY_COMPARE(renderer.renderedSourceAt(view, 0), login);
         const auto incomplete = QStringLiteral("```mermaid\nflowchart TD\nA --> B\n");
         QVERIFY(richBlocks(incomplete.toUtf8()).isEmpty());
-        const auto unsupported = QStringLiteral("```mermaid\nsequenceDiagram\nAlice->>Bob: Hi\n```");
-        renderer.render(view, unsupported, true);
-        QVERIFY(view->textDocument()->toPlainText().contains("Alice->>Bob: Hi"));
+    }
+    void renderMermaidGallery() {
+        QFile fixture(QFINDTESTDATA("mermaid-gallery.md"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly | QIODevice::Text));
+        const auto source = fixture.readAll();
+        const auto blocks = richBlocks(source);
+        QCOMPARE(blocks.size(), 12);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit { width: 760; font.pixelSize: 16 }", {});
+        std::unique_ptr<QObject> edit(component.create());
+        QVERIFY(edit);
+        auto *view = edit->property("textDocument").value<QQuickTextDocument *>();
+        Markdown renderer;
+        renderer.render(view, QString::fromUtf8(source) + "\n\n```mermaid\nunknownDiagram\n```", false, 760, 2);
+        const auto *doc = view->textDocument();
+        QTRY_COMPARE_WITH_TIMEOUT(doc->toPlainText().count(QChar::ObjectReplacementCharacter), 12, 30000);
+        QVERIFY(doc->toPlainText().contains("unknownDiagram"));
+        int pos = -1;
+        for (const auto &block : blocks) {
+            pos = doc->toPlainText().indexOf(QChar::ObjectReplacementCharacter, pos + 1);
+            QCOMPARE(renderer.renderedSourceAt(view, pos), QString::fromUtf8(source.sliced(block.start, block.end - block.start)));
+            QTextCursor cursor(view->textDocument());
+            cursor.setPosition(pos + 1);
+            const auto format = cursor.charFormat().toImageFormat();
+            const auto image = doc->resource(QTextDocument::ImageResource, QUrl(format.name())).value<QImage>();
+            QVERIFY(!image.isNull());
+            const auto directory = qEnvironmentVariable("CHATQUAY_TEST_DIAGRAM_DIR");
+            if (!directory.isEmpty())
+                QVERIFY(image.save(QDir(directory).filePath(QString::number(block.start) + ".png")));
+        }
     }
     void streamRichReply() {
         QQmlEngine engine;
@@ -133,7 +175,7 @@ private slots:
             w.db.append(id, 2, compose(QStringLiteral(
                 "对正整数 $n$，前 $n$ 项平方和为\n\n"
                 R"($$\sum_{i=1}^{n} i^2 = \frac{n(n+1)(2n+1)}{6}$$)"
-                "\n\n```mermaid\nflowchart LR\nA[输入] --> B{有效?}\nB -->|是| C(完成)\nB -->|否| A\n```"), {}));
+                "\n\n```mermaid\nflowchart LR\nA[输入] --> B{有效?}\nB -->|是| C([完成])\nB -->|否| A\n```"), {}));
         }
         Controller c(path);
         QQmlApplicationEngine engine;

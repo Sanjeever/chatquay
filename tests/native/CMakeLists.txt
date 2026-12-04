@@ -13,6 +13,9 @@ target_compile_definitions(localization_test PRIVATE CQ_UI_SOURCE="${PROJECT_SOU
 add_executable(provider_probe EXCLUDE_FROM_ALL provider_probe.cpp)
 target_link_libraries(provider_probe PRIVATE chatquay_core)
 qt_add_executable(desktop_test desktop_test.cpp)
+chatquay_stage_mermaid(desktop_test)
+# Both executables may share a configured runtime output directory.
+add_dependencies(desktop_test_mermaid ChatQuay_mermaid)
 target_link_libraries(desktop_test PRIVATE chatquay_ui chatquay_uiplugin Qt6::Test)
 add_test(NAME desktop_test COMMAND desktop_test)
 set_tests_properties(desktop_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

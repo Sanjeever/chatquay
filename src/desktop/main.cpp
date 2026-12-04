@@ -77,9 +77,11 @@ int main(int argc, char **argv) {
         sample.reset(component.create());
         if (!sample) return 6;
         auto *view = sample->property("textDocument").value<QQuickTextDocument *>();
-        renderer.render(view, "$x^2$\n\n```mermaid\nflowchart LR\nA --> B\n```", false);
+        renderer.render(view, QStringLiteral("$x^2$\n\n```mermaid\nflowchart TD\n"
+                                             "A[开始] --> B{通过?}\nB -- 否 --> A\nB -- 是 --> C([结束])\n```\n\n"
+                                             "```mermaid\nsequenceDiagram\n用户->>服务: 查询\n服务-->>用户: 完成\n```"), false);
         QObject::connect(&smokeCheck, &QTimer::timeout, &app, [&, view] {
-            if (!controller.busy() && view->textDocument()->toPlainText().count(QChar::ObjectReplacementCharacter) == 2)
+            if (!controller.busy() && view->textDocument()->toPlainText().count(QChar::ObjectReplacementCharacter) == 3)
                 app.exit(controller.error().isEmpty() ? 0 : 3);
         });
         smokeCheck.start(100);

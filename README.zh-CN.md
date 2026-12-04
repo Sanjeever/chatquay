@@ -6,10 +6,10 @@ ChatQuay 是一款支持 macOS 和 Windows 的原生 LLM 桌面客户端，采�
 
 ## 构建与运行
 
-需要 C++20 编译器、CMake 3.24+、Ninja 和 Qt 6.8+ 桌面动态库，包含 Qt Quick Controls、SQLite 驱动和 Linguist Tools。在安装了 Homebrew 的 macOS 上运行以下命令。
+需要 C++20 编译器、带 Cargo 的 Rust 稳定版工具链、CMake 3.24+、Ninja 和 Qt 6.8+ 桌面动态库，包含 Qt Quick Controls、Qt SVG、SQLite 驱动和 Linguist Tools。在安装了 Homebrew 的 macOS 上运行以下命令。
 
 ```sh
-brew install cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
+brew install rust cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -27,7 +27,7 @@ cmake --install build --prefix dist
 .\dist\bin\ChatQuay.exe
 ```
 
-首次配置会下载已锁定版本的 JKQTMathText、MD4C 和 Dagre。离线构建时，可将 `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`、`FETCHCONTENT_SOURCE_DIR_MD4C` 和 `FETCHCONTENT_SOURCE_DIR_DAGRE` 指向解压后的对应源码目录。移动程序时应保留整个安装目录。
+首次配置会下载已锁定版本的 JKQTMathText、MD4C 和 Dagre。离线构建时，可将 `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`、`FETCHCONTENT_SOURCE_DIR_MD4C` 和 `FETCHCONTENT_SOURCE_DIR_DAGRE` 指向解压后的对应源码目录，并预先运行 `cargo fetch --locked --manifest-path src/desktop/mermaid/Cargo.toml` 缓存渲染器依赖。移动程序时应保留整个安装目录。
 
 ## 对话
 
@@ -37,7 +37,7 @@ cmake --install build --prefix dist
 
 思考内容、工具记录和词元用量随回复保存。原生 Markdown 支持列表、表格、标题、链接和围栏代码高亮。打开长对话时读取最近 32 条消息，可按需向前翻页。
 
-助手回复支持离线排版 `$…$` 行内公式和 `$$…$$` 独立公式，包括分数、根式、求和与矩阵。标记为 `mermaid` 的代码块支持 `flowchart` 和 `graph`，可使用矩形、圆角节点、判断节点和带标签的箭头。其他图表类型保留为代码块。右键公式或流程图可复制源码。复制整条回复或导出 Markdown 也会保留原始写法。
+助手回复支持离线排版 `$…$` 行内公式和 `$$…$$` 独立公式，包括分数、根式、求和与矩阵。标记为 `mermaid` 的代码块支持流程图、时序图、类图、状态图、实体关系图、甘特图、饼图、思维导图、Git 分支图、用户旅程图、时间线和象限图。右键公式或图表可复制源码。复制整条回复或导出 Markdown 也会保留原始写法。
 
 - 按 `Ctrl+K`（macOS 为 `⌘K`）搜索对话标题和消息正文。用方向键选中结果，回车跳到原文。侧栏行菜单可置顶、重命名或删除对话。
 - 一次可生成一条回复。等待时可以切换对话、搜索或准备带附件的草稿。点击输入框中的「查看回复」按钮即可回到正在生成的对话，查看或停止回复。

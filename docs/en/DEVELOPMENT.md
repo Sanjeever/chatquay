@@ -10,9 +10,13 @@ The build-tree macOS binary is `build/src/desktop/ChatQuay.app/Contents/MacOS/Ch
 
 ## Universal macOS build
 
+Install the Rust targets `aarch64-apple-darwin` and `x86_64-apple-darwin` for the bundled Mermaid helper. CMake combines both binaries with `lipo`.
+
 For a universal macOS bundle, use a universal Qt kit and configure with `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`. Match the deployment target and macOS SDK to the Qt kit. The Qt 6.8.3 kit used for the universal build targets macOS 12.0 and links against the macOS 14.4 SDK. The native install step applies an ad-hoc signature to the local bundle.
 
 ## Windows target SDK
+
+For a cross-build, install the Rust target `x86_64-pc-windows-gnu` for the Mermaid helper and make the MinGW-w64 linker available to Cargo.
 
 The macOS-to-Windows toolchain is `cmake/toolchains/mingw-x64.cmake`. Use a MinGW-w64 compiler and a shared Windows Qt SDK with matching CRT and architecture. Set `QT_HOST_PATH` to a macOS Qt SDK of the same version, `CMAKE_PREFIX_PATH` to the target SDK and `CMAKE_FIND_ROOT_PATH` to the target SDK and compiler sysroot. Specify the toolchain file, a fresh build directory and `-DBUILD_TESTING=OFF`. The install step scans target QML imports and PE dependencies with host tools. It requires the transitive MinGW runtime DLLs in the target SDK's bin directory. Windows CI runs the native tests separately.
 
