@@ -39,6 +39,12 @@ Store::~Store() {
     QSqlDatabase::removeDatabase(connection);
 }
 Rows Store::query(const QString &sql, const QVariantList &args) {
+    Rows rows;
+    visit(sql, args, [&](const Row &row) { rows.append(row); });
+    return rows;
+}
+void Store::visit(const QString &sql, const QVariantList &args,
+                  const std::function<void(const Row &)> &read) {
     QSqlQuery q(db);
     q.setForwardOnly(true);
     if (!q.prepare(sql))
@@ -47,17 +53,15 @@ Rows Store::query(const QString &sql, const QVariantList &args) {
         q.addBindValue(value);
     if (!q.exec())
         throw std::runtime_error(q.lastError().databaseText().toStdString());
-    Rows result;
     const auto fields = q.record();
     while (q.next()) {
         Row row;
         for (int i = 0; i < fields.count(); ++i)
             row.insert(fields.fieldName(i), q.value(i));
-        result.append(row);
+        read(row);
     }
     if (q.lastError().isValid())
         throw std::runtime_error(q.lastError().databaseText().toStdString());
-    return result;
 }
 void Store::transaction(const std::function<void()> &work) {
     query("begin immediate");
@@ -70,10 +74,9 @@ void Store::transaction(const std::function<void()> &work) {
     }
 }
 void Store::migrate() {
-    static const QStringList ids = {"20261203033016_InitialCreate",
-                                    "20261203082532_AddAssistantAndConversationConfig",
-                                    "20261203085330_AddContextTokenLimit",
-                                    "20261204000000_AddConversationHistory"};
+    static const QStringList ids = {
+        "20261203033016_InitialCreate", "20261203082532_AddAssistantAndConversationConfig",
+        "20261203085330_AddContextTokenLimit", "20261204000000_AddConversationHistory"};
     const QString body = "(select coalesce(group_concat(json_extract(value,'$.Text'),''),'') "
                          "from json_each(%1.content_json) where json_extract(value,'$.type')='text')";
     static const QList<QStringList> steps = {
@@ -110,9 +113,11 @@ void Store::migrate() {
          "cascade, body text not null)",
          "insert into message_bodies select id," + body.arg("messages") + " from messages",
          "create trigger index_message_insert after insert on messages begin insert into message_bodies "
-         "values(new.id," + body.arg("new") + "); end",
+         "values(new.id," +
+             body.arg("new") + "); end",
          "create trigger index_message_update after update of content_json on messages begin update "
-         "message_bodies set body=" + body.arg("new") + " where message_id=new.id; end"}};
+         "message_bodies set body=" +
+             body.arg("new") + " where message_id=new.id; end"}};
     transaction([&] {
         query("create table if not exists __EFMigrationsHistory(MigrationId text not null primary "
               "key,ProductVersion text not null)");
@@ -153,16 +158,18 @@ Rows Store::search(const QString &term, int limit, int offset) {
     if (key.isEmpty())
         return {};
     // Literal substring matching also works for short CJK phrases and punctuation in identifiers.
-    auto rows = query(
-        "select id,title,-1 as sequence,'' as snippet,updated_at as moment from conversations "
-        "where instr(lower(title),lower(?))>0 union all "
-        "select c.id,c.title,m.sequence,substr(b.body,max(1,instr(lower(b.body),lower(?))-32),120),"
-        "m.created_at from message_bodies b join messages m on m.id=b.message_id "
-        "join conversations c on c.id=m.conversation_id where instr(lower(b.body),lower(?))>0 "
-        "order by moment desc,id,sequence limit ? offset ?", {key,key,key,limit,offset});
+    auto rows =
+        query("select id,title,-1 as sequence,'' as snippet,updated_at as moment from conversations "
+              "where instr(lower(title),lower(?))>0 union all "
+              "select c.id,c.title,m.sequence,substr(b.body,max(1,instr(lower(b.body),lower(?))-32),120),"
+              "m.created_at from message_bodies b join messages m on m.id=b.message_id "
+              "join conversations c on c.id=m.conversation_id where instr(lower(b.body),lower(?))>0 "
+              "order by moment desc,id,sequence limit ? offset ?",
+              {key, key, key, limit, offset});
     for (auto &row : rows)
-        row["date"] = QDateTime::fromMSecsSinceEpoch((row.take("moment").toLongLong() -
-                                                     621355968000000000LL) / 10000).date();
+        row["date"] =
+            QDateTime::fromMSecsSinceEpoch((row.take("moment").toLongLong() - 621355968000000000LL) / 10000)
+                .date();
     return rows;
 }
 QString Store::createChat() {

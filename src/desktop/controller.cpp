@@ -273,6 +273,14 @@ void Controller::forkChat(qint64 sequence, QString title) {
     const auto source = selected.value("id").toString();
     run([=, this](Workspace &w) { refresh(w, w.forkChat(source, sequence, title)); });
 }
+void Controller::exportMarkdown(QUrl destination) {
+    const auto id = selected.value("id").toString();
+    run([id, destination](Workspace &w) {
+        if (!destination.isLocalFile() || !destination.toLocalFile().endsWith(".md", Qt::CaseInsensitive))
+            throw std::runtime_error("Choose a Markdown file");
+        w.exportMarkdown(id, destination.toLocalFile());
+    });
+}
 void Controller::send(QString text, QList<QUrl> files, QString provider, QString modelId, QString assistant,
                       qint64 replaceFrom, bool regenerate) {
     if (busy())

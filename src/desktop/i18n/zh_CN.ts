@@ -110,6 +110,14 @@
         <source>The operation could not be completed.</source>
         <translation>操作失败。</translation>
     </message>
+    <message>
+        <source>Could not write the Markdown file.</source>
+        <translation>无法写入 Markdown 文件。</translation>
+    </message>
+    <message>
+        <source>Choose a file with the .md extension.</source>
+        <translation>请选择扩展名为 .md 的文件。</translation>
+    </message>
 </context>
 <context>
     <name>HistorySearch</name>
@@ -203,6 +211,14 @@
     <message>
         <source>Branch of %1</source>
         <translation>%1 的分支</translation>
+    </message>
+    <message>
+        <source>Export Markdown…</source>
+        <translation>导出 Markdown…</translation>
+    </message>
+    <message>
+        <source>Markdown files (*.md)</source>
+        <translation>Markdown 文件 (*.md)</translation>
     </message>
 </context>
 <context>

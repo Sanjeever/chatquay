@@ -20,6 +20,7 @@ public:
     ~Store();
     Q_DISABLE_COPY_MOVE(Store)
     Rows query(const QString &sql, const QVariantList &args = {});
+    void visit(const QString &sql, const QVariantList &args, const std::function<void(const Row &)> &read);
     void transaction(const std::function<void()> &work);
     Rows page(const QString &chat, qint64 before, int limit);
     Rows after(const QString &chat, qint64 sequence, int limit);

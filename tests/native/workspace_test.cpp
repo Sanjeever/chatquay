@@ -1,9 +1,27 @@
 #include "workspace.h"
 #include <QtTest>
+#include <QTemporaryDir>
 using namespace cq;
 class WorkspaceTest : public QObject {
     Q_OBJECT
 private slots:
+    void exportConversation() {
+        QTemporaryDir dir;
+        Workspace w(dir.filePath("test.db"));
+        const auto id = w.db.createChat();
+        w.renameChat(id, "Notes");
+        w.db.append(id, 1,
+                    {QJsonObject{{"type", "document"}, {"Text", "~~~\n中文"}, {"FileName", "input.md"}}});
+        w.db.append(id, 2, compose("Answer", {}), "model");
+        const auto file = dir.filePath("result.md");
+        w.exportMarkdown(id, file);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, w.exportMarkdown("missing", file));
+        QFile saved(file);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(
+            QString::fromUtf8(saved.readAll()),
+            "# Notes\n\n## User\n\ninput.md\n\n~~~~\n~~~\n中文\n~~~~\n\n## Assistant · model\n\nAnswer\n\n");
+    }
     void snapshotAndEdit() {
         Workspace w(":memory:");
         Row p{{"name", "Local"},

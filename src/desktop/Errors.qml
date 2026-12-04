@@ -26,6 +26,10 @@ QtObject {
             return qsTr("Choose a UTF-8 document or a supported image.");
         case "Cannot read attachment":
             return qsTr("Could not read the attachment.");
+        case "Cannot export conversation":
+            return qsTr("Could not write the Markdown file.");
+        case "Choose a Markdown file":
+            return qsTr("Choose a file with the .md extension.");
         case "Attachment exceeds 16 MiB":
             return qsTr("Each attachment must be 16 MiB or smaller.");
         case "Select a provider and model":

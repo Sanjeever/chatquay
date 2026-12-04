@@ -14,6 +14,7 @@ public:
     void deleteChat(const QString &id);
     void truncate(const QString &id, qint64 sequence);
     QString forkChat(const QString &source, qint64 sequence, const QString &title);
+    void exportMarkdown(const QString &chatId, const QString &file);
     void reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
                const std::atomic_bool &stop, const Delta &delta);
     void saveProvider(Row draft, const QString &key);

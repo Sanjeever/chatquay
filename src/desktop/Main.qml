@@ -156,6 +156,10 @@ ApplicationWindow {
                                 onTriggered: win.renameConversation(win.chat.id, win.chat.title)
                             }
                             MenuItem {
+                                text: qsTr("Export Markdown…")
+                                onTriggered: exportDialog.open()
+                            }
+                            MenuItem {
                                 text: qsTr("Delete conversation")
                                 onTriggered: win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat())
                             }
@@ -290,6 +294,13 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(560, win.width - 48)
         height: Math.min(550, win.height - 48)
+    }
+    FileDialog {
+        id: exportDialog
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "md"
+        nameFilters: [qsTr("Markdown files (*.md)")]
+        onAccepted: backend.exportMarkdown(selectedFile)
     }
     FileDialog {
         id: fileDialog

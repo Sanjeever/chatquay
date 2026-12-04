@@ -4,6 +4,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeDatabase>
+#include <QSaveFile>
+#include <QTextStream>
 #include <QStringDecoder>
 namespace cq {
 WorkspaceState Workspace::state() {
@@ -53,6 +55,54 @@ QString Workspace::forkChat(const QString &source, qint64 sequence, const QStrin
         } while (cursor < sequence);
     });
     return fork;
+}
+void Workspace::exportMarkdown(const QString &chatId, const QString &file) {
+    QSaveFile output(file);
+    if (!output.open(QIODevice::WriteOnly))
+        throw std::runtime_error("Cannot export conversation");
+    QTextStream out(&output);
+    bool wroteTitle = false;
+    db.visit("select c.title,m.role,m.model_id,m.content_json from conversations c left join messages m "
+             "on m.conversation_id=c.id where c.id=? order by m.sequence",
+             {chatId}, [&](const Row &row) {
+                 if (!wroteTitle) {
+                     const auto title = row.value("title").toString().simplified();
+                     out << "# " << (title.isEmpty() ? QStringLiteral("Conversation") : title) << "\n\n";
+                     wroteTitle = true;
+                 }
+                 if (row.value("role").isNull())
+                     return;
+                 static const QStringList roles{"System", "User", "Assistant", "Tool"};
+                 out << "## " << roles.value(row.value("role").toInt(), "Message");
+                 if (!row.value("model_id").toString().isEmpty())
+                     out << " · " << row.value("model_id").toString().simplified();
+                 out << "\n\n";
+                 for (auto value : parseArray(row.value("content_json").toString())) {
+                     const auto part = value.toObject();
+                     const auto type = part.value("type").toString();
+                     if (type == "text")
+                         out << part.value("Text").toString() << "\n\n";
+                     if (type == "image")
+                         out << "![Image](<" << part.value("DataUri").toString() << ">)\n\n";
+                     if (type == "document") {
+                         const auto body = part.value("Text").toString();
+                         qsizetype run = 0, longest = 2;
+                         for (const auto ch : body) {
+                             run = ch == u'~' ? run + 1 : 0;
+                             longest = std::max(longest, run);
+                         }
+                         const QString fence(longest + 1, u'~');
+                         out << part.value("FileName").toString().simplified() << "\n\n"
+                             << fence << '\n'
+                             << body << (body.endsWith('\n') ? "" : "\n") << fence << "\n\n";
+                     }
+                 }
+             });
+    if (!wroteTitle)
+        throw std::runtime_error("Conversation no longer exists");
+    out.flush();
+    if (out.status() != QTextStream::Ok || !output.commit())
+        throw std::runtime_error("Cannot export conversation");
 }
 void Workspace::reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
                       const std::atomic_bool &stop, const Delta &delta) {
