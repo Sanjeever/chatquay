@@ -4,6 +4,7 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #elif defined(Q_OS_MACOS)
+#import <AppKit/NSAccessibility.h>
 #import <AppKit/NSWorkspace.h>
 #endif
 
