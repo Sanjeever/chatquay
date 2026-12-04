@@ -24,6 +24,7 @@ ApplicationWindow {
     palette.placeholderText: Theme.muted
     property var chat: backend.current
     property int editing: -1
+    property var savedDraft: null
     property var attachments: []
     property bool following: true
     function scrollToLatest() {
@@ -61,24 +62,36 @@ ApplicationWindow {
         composer.focusEditor()
     }
     function submit(regenerate = false, seq = editing) {
-        backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
-                     modelChoice.providerId, modelChoice.modelId, modelChoice.assistantId, seq, regenerate)
+        const send = () => backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
+                                        modelChoice.providerId, modelChoice.modelId, modelChoice.assistantId, seq, regenerate)
+        if (!regenerate && seq >= 0 && backend.hasMessagesAfter(seq))
+            confirmAction(qsTr("Edit and replace subsequent messages?"), send)
+        else send()
+    }
+    function beginEdit(seq, value, files) {
+        if (editing < 0) savedDraft = {text: composer.text, files: attachments}
+        editing = seq
+        composer.text = value
+        attachments = Array.from(files)
+        composer.focusEditor()
     }
     function clearDraft() {
         editing = -1
-        attachments = []
-        composer.text = ""
+        attachments = savedDraft ? savedDraft.files : []
+        composer.text = savedDraft ? savedDraft.text : ""
+        savedDraft = null
     }
     function switchDraft() {
         const id = chat.id || ""
         if (id === activeId) return
         if (activeId && (composer.text || attachments.length || editing >= 0))
-            drafts[activeId] = {text: composer.text, files: attachments, editing: editing}
+            drafts[activeId] = {text: composer.text, files: attachments, editing: editing, saved: savedDraft}
         else delete drafts[activeId]
         const draft = drafts[id]
         composer.text = draft ? draft.text : ""
         attachments = draft ? draft.files : []
         editing = draft ? draft.editing : -1
+        savedDraft = draft ? draft.saved : null
         activeId = id
     }
     Connections {
@@ -228,13 +241,7 @@ ApplicationWindow {
                         canAnswer: author === 1 && !backend.hasNewer && index === thread.count - 1 && !backend.generating
                         onForkRequested: seq => backend.forkChat(seq, qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")))
                         onAnswerRequested: win.submit(true, -1)
-                        onEditRequested: (seq, value) => {
-                            win.confirmAction(qsTr("Edit and replace subsequent messages?"), () => {
-                                win.editing = seq
-                                composer.text = value
-                                composer.focusEditor()
-                            })
-                        }
+                        onEditRequested: (seq, value, files) => win.beginEdit(seq, value, files)
                         onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
                         onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
                     }

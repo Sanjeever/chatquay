@@ -61,7 +61,8 @@ Rectangle {
                         framed: true
                         implicitHeight: 28
                         glyph: "close"
-                        text: modelData.image !== undefined ? qsTr("Screenshot.png") : decodeURIComponent(String(modelData).split("/").pop())
+                        text: modelData.partIndex !== undefined ? modelData.name || qsTr("Image %1").arg(index + 1)
+                              : modelData.image !== undefined ? qsTr("Screenshot.png") : decodeURIComponent(String(modelData).split("/").pop())
                         hint: qsTr("Remove attachment")
                         onClicked: box.removeRequested(index)
                     }

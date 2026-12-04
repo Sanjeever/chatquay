@@ -47,6 +47,10 @@ private slots:
             {"type", "image"}, {"MediaType", "image/png"}, {"DataUri", "data:image/png;base64,AQ=="}}};
         w.prepareTurn(imageChat, provider, "m", {}, image, -1);
         QCOMPARE(w.db.page(imageChat, 10, 1).size(), 1);
+        w.prepareTurn(imageChat, provider, "m", {}, {}, 0, QList<int>{0});
+        QCOMPARE(w.db.page(imageChat, 10, 1).first().value("content_json").toString(), compact(image));
+        w.prepareTurn(imageChat, provider, "m", {}, compose("Without image", {}), 0, QList<int>{});
+        QCOMPARE(w.db.page(imageChat, 10, 1).first().value("content_json").toString(), compact(compose("Without image", {})));
         auto source = w.db.createChat();
         w.prepareTurn(source, provider, "first", a, image, -1);
         w.db.append(source, 2, compose("original", {}), "first");

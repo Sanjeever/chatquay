@@ -4,6 +4,10 @@
 <context>
     <name>Composer</name>
     <message>
+        <source>Image %1</source>
+        <translation>图片 %1</translation>
+    </message>
+    <message>
         <source>Add provider</source>
         <translation>添加服务商</translation>
     </message>

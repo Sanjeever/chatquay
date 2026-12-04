@@ -9,6 +9,7 @@ FocusScope {
     required property string thought
     required property string toolDetails
     required property var documents
+    required property var attachmentRefs
     required property var images
     required property int sequence
     required property bool streaming
@@ -24,7 +25,7 @@ FocusScope {
     }
     onStreamingChanged: if (streaming) keepPlain = !following
     property bool canAnswer
-    signal editRequested(int seq, string value)
+    signal editRequested(int seq, string value, var files)
     signal regenerateRequested(int seq)
     signal deleteRequested(int seq)
     signal forkRequested(int seq)
@@ -112,7 +113,7 @@ FocusScope {
                         text: qsTr("Edit and resend")
                         visible: row.author === 1
                         height: visible ? implicitHeight : 0
-                        onTriggered: row.editRequested(row.sequence, row.body)
+                        onTriggered: row.editRequested(row.sequence, row.body, row.attachmentRefs)
                     }
                     MenuItem {
                         text: qsTr("Regenerate")

@@ -15,7 +15,8 @@ public:
         Sequence,
         Streaming,
         Tokens,
-        ModelId
+        ModelId,
+        AttachmentRefs
     };
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &idx, int role) const override;
@@ -33,6 +34,7 @@ private:
         qint64 sequence{};
         QString body, thought, tools, modelId;
         QStringList images, documents;
+        QVariantList attachmentRefs;
         int tokens{};
         bool live{};
     };

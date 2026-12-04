@@ -8,7 +8,8 @@ qint64 MessageModel::firstSequence() const {
 QHash<int, QByteArray> MessageModel::roleNames() const {
     return {{Author, "author"},     {Body, "body"},           {Thought, "thought"},
             {Tools, "toolDetails"}, {Images, "images"},       {Documents, "documents"},
-            {Sequence, "sequence"}, {Streaming, "streaming"}, {Tokens, "tokens"}, {ModelId, "replyModel"}};
+            {Sequence, "sequence"}, {Streaming, "streaming"}, {Tokens, "tokens"}, {ModelId, "replyModel"},
+            {AttachmentRefs, "attachmentRefs"}};
 }
 QVariant MessageModel::data(const QModelIndex &idx, int role) const {
     if (!idx.isValid() || idx.row() < 0 || idx.row() >= entries.size())
@@ -35,6 +36,8 @@ QVariant MessageModel::data(const QModelIndex &idx, int role) const {
         return e.tokens;
     case ModelId:
         return e.modelId;
+    case AttachmentRefs:
+        return e.attachmentRefs;
     }
     return {};
 }
@@ -46,9 +49,12 @@ void MessageModel::load(cq::Rows rows, LoadMode mode) {
         e.sequence = it->value("sequence").toLongLong();
         e.tokens = it->value("total_tokens").toInt();
         e.modelId = it->value("model_id").toString();
-        for (auto v : it->value("parts").value<QJsonArray>()) {
-            auto p = v.toObject();
+        const auto parts = it->value("parts").value<QJsonArray>();
+        for (qsizetype i = 0; i < parts.size(); ++i) {
+            auto p = parts.at(i).toObject();
             auto type = p.value("type").toString();
+            if (e.role == 1 && (type == "document" || type == "image"))
+                e.attachmentRefs.append(QVariantMap{{"partIndex", i}, {"name", p.value("FileName").toString()}});
             if (type == "text")
                 e.body += p.value("Text").toString();
             if (type == "reasoning")

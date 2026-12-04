@@ -54,6 +54,7 @@ public:
     Q_INVOKABLE void deleteChat(QString id = {});
     Q_INVOKABLE void pinChat(QString id, bool pinned);
     Q_INVOKABLE void truncate(qint64 sequence);
+    Q_INVOKABLE bool hasMessagesAfter(qint64 sequence) const { return newerAvailable || model.lastSequence() > sequence; }
     Q_INVOKABLE void forkChat(qint64 sequence, QString title);
     Q_INVOKABLE void exportMarkdown(QUrl destination);
     Q_INVOKABLE QVariantList clipboardAttachments() const;

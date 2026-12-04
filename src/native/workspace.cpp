@@ -225,7 +225,8 @@ void Workspace::removeProfile(bool provider, const QString &id) {
     });
 }
 Row Workspace::prepareTurn(const QString &chatId, const QString &provider, const QString &model,
-                           const QString &assistant, QJsonArray parts, qint64 replaceFrom) {
+                           const QString &assistant, QJsonArray parts, qint64 replaceFrom,
+                           std::optional<QList<int>> retainedParts) {
     Row chat;
     db.transaction([&] {
         auto chats = db.query("select * from conversations where id=?", {chatId});
@@ -256,13 +257,27 @@ Row Workspace::prepareTurn(const QString &chatId, const QString &provider, const
         if (db.query("select id from providers where id=?", {chat.value("provider_id")}).isEmpty())
             throw std::runtime_error("Configured provider is missing");
         if (replaceFrom >= 0) {
-            bool regenerate = parts.isEmpty();
+            bool regenerate = parts.isEmpty() && !retainedParts;
             auto old = db.query(
                 "select content_json from messages where conversation_id=? and sequence=? and role=?",
                 {chatId, replaceFrom, regenerate ? 2 : 1});
             if (old.isEmpty())
                 throw std::runtime_error("Message no longer exists");
-            if (!regenerate) {
+            if (retainedParts) {
+                const auto original = parseArray(old.first().value("content_json").toString());
+                int insertAt = !parts.isEmpty() && parts.first().toObject().value("type") == "text" ? 1 : 0;
+                for (const auto index : *retainedParts) {
+                    if (index < 0 || index >= original.size())
+                        throw std::runtime_error("Unsupported attachment");
+                    const auto part = original.at(index);
+                    const auto type = part.toObject().value("type");
+                    if (type != "image" && type != "document")
+                        throw std::runtime_error("Unsupported attachment");
+                    parts.insert(insertAt++, part);
+                }
+                if (parts.isEmpty())
+                    throw std::runtime_error("Message is empty");
+            } else if (!regenerate) {
                 for (auto v : parseArray(old.first().value("content_json").toString())) {
                     auto type = v.toObject().value("type");
                     if (type == "image" || type == "document")

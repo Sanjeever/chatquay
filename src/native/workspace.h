@@ -1,6 +1,7 @@
 #pragma once
 #include "generation.h"
 #include <QUrl>
+#include <optional>
 namespace cq {
 struct WorkspaceState {
     Rows chats, providers, assistants;
@@ -22,7 +23,8 @@ public:
     void savePreferences(const Row &draft, const QString &searchKey);
     void removeProfile(bool provider, const QString &id);
     Row prepareTurn(const QString &chatId, const QString &provider, const QString &model,
-                    const QString &assistant, QJsonArray parts, qint64 replaceFrom);
+                    const QString &assistant, QJsonArray parts, qint64 replaceFrom,
+                    std::optional<QList<int>> retainedParts = std::nullopt);
     Store db;
 };
 QJsonArray compose(const QString &text, const QList<QUrl> &files);

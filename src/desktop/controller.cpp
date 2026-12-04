@@ -349,6 +349,16 @@ void Controller::send(QString text, QVariantList files, QString provider, QStrin
     auto id = selected.value("id").toString();
     if (id.isEmpty())
         return;
+    std::optional<QList<int>> retainedParts;
+    if (replaceFrom >= 0 && !regenerate) {
+        retainedParts.emplace();
+        files.removeIf([&](const QVariant &file) {
+            const auto index = file.toMap().value("partIndex");
+            if (index.isValid())
+                retainedParts->append(index.toInt());
+            return index.isValid();
+        });
+    }
     for (auto &file : files) {
         if (auto *pasted = dynamic_cast<ClipboardImage *>(file.toMap().value("image").value<QObject *>()))
             file = pasted->image;
@@ -359,9 +369,9 @@ void Controller::send(QString text, QVariantList files, QString provider, QStrin
     run(
         [=, this](Workspace &w) {
             auto parts = composeDraft(text, files);
-            if (parts.isEmpty() && !regenerate)
+            if (parts.isEmpty() && !regenerate && (!retainedParts || retainedParts->isEmpty()))
                 throw std::runtime_error("Message is empty");
-            auto chat = w.prepareTurn(id, provider, modelId, assistant, parts, replaceFrom);
+            auto chat = w.prepareTurn(id, provider, modelId, assistant, parts, replaceFrom, retainedParts);
             refresh(w, id);
             post([this, chat, regenerate] {
                 replyStarted = true;

@@ -331,6 +331,17 @@ private slots:
         QVERIFY(sentParts.contains("dropped document"));
         QVERIFY(compact(requests[1].value("messages").toArray()).contains("time_zone"));
         QCOMPARE(c.messages()->rowCount(), 2);
+        const auto refs = c.messages()->index(0, 0).data(MessageModel::AttachmentRefs).toList();
+        QCOMPARE(refs.size(), 2);
+        QCOMPARE(refs.last().toMap().value("name").toString(), "notes.txt");
+        composer->setProperty("text", "Draft to restore");
+        root->setProperty("attachments", QVariantList{QUrl::fromLocalFile(document.fileName())});
+        QVERIFY(QMetaObject::invokeMethod(root, "beginEdit", Q_ARG(QVariant, 0),
+                                          Q_ARG(QVariant, QString("What time is it?")), Q_ARG(QVariant, refs)));
+        QCOMPARE(root->property("editing").toInt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(root, "clearDraft"));
+        QCOMPARE(composer->property("text").toString(), "Draft to restore");
+        QCOMPARE(root->property("attachments").toList(), QVariantList{QUrl::fromLocalFile(document.fileName())});
         c.send("Again", {}, id, "example", {}, -1, false);
         QTRY_COMPARE(c.messages()->data(c.messages()->index(3, 0), MessageModel::Body).toString(),
                      "partial answer");
@@ -339,6 +350,8 @@ private slots:
         QTRY_VERIFY(!c.navigating());
         const auto draftChat = c.current().value("id").toString();
         QVERIFY(draftChat != source && !c.generating());
+        QVERIFY(root->findChild<QQuickItem *>("attachButton")->isEnabled());
+        QVERIFY(root->findChild<QQuickItem *>("showActiveReply")->isVisible());
         composer->setProperty("text", "A separate draft");
         QSignalSpy found(&c, &Controller::searchFinished);
         c.search("Again", 0);
