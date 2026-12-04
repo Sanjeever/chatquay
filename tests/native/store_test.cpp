@@ -38,13 +38,23 @@ private slots:
         {
             Store s(file);
             s.query("insert into settings values('keep','old')");
-            s.query("delete from __EFMigrationsHistory where MigrationId like '%ContextTokenLimit'");
+            const auto chat = s.createChat();
+            s.append(chat, 1, {QJsonObject{{"type", "text"}, {"Text", "检查 history_id"}}});
+            s.query("drop trigger index_message_insert");
+            s.query("drop trigger index_message_update");
+            s.query("drop table message_bodies");
+            s.query("drop index ix_conversation_history");
+            s.query("alter table conversations drop column pinned");
+            s.query("delete from __EFMigrationsHistory where MigrationId >= '20261203085330'");
             s.query("alter table conversations drop column context_token_limit");
             s.query("alter table assistants drop column context_token_limit");
         }
         Store s(file);
         QCOMPARE(s.settings().value("keep"), "old");
-        QCOMPARE(s.query("select * from __EFMigrationsHistory").size(), 3);
+        QCOMPARE(s.query("select * from __EFMigrationsHistory").size(), 4);
+        QCOMPARE(s.search("检查", 10).size(), 1);
+        QCOMPARE(s.search("HISTORY_ID", 10).size(), 1);
+        QCOMPARE(s.search("history%d", 10).size(), 0);
         s.query("select context_token_limit from assistants");
     }
 };

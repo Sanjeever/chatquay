@@ -22,6 +22,9 @@ public:
     Rows query(const QString &sql, const QVariantList &args = {});
     void transaction(const std::function<void()> &work);
     Rows page(const QString &chat, qint64 before, int limit);
+    Rows after(const QString &chat, qint64 sequence, int limit);
+    Rows chatSummaries(int limit, const Row &cursor = {});
+    Rows search(const QString &term, int limit, int offset = 0);
     QString createChat();
     Row append(const QString &chat, int role, const QJsonArray &parts, const QString &model = {},
                const Row &usage = {});
