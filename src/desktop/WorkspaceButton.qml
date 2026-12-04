@@ -22,11 +22,15 @@ AbstractButton {
     background: Rectangle {
         radius: 8
         color: control.primary && !control.enabled ? Theme.hover
-              : control.primary ? (control.hovered ? Theme.accentHover : Theme.accent)
-              : control.selected ? Theme.selected : control.down || control.hovered ? Theme.hover
+              : control.primary ? (control.down ? Theme.accentPressed : control.hovered ? Theme.accentHover : Theme.accent)
+              : control.down || control.selected ? Theme.selected : control.hovered ? Theme.hover
               : control.framed ? Theme.surface : "transparent"
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
         border.color: control.visualFocus ? Theme.accent : Theme.line
+        Behavior on color {
+            enabled: control.enabled && !control.down && Qt.styleHints.useHoverEffects
+            ColorAnimation { duration: 90 }
+        }
     }
     contentItem: Item {
         Row {
