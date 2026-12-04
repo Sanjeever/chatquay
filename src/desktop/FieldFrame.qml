@@ -8,5 +8,5 @@ Rectangle {
     radius: 6
     color: Theme.canvas
     border.width: focused ? 2 : 1
-    border.color: focused ? Theme.ink : hovered ? Theme.strongLine : Theme.line
+    border.color: focused ? Theme.ink : hovered ? Theme.hoverLine : Theme.line
 }

@@ -73,7 +73,7 @@ FocusScope {
         }
         width: column.width + 28
         radius: 10
-        color: Theme.sidebar
+        color: Theme.userMessage
     }
     ChatButton {
         anchors { right: bubble.left; rightMargin: 4; verticalCenter: bubble.verticalCenter }
