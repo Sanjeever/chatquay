@@ -21,6 +21,7 @@
     {
       "name": "dev",
       "configurePreset": "dev",
+      "environment": { "PATH": "${sourceDir}/build/dev${pathListSep}$penv{PATH}" },
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" }
     }

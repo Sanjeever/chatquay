@@ -8,13 +8,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             arch: clang_64
           - os: windows-2022
             arch: win64_msvc2022_64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -22,19 +30,12 @@ jobs:
           modules: qtimageformats
           cache: true
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: pnpm configure
       - name: Build
-        run: cmake --build build --config Release --parallel 3
+        run: pnpm build --parallel 3
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: pnpm test
       - name: Stage runtime
-        run: cmake --install build --config Release --prefix dist
-      - name: Run installed Windows application
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $app = Start-Process -FilePath dist/bin/ChatQuay.exe -ArgumentList '--smoke-test' -Wait -PassThru
-          exit $app.ExitCode
-      - name: Run installed macOS application
-        if: runner.os == 'macOS'
-        run: dist/ChatQuay.app/Contents/MacOS/ChatQuay --smoke-test
+        run: pnpm stage
+      - name: Run installed application
+        run: pnpm smoke
