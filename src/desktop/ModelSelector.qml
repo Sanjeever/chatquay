@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Fusion
+import QtQuick.Controls
 import QtQuick.Layouts
 
 WorkspaceButton {
@@ -19,7 +19,6 @@ WorkspaceButton {
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
     framed: true
-    showChevron: true
     selected: picker.visible
     onClicked: picker.open()
     FontMetrics { id: metrics; font.pixelSize: 13 }
@@ -89,7 +88,6 @@ WorkspaceButton {
         }
         onOpened: if (!manual) filter.forceActiveFocus()
         Overlay.modal: Item {}
-        background: PopupSurface {}
         contentItem: ColumnLayout {
             spacing: 8
             Label {
@@ -109,8 +107,6 @@ WorkspaceButton {
                 visible: !picker.manual
                 Layout.fillWidth: true
                 placeholderText: qsTr("Search models or providers")
-                leftPadding: 34
-                Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; name: "search"; ink: Theme.muted }
                 onTextChanged: options.currentIndex = 0
                 Keys.onDownPressed: if (options.currentIndex + 1 < options.count) options.incrementCurrentIndex()
                 Keys.onUpPressed: if (options.currentIndex > 0) options.decrementCurrentIndex()
@@ -143,10 +139,10 @@ WorkspaceButton {
                         topPadding: 6
                         bottomPadding: 3
                     }
-                    PopupRow {
+                    ItemDelegate {
                         width: parent.width
                         text: modelData.id
-                        current: modelData.id === button.modelId && modelData.provider.id === button.providerId
+                        checked: modelData.id === button.modelId && modelData.provider.id === button.providerId
                         highlighted: options.currentIndex === index
                         onHoveredChanged: if (hovered) options.currentIndex = index
                         onClicked: button.selectModel(modelData.provider, modelData.id)

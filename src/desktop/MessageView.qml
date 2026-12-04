@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Fusion
+import QtQuick.Controls
 import QtQuick.Layouts
 
 FocusScope {
@@ -101,7 +101,7 @@ FocusScope {
                 onTriggered: row.regenerateRequested(row.sequence)
             }
             PopupRow { glyph: "chat"; text: qsTr("New conversation from here"); onTriggered: row.forkRequested(row.sequence) }
-            PopupRow { glyph: "trash"; destructive: true; text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
+            PopupRow { glyph: "trash"; text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
         }
     }
     ColumnLayout {
@@ -127,7 +127,7 @@ FocusScope {
             glyph: checked ? "chevron" : "right"
             text: qsTr("Reasoning")
             implicitHeight: 28
-            foreground: Theme.muted
+
         }
         TextEdit {
             visible: reasoning.visible && reasoning.checked
@@ -229,7 +229,7 @@ FocusScope {
                         glyphSize: 14
                         glyph: "copy"
                         hint: formattedText.objectSource ? qsTr("Copy source") : qsTr("Copy code block")
-                        foreground: Theme.muted
+
                         onClicked: backend.copyText(formattedText.objectSource || renderer.codeAt(formattedText.textDocument, position))
                     }
                     property ActionMenu codeMenu
@@ -307,7 +307,7 @@ FocusScope {
             glyph: checked ? "chevron" : "right"
             text: qsTr("Tools")
             implicitHeight: 28
-            foreground: Theme.muted
+
         }
         TextEdit {
             visible: tools.visible && tools.checked
@@ -329,14 +329,14 @@ FocusScope {
                 glyphSize: 14
                 implicitHeight: 30
                 hint: qsTr("Copy")
-                foreground: Theme.muted
+
                 onClicked: backend.copyText(row.body)
             }
             WorkspaceButton {
                 visible: !row.streaming
                 enabled: !backend.busy
                 glyph: "more"
-                foreground: Theme.muted
+
                 implicitHeight: 30
                 hint: qsTr("Message actions")
                 selected: !!row.actionsMenu?.visible

@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Fusion
+import QtQuick.Controls
 import QtQuick.Layouts
 
 Sheet {
@@ -46,6 +46,7 @@ Sheet {
             context_token_limit: context.text
         };
     }
+    standardButtons: Dialog.NoButton
     modal: true
     title: record.id ? (isProvider ? qsTr("Edit provider") : qsTr("Edit assistant")) : (isProvider ? qsTr("Add provider") : qsTr("Add assistant"))
     onClosed: key.clear()
@@ -125,7 +126,6 @@ Sheet {
                     checkable: true
                     glyph: checked ? "chevron" : "right"
                     text: qsTr("Advanced options")
-                    foreground: Theme.muted
                 }
                 GridLayout {
                     visible: advanced.checked

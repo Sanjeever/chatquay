@@ -25,7 +25,11 @@ int main(int argc, char **argv) {
         return 5;
 #endif
     app.setApplicationVersion("0.3.0");
-    QQuickStyle::setStyle("Fusion");
+#ifdef Q_OS_WIN
+    QQuickStyle::setStyle("FluentWinUI3");
+#elif defined(Q_OS_MACOS)
+    QQuickStyle::setStyle("macOS");
+#endif
     std::unique_ptr<QTemporaryDir> scratch;
     if (app.arguments().contains("--smoke-test"))
         scratch = std::make_unique<QTemporaryDir>();

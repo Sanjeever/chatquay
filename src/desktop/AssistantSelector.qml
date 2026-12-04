@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Fusion
+import QtQuick.Controls
 
 Choice {
     objectName: "assistantSelector"
@@ -12,17 +12,10 @@ Choice {
     currentIndex: model.findIndex(a => a.id === assistantId)
     displayText: model[currentIndex]?.name ?? qsTr("Saved assistant")
     enabled: !locked && !backend.navigating
-    implicitHeight: 34
-    minimumPopupWidth: 200
-    leftPadding: 34
-    font.pixelSize: 13
     Accessible.name: qsTr("Assistant") + " · " + displayText
     ToolTip.visible: hovered
     ToolTip.text: Accessible.name
     ToolTip.delay: 450
-    indicator.visible: !locked
-    rightPadding: locked ? 12 : 28
-    Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; name: "person"; ink: Theme.muted }
 
     function sync() {
         if (locked) {

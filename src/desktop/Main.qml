@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Fusion
+import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
@@ -12,16 +12,6 @@ ApplicationWindow {
     visible: true
     title: "ChatQuay"
     color: Theme.canvas
-    font.pixelSize: 14
-    palette.window: Theme.canvas
-    palette.windowText: Theme.ink
-    palette.base: Theme.surface
-    palette.text: Theme.ink
-    palette.button: Theme.surface
-    palette.buttonText: Theme.ink
-    palette.highlight: Theme.accent
-    palette.highlightedText: Theme.accentText
-    palette.placeholderText: Theme.muted
     property var chat: backend.current
     property int editing: -1
     property var savedDraft: null
@@ -205,7 +195,6 @@ ApplicationWindow {
                             }
                             PopupRow {
                                 glyph: "trash"
-                                destructive: true
                                 text: qsTr("Delete conversation")
                                 onTriggered: win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat())
                             }

@@ -17,12 +17,14 @@ find_package(Qt6 REQUIRED COMPONENTS Concurrent)
 target_sources(chatquay_ui PRIVATE mermaiddiagram.cpp)
 target_link_libraries(chatquay_ui PRIVATE Qt6::Concurrent Qt6::Svg)
 set_source_files_properties(Errors.qml Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+file(GLOB workspace_icons CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "icons/*.svg")
 qt_add_qml_module(chatquay_ui URI ChatQuay VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ChatQuay
+    RESOURCES ${workspace_icons}
     SOURCES markdown.h markdown.cpp
     QML_FILES Main.qml MessageView.qml MessageHistory.qml SettingsDialog.qml ProfileDialog.qml Errors.qml
         Theme.qml Glyph.qml WorkspaceButton.qml Sidebar.qml AssistantSelector.qml ModelSelector.qml Composer.qml
-        Sheet.qml Field.qml NotesField.qml Choice.qml HistorySearch.qml PopupSurface.qml ActionMenu.qml PopupRow.qml)
+        Sheet.qml Field.qml NotesField.qml Choice.qml HistorySearch.qml ActionMenu.qml PopupRow.qml)
 target_include_directories(chatquay_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(chatquay_ui PUBLIC chatquay_core Qt6::Quick Qt6::QuickControls2)
 qt_add_executable(ChatQuay MACOSX_BUNDLE WIN32 main.cpp)
@@ -76,7 +78,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     if(APPLE)
         # Deploy the SQLite driver and OS TLS backend without pulling in third-party database clients.
         set(mac_plugins platforms/libqcocoa.dylib sqldrivers/libqsqlite.dylib
-            tls/libqsecuretransportbackend.dylib imageformats/libqgif.dylib
+            tls/libqsecuretransportbackend.dylib imageformats/libqsvg.dylib imageformats/libqgif.dylib
             imageformats/libqjpeg.dylib imageformats/libqwebp.dylib)
         file(GLOB reachability RELATIVE "${qt_data_root}/plugins" "${qt_data_root}/plugins/networkinformation/libq*network*.dylib")
         list(APPEND mac_plugins ${reachability})

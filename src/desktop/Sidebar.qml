@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Fusion
+import QtQuick.Controls
 import QtQuick.Layouts
 
 Rectangle {
@@ -25,7 +25,6 @@ Rectangle {
         PopupRow { glyph: "edit"; text: qsTr("Rename"); onTriggered: rail.renameRequested(actions.chat.id, actions.chat.title) }
         PopupRow {
             glyph: "trash"
-            destructive: true
             text: qsTr("Delete conversation")
             enabled: actions.chat.id !== backend.generatingChat
             onTriggered: rail.deleteRequested(actions.chat.id)
@@ -53,7 +52,7 @@ Rectangle {
         WorkspaceButton {
             Layout.fillWidth: true
             implicitHeight: 38
-            alignLeft: true
+
             framed: true
             glyph: "compose"
             text: qsTr("New conversation")
@@ -63,7 +62,7 @@ Rectangle {
         }
         WorkspaceButton {
             Layout.fillWidth: true
-            alignLeft: true
+
             glyph: "search"
             text: qsTr("Search conversations")
             hint: Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K"
@@ -154,7 +153,7 @@ Rectangle {
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 8; Layout.bottomMargin: 8 }
         WorkspaceButton {
             Layout.fillWidth: true
-            alignLeft: true
+
             glyph: "settings"
             text: qsTr("Settings")
             enabled: !backend.busy
