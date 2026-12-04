@@ -302,7 +302,7 @@ void Controller::send(QString text, QList<QUrl> files, QString provider, QString
 }
 void Controller::restoreReply() {
     if (replyStarted && generating() && !replyFinished) {
-        model.startReply();
+        model.startReply(selected.value("model_id").toString());
         model.delta(liveText, liveThought);
     }
 }

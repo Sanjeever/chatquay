@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Fusion
 import QtQuick.Layouts
 
-Item {
+FocusScope {
     id: row
     required property int author
     required property string body
@@ -13,6 +13,8 @@ Item {
     required property int sequence
     required property bool streaming
     required property int tokens
+    required property string replyModel
+    HoverHandler { id: rowHover }
     property bool highlighted
     property bool canAnswer
     signal editRequested(int seq, string value)
@@ -75,7 +77,10 @@ Item {
                 }
             }
             Label {
-                text: row.outgoing ? qsTr("You") : row.author === 2 ? qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
+                text: row.outgoing ? qsTr("You") : row.author === 2 ? row.replyModel || qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
+                textFormat: Text.PlainText
+                Layout.maximumWidth: row.width * 0.72
+                elide: Text.ElideMiddle
                 font.weight: Font.DemiBold
                 font.pixelSize: 13
                 color: row.outgoing ? Theme.accent : Theme.ink
@@ -243,12 +248,22 @@ Item {
             spacing: 8
             WorkspaceButton {
                 visible: !row.streaming
+                opacity: rowHover.hovered || row.activeFocus ? 1 : 0
                 glyph: "copy"
                 glyphSize: 14
                 implicitHeight: 25
                 hint: qsTr("Copy")
                 foreground: Theme.muted
                 onClicked: backend.copyText(row.body)
+            }
+            WorkspaceButton {
+                visible: !row.streaming && row.author === 2
+                opacity: rowHover.hovered || row.activeFocus ? 1 : 0
+                enabled: !backend.busy
+                glyph: "retry"
+                implicitHeight: 25
+                hint: qsTr("Regenerate")
+                onClicked: row.regenerateRequested(row.sequence)
             }
             Label {
                 visible: row.streaming || row.tokens > 0

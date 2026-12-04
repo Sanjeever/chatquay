@@ -291,8 +291,20 @@
         <translation>服务商</translation>
     </message>
     <message>
-        <source>Model</source>
-        <translation>模型</translation>
+        <source>Search models or providers</source>
+        <translation>搜索模型或服务商</translation>
+    </message>
+    <message>
+        <source>Enter model ID</source>
+        <translation>手动输入模型 ID</translation>
+    </message>
+    <message>
+        <source>Model ID</source>
+        <translation>模型 ID</translation>
+    </message>
+    <message>
+        <source>Use model</source>
+        <translation>使用模型</translation>
     </message>
 </context>
 <context>

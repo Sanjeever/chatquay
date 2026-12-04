@@ -60,6 +60,50 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         QCOMPARE(composer->property("text").toString(), "An unfinished thought");
     }
+    void forkModelSelection() {
+        QTemporaryDir dir;
+        const auto file = dir.filePath("app.db");
+        QString source, original, alternative;
+        {
+            Workspace w(file);
+            for (const auto &name : {"Alpha", "Beta"})
+                w.saveProvider({{"name", name}, {"default_model", "shared"}, {"base_url", "http://localhost/v1"},
+                                {"provider_type", "openai-compatible"}}, {});
+            const auto providers = w.state().providers;
+            original = providers.first().value("id").toString();
+            alternative = providers.last().value("id").toString();
+            source = w.db.createChat();
+            w.prepareTurn(source, original, "shared", {}, compose("Question", {}), -1);
+        }
+        Controller c(file);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        c.open();
+        QTRY_VERIFY(!c.busy());
+        c.selectChat(source);
+        QTRY_VERIFY(!c.busy());
+        c.forkChat(0, "Beta branch");
+        QTRY_VERIFY(!c.busy());
+        auto selector = win->findChild<QQuickItem *>("modelSelector");
+        QVERIFY(selector);
+        QTRY_COMPARE(selector->property("providerId").toString(), original);
+        QVERIFY(QMetaObject::invokeMethod(selector, "click"));
+        auto filter = win->findChild<QQuickItem *>("modelQuery");
+        QVERIFY(filter);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        filter->setProperty("text", "Beta");
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_COMPARE(selector->property("providerId").toString(), alternative);
+        QCOMPARE(selector->property("modelId").toString(), "shared");
+        Workspace reopened(file);
+        auto fork = c.current().value("id").toString();
+        reopened.prepareTurn(fork, alternative, "shared", {}, {}, -1);
+        QCOMPARE(reopened.db.query("select provider_id from conversations where id=?", {fork}).first().value("provider_id"), alternative);
+        QCOMPARE(reopened.db.query("select provider_id from conversations where id=?", {source}).first().value("provider_id"), original);
+    }
     void historyScene() {
         QTemporaryDir dir;
         auto path = dir.filePath("chatquay.db");

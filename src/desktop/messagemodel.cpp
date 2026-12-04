@@ -8,7 +8,7 @@ qint64 MessageModel::firstSequence() const {
 QHash<int, QByteArray> MessageModel::roleNames() const {
     return {{Author, "author"},     {Body, "body"},           {Thought, "thought"},
             {Tools, "toolDetails"}, {Images, "images"},       {Documents, "documents"},
-            {Sequence, "sequence"}, {Streaming, "streaming"}, {Tokens, "tokens"}};
+            {Sequence, "sequence"}, {Streaming, "streaming"}, {Tokens, "tokens"}, {ModelId, "replyModel"}};
 }
 QVariant MessageModel::data(const QModelIndex &idx, int role) const {
     if (!idx.isValid() || idx.row() < 0 || idx.row() >= entries.size())
@@ -33,6 +33,8 @@ QVariant MessageModel::data(const QModelIndex &idx, int role) const {
         return e.live;
     case Tokens:
         return e.tokens;
+    case ModelId:
+        return e.modelId;
     }
     return {};
 }
@@ -43,6 +45,7 @@ void MessageModel::load(cq::Rows rows, LoadMode mode) {
         e.role = it->value("role").toInt();
         e.sequence = it->value("sequence").toLongLong();
         e.tokens = it->value("total_tokens").toInt();
+        e.modelId = it->value("model_id").toString();
         for (auto v : it->value("parts").value<QJsonArray>()) {
             auto p = v.toObject();
             auto type = p.value("type").toString();
@@ -79,10 +82,11 @@ void MessageModel::load(cq::Rows rows, LoadMode mode) {
         endResetModel();
     }
 }
-void MessageModel::startReply() {
+void MessageModel::startReply(const QString &modelId) {
     Entry e;
     e.role = 2;
     e.live = true;
+    e.modelId = modelId;
     beginInsertRows({}, entries.size(), entries.size());
     entries.append(e);
     endInsertRows();
