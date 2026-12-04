@@ -29,6 +29,8 @@ qt_add_resources(ChatQuay qt_catalogs PREFIX /i18n BASE "${qt_catalogs}"
     FILES "${qt_catalogs}/qtbase_zh_CN.qm" "${qt_catalogs}/qtdeclarative_zh_CN.qm")
 set_target_properties(ChatQuay PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER io.chatquay.desktop
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION} MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+# Qt's deployment helper needs an absolute prefix when writing qt.conf.
+install(CODE [[cmake_path(ABSOLUTE_PATH CMAKE_INSTALL_PREFIX NORMALIZE)]])
 install(TARGETS ChatQuay BUNDLE DESTINATION . RUNTIME DESTINATION bin)
 if(APPLE)
     set(notice_dir ChatQuay.app/Contents/Resources)
