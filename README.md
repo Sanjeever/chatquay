@@ -37,6 +37,11 @@ Keep the installed directory together. It includes the Qt libraries, platform pl
 
 Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. Math and Mermaid source remain readable as text. The history list loads the newest 32 messages and fetches older pages on demand.
 
+- Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text. Use the arrow keys and Enter to jump to a result. Use the sidebar row menu to pin, rename or delete a conversation.
+- One reply can run at a time. Browse history, search or write another draft while waiting. Return to the conversation with the progress indicator to watch or stop the reply.
+- Choose **New conversation from here** on a message to copy its history and attachments through that point. Search models by name or provider in the header. When branching from a question, choose a model and click **Answer with selected model**.
+- Drop local files into the composer or paste a screenshot. Right-click a code block to copy it. **Export Markdown** in the conversation menu saves the full transcript with document contents and embedded images. Reasoning and tool traces stay in the local database.
+
 ## Tools and preferences
 
 The time tool works locally. Web search supports Tavily and Brave. Enable a local MCP server by entering its executable and arguments, one per line. A user-initiated generation starts the configured stdio process, discovers its tools and can call them automatically for up to eight rounds. Tool results are available during that generation. Later turns use conversation text and attachments.
