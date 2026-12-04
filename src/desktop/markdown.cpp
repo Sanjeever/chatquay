@@ -89,40 +89,43 @@ QString Markdown::codeAt(QQuickTextDocument *view, int position) const {
     if (!doc) return {};
     auto block = doc->findBlock(position);
     if (!codeBlock(block)) return {};
-    auto language = block.blockFormat().stringProperty(QTextFormat::BlockCodeLanguage);
-    const auto fence = block.blockFormat().stringProperty(QTextFormat::BlockCodeFence);
-    // Qt records the language on every paragraph. Tag the opening fence in a scratch
-    // document to distinguish consecutive snippets, including two with the same language.
+    int target = 0;
+    for (auto prior = block.previous(); prior.isValid(); prior = prior.previous())
+        if (codeBlock(prior)) ++target;
+
+    // Qt flattens adjacent fences with the same language. In a scratch document, put
+    // a marker after each possible closing fence. Qt treats it as prose after a real
+    // close, and as a disposable code line if the fence was an opener or literal.
+    const QString marker = QStringLiteral("cq") + QUuid::createUuid().toString(QUuid::Id128);
+    static const QRegularExpression fenceLine(QStringLiteral(R"((^|\n)([ \t>]*)(?:`{3,}|~{3,})[ \t]*\r?(?=\n|$))"));
+    auto fences = fenceLine.globalMatch(doc->source);
+    const QStringView source(doc->source);
+    QString marked;
+    qsizetype start = 0;
+    while (fences.hasNext()) {
+        const auto match = fences.next();
+        const auto end = match.capturedEnd();
+        marked += source.sliced(start, end - start);
+        marked += '\n';
+        marked += match.capturedView(2);
+        marked += marker;
+        start = end;
+    }
+    marked += source.sliced(start);
     MessageDocument probe(nullptr);
     probe.setLayoutEnabled(false);
-    if (!fence.isEmpty()) {
-        const QRegularExpression delimiter(QRegularExpression::escape(fence) + "{3,}([^\r\n]*)");
-        auto candidates = delimiter.globalMatch(doc->source);
-        const QString tag = QStringLiteral("cq-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-        while (candidates.hasNext()) {
-            const auto hit = candidates.next();
-            const auto info = hit.captured(1).simplified().section(' ', 0, 0);
-            if (info != language) continue;
-            QString marked = doc->source;
-            marked.insert(hit.capturedStart(1), tag + ' ');
-            probe.setMarkdown(marked, {QTextDocument::MarkdownDialectGitHub, QTextDocument::MarkdownNoHTML});
-            auto tagged = probe.findBlock(position);
-            if (tagged.blockFormat().stringProperty(QTextFormat::BlockCodeLanguage) == tag) {
-                block = tagged;
-                language = tag;
-                break;
-            }
+    probe.setMarkdown(marked, {QTextDocument::MarkdownDialectGitHub, QTextDocument::MarkdownNoHTML});
+    QStringList lines;
+    int ordinal = 0;
+    bool selected = false;
+    for (auto part = probe.begin(); part.isValid(); part = part.next()) {
+        if (!codeBlock(part)) {
+            if (selected) break;
+            lines.clear();
+        } else if (part.text().trimmed() != marker) {
+            lines.append(part.text());
+            if (ordinal++ == target) selected = true;
         }
     }
-    const auto same = [&](const QTextBlock &other) {
-        return codeBlock(other) && other.blockFormat().stringProperty(QTextFormat::BlockCodeFence) == fence &&
-               other.blockFormat().stringProperty(QTextFormat::BlockCodeLanguage) == language;
-    };
-    while (same(block.previous())) block = block.previous();
-    QStringList lines;
-    do {
-        lines.append(block.text());
-        block = block.next();
-    } while (same(block));
-    return lines.join('\n').replace(QChar::LineSeparator, u'\n');
+    return selected ? lines.join('\n').replace(QChar::LineSeparator, u'\n') : QString{};
 }
