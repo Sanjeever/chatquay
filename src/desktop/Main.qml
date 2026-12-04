@@ -26,6 +26,12 @@ ApplicationWindow {
     property int editing: -1
     property var attachments: []
     property bool following: true
+    function scrollToLatest() {
+        if (following && !backend.hasNewer && thread.count) {
+            thread.forceLayout()
+            thread.positionViewAtEnd()
+        }
+    }
     property var pendingAction
     property int highlightedSequence: -1
     property string renameId
@@ -73,12 +79,17 @@ ApplicationWindow {
         function onJumpToLatest() {
             win.highlightedSequence = -1
             win.following = true;
-            Qt.callLater(thread.positionViewAtEnd);
+            Qt.callLater(win.scrollToLatest)
         }
         function onLocated(index, sequence) {
             win.following = false
             win.highlightedSequence = sequence
-            Qt.callLater(() => thread.positionViewAtIndex(index, ListView.Center))
+            Qt.callLater(() => {
+                if (win.highlightedSequence === sequence) {
+                    thread.forceLayout()
+                    thread.positionViewAtIndex(index, ListView.Center)
+                }
+            })
             highlightTimer.restart()
         }
         function onAcceptedTurn(consumedDraft) {
@@ -122,6 +133,7 @@ ApplicationWindow {
             readonly property real readingWidth: Math.min(760, width - (width > 670 ? 80 : 36))
             Rectangle {
                 id: header
+                z: 1
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 height: 64
                 color: Theme.canvas
@@ -207,16 +219,15 @@ ApplicationWindow {
                     width: workspace.readingWidth
                     visible: count > 0
                     clip: true
+                    layer.enabled: GraphicsInfo.api === GraphicsInfo.Software
                     reuseItems: true
                     spacing: 22
                     topMargin: 20
-                    bottomMargin: 18
                     model: backend.messages
                     ScrollBar.vertical: ScrollBar {}
                     onMovementEnded: win.following = atYEnd
                     onMovementStarted: win.following = false
-                    onContentHeightChanged: if (win.following && backend.generating)
-                        Qt.callLater(positionViewAtEnd)
+                    onContentHeightChanged: if (win.following) Qt.callLater(win.scrollToLatest)
                     header: Item {
                         width: thread.width
                         height: backend.hasOlder ? 42 : 0
@@ -245,12 +256,17 @@ ApplicationWindow {
                         onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
                         onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
                     }
-                    footer: WorkspaceButton {
-                        visible: backend.hasNewer
-                        height: visible ? implicitHeight : 0
-                        enabled: !backend.navigating
-                        text: qsTr("Load later messages")
-                        onClicked: backend.newer()
+                    footer: Item {
+                        width: thread.width
+                        height: later.visible ? later.implicitHeight + 18 : 18
+                        WorkspaceButton {
+                            id: later
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: backend.hasNewer
+                            enabled: !backend.navigating
+                            text: qsTr("Load later messages")
+                            onClicked: backend.newer()
+                        }
                     }
                 }
             }
