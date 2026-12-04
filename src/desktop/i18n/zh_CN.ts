@@ -31,6 +31,10 @@
         <source>Send</source>
         <translation>发送</translation>
     </message>
+    <message>
+        <source>Screenshot.png</source>
+        <translation>截图.png</translation>
+    </message>
 </context>
 <context>
     <name>Errors</name>

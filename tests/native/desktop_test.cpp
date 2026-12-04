@@ -14,6 +14,9 @@
 #include <QTextBlock>
 #include <QJsonDocument>
 #include <QTimer>
+#include <QClipboard>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QtTest>
 Q_IMPORT_QML_PLUGIN(ChatQuayPlugin)
 using namespace cq;
@@ -38,9 +41,15 @@ private slots:
         QVERIFY(editor);
         const auto view = editor->property("textDocument").value<QQuickTextDocument *>();
         Markdown renderer;
-        renderer.render(view, "Intro\n\n```cpp\nint a;\n\nint b;\n```\n```cpp\nint c;\n```\n\n~~~\nplain();\nmore();\n~~~", false);
+        renderer.render(
+            view,
+            "Intro\n\n```cpp\nint a;\n\nint b;\n```\n```cpp\nint c;\n```\n\n~~~\nplain();\nmore();\n~~~",
+            false);
         auto *doc = view->textDocument();
-        for (const auto &entry : QList<QPair<QString, QString>>{{"Intro", ""}, {"int b;", "int a;\n\nint b;"}, {"int c;", "int c;"}, {"more();", "plain();\nmore();"}}) {
+        for (const auto &entry : QList<QPair<QString, QString>>{{"Intro", ""},
+                                                                {"int b;", "int a;\n\nint b;"},
+                                                                {"int c;", "int c;"},
+                                                                {"more();", "plain();\nmore();"}}) {
             auto cursor = doc->find(entry.first);
             QVERIFY(!cursor.isNull());
             QCOMPARE(renderer.codeAt(view, cursor.selectionStart()), entry.second);
@@ -84,8 +93,11 @@ private slots:
         {
             Workspace w(file);
             for (const auto &name : {"Alpha", "Beta"})
-                w.saveProvider({{"name", name}, {"default_model", "shared"}, {"base_url", "http://localhost/v1"},
-                                {"provider_type", "openai-compatible"}}, {});
+                w.saveProvider({{"name", name},
+                                {"default_model", "shared"},
+                                {"base_url", "http://localhost/v1"},
+                                {"provider_type", "openai-compatible"}},
+                               {});
             const auto providers = w.state().providers;
             original = providers.first().value("id").toString();
             alternative = providers.last().value("id").toString();
@@ -118,8 +130,14 @@ private slots:
         Workspace reopened(file);
         auto fork = c.current().value("id").toString();
         reopened.prepareTurn(fork, alternative, "shared", {}, {}, -1);
-        QCOMPARE(reopened.db.query("select provider_id from conversations where id=?", {fork}).first().value("provider_id"), alternative);
-        QCOMPARE(reopened.db.query("select provider_id from conversations where id=?", {source}).first().value("provider_id"), original);
+        QCOMPARE(reopened.db.query("select provider_id from conversations where id=?", {fork})
+                     .first()
+                     .value("provider_id"),
+                 alternative);
+        QCOMPARE(reopened.db.query("select provider_id from conversations where id=?", {source})
+                     .first()
+                     .value("provider_id"),
+                 original);
     }
     void historyScene() {
         QTemporaryDir dir;
@@ -258,12 +276,40 @@ private slots:
         auto *composer = root->findChild<QObject *>("composer");
         auto *sendButton = root->findChild<QObject *>("sendButton");
         QVERIFY(composer && sendButton);
+        auto *win = qobject_cast<QQuickWindow *>(root);
+        auto *editor = qobject_cast<QQuickItem *>(composer);
+        QVERIFY(win && editor);
+        editor->forceActiveFocus();
+        QImage screenshot(8, 8, QImage::Format_RGB32);
+        screenshot.fill(Qt::green);
+        QGuiApplication::clipboard()->setImage(screenshot);
+        QTest::keyClick(win, Qt::Key_V, Qt::ControlModifier);
+        QFile document(dir.filePath("notes.txt"));
+        QVERIFY(document.open(QIODevice::WriteOnly));
+        document.write("dropped document");
+        document.close();
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(document.fileName())});
+        const auto point = editor->mapToScene(QPointF(5, 5)).toPoint();
+        QDragEnterEvent enter(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(win, &enter);
+        QDropEvent drop(point, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(win, &drop);
+        const auto draftFiles = root->property("attachments").value<QJSValue>().toVariant().toList();
+        QCOMPARE(draftFiles.size(), 2);
+        const auto screenshotValue = draftFiles.first().toMap().value("image");
+        QVERIFY(screenshotValue.value<QObject *>());
+        QCOMPARE(draftFiles.last().toUrl(), QUrl::fromLocalFile(document.fileName()));
+        engine.collectGarbage();
         QVERIFY(composer->setProperty("text", "What time is it?"));
         QTRY_VERIFY(sendButton->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(sendButton, "click"));
         QTRY_VERIFY(!c.busy());
         QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
         QCOMPARE(requests.size(), 2);
+        const auto sentParts = compact(requests.first().value("messages").toArray());
+        QVERIFY(sentParts.contains("data:image/png;base64,"));
+        QVERIFY(sentParts.contains("dropped document"));
         QVERIFY(compact(requests[1].value("messages").toArray()).contains("time_zone"));
         QCOMPARE(c.messages()->rowCount(), 2);
         c.send("Again", {}, id, "example", {}, -1, false);

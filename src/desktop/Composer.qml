@@ -10,13 +10,26 @@ Rectangle {
     property bool ready
     signal sendRequested()
     signal attachRequested()
+    signal filesAdded(var files)
     signal clearRequested()
     signal removeRequested(int index)
     function focusEditor() { input.forceActiveFocus() }
     implicitHeight: layout.implicitHeight + 20
     radius: 15
     color: Theme.surface
-    border.color: input.activeFocus ? Theme.accent : Theme.line
+    border.color: input.activeFocus || dropZone.containsDrag ? Theme.accent : Theme.line
+    DropArea {
+        id: dropZone
+        anchors.fill: parent
+        onEntered: drag => drag.accepted = drag.hasUrls && drag.urls.some(url => String(url).startsWith("file:"))
+        onDropped: drop => {
+            const files = drop.urls.filter(url => String(url).startsWith("file:"))
+            if (files.length) {
+                box.filesAdded(files)
+                drop.accept(Qt.CopyAction)
+            }
+        }
+    }
 
     ColumnLayout {
         id: layout
@@ -46,7 +59,7 @@ Rectangle {
                         framed: true
                         implicitHeight: 28
                         glyph: "close"
-                        text: decodeURIComponent(String(modelData).split("/").pop())
+                        text: modelData.image !== undefined ? qsTr("Screenshot.png") : decodeURIComponent(String(modelData).split("/").pop())
                         hint: qsTr("Remove attachment")
                         onClicked: box.removeRequested(index)
                     }
@@ -72,6 +85,14 @@ Rectangle {
                 placeholderText: qsTr("Write a message…")
                 background: null
                 Keys.onPressed: event => {
+                    if (event.matches(StandardKey.Paste)) {
+                        const files = backend.clipboardAttachments()
+                        if (files.length) {
+                            box.filesAdded(files)
+                            event.accepted = true
+                            return
+                        }
+                    }
                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
                         if (box.ready && !backend.busy) box.sendRequested()
                         event.accepted = true

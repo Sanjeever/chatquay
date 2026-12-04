@@ -81,8 +81,8 @@ ApplicationWindow {
             Qt.callLater(() => thread.positionViewAtIndex(index, ListView.Center))
             highlightTimer.restart()
         }
-        function onAcceptedTurn() {
-            win.clearDraft();
+        function onAcceptedTurn(consumedDraft) {
+            if (consumedDraft) win.clearDraft()
         }
     }
     Timer { id: highlightTimer; interval: 2000; onTriggered: win.highlightedSequence = -1 }
@@ -283,6 +283,7 @@ ApplicationWindow {
                     ready: !backend.busy && modelChoice.providerId.length > 0 && modelChoice.modelId.length > 0 && (text.trim().length > 0 || files.length > 0)
                     onSendRequested: win.submit()
                     onAttachRequested: fileDialog.open()
+                    onFilesAdded: files => win.attachments = win.attachments.concat(Array.from(files))
                     onClearRequested: win.clearDraft()
                     onRemoveRequested: index => win.attachments = win.attachments.filter((_, i) => i !== index)
                 }
@@ -305,7 +306,7 @@ ApplicationWindow {
     FileDialog {
         id: fileDialog
         fileMode: FileDialog.OpenFiles
-        onAccepted: win.attachments = win.attachments.concat(selectedFiles)
+        onAccepted: win.attachments = win.attachments.concat(Array.from(selectedFiles))
     }
     Dialog {
         id: confirm

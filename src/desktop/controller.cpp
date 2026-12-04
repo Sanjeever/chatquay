@@ -1,6 +1,10 @@
 #include "controller.h"
 #include "secrets.h"
 #include <QClipboard>
+#include <QBuffer>
+#include <QImage>
+#include <QMimeData>
+#include <QQmlEngine>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -281,27 +285,75 @@ void Controller::exportMarkdown(QUrl destination) {
         w.exportMarkdown(id, destination.toLocalFile());
     });
 }
-void Controller::send(QString text, QList<QUrl> files, QString provider, QString modelId, QString assistant,
+class ClipboardImage final : public QObject {
+public:
+    explicit ClipboardImage(QImage value) : image(std::move(value)) {}
+    const QImage image;
+};
+QVariantList Controller::clipboardAttachments() const {
+    const auto *mime = QGuiApplication::clipboard()->mimeData();
+    QVariantList files;
+    if (!mime)
+        return files;
+    for (const auto &url : mime->urls())
+        if (url.isLocalFile())
+            files.append(url);
+    if (files.isEmpty() && mime->hasImage()) {
+        const auto image = QGuiApplication::clipboard()->image();
+        if (!image.isNull()) {
+            auto *attachment = new ClipboardImage(image);
+            QQmlEngine::setObjectOwnership(attachment, QQmlEngine::JavaScriptOwnership);
+            files.append(QVariantMap{{"image", QVariant::fromValue<QObject *>(attachment)}});
+        }
+    }
+    return files;
+}
+static QJsonArray composeDraft(const QString &text, const QVariantList &files) {
+    auto parts = compose(text, {});
+    for (const auto &file : files) {
+        if (file.metaType().id() != QMetaType::QImage) {
+            parts.append(compose({}, {file.toUrl()}).first());
+            continue;
+        }
+        const auto image = file.value<QImage>();
+        QBuffer png;
+        png.open(QIODevice::WriteOnly);
+        if (!image.save(&png, "PNG"))
+            throw std::runtime_error("Unsupported attachment");
+        if (png.size() > 16 * 1024 * 1024)
+            throw std::runtime_error("Attachment exceeds 16 MiB");
+        parts.append(
+            QJsonObject{{"type", "image"},
+                        {"MediaType", "image/png"},
+                        {"DataUri", "data:image/png;base64," + QString::fromLatin1(png.data().toBase64())}});
+    }
+    return parts;
+}
+void Controller::send(QString text, QVariantList files, QString provider, QString modelId, QString assistant,
                       qint64 replaceFrom, bool regenerate) {
     if (busy())
         return;
     auto id = selected.value("id").toString();
     if (id.isEmpty())
         return;
+    for (auto &file : files) {
+        if (auto *pasted = dynamic_cast<ClipboardImage *>(file.toMap().value("image").value<QObject *>()))
+            file = pasted->image;
+    }
     activeReply = id;
     replyErrors.remove(id);
     cancelled = false;
     run(
         [=, this](Workspace &w) {
-            auto parts = compose(text, files);
+            auto parts = composeDraft(text, files);
             if (parts.isEmpty() && !regenerate)
                 throw std::runtime_error("Message is empty");
             auto chat = w.prepareTurn(id, provider, modelId, assistant, parts, replaceFrom);
             refresh(w, id);
-            post([this, chat] {
+            post([this, chat, regenerate] {
                 replyStarted = true;
                 restoreReply();
-                emit acceptedTurn();
+                emit acceptedTurn(!regenerate);
                 emit jumpToLatest();
                 stream(chat);
             });

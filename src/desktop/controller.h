@@ -56,7 +56,8 @@ public:
     Q_INVOKABLE void truncate(qint64 sequence);
     Q_INVOKABLE void forkChat(qint64 sequence, QString title);
     Q_INVOKABLE void exportMarkdown(QUrl destination);
-    Q_INVOKABLE void send(QString text, QList<QUrl> files, QString provider, QString modelId,
+    Q_INVOKABLE QVariantList clipboardAttachments() const;
+    Q_INVOKABLE void send(QString text, QVariantList files, QString provider, QString modelId,
                           QString assistant, qint64 replaceFrom, bool regenerate);
     Q_INVOKABLE void stop() { cancelled = true; }
     Q_INVOKABLE void saveProvider(QVariantMap draft, QString key);
@@ -74,7 +75,7 @@ signals:
     void jumpToLatest();
     void located(int index, qint64 sequence);
     void searchFinished(QString term, int offset, QVariantList rows, bool hasMore, QString error);
-    void acceptedTurn();
+    void acceptedTurn(bool consumedDraft);
     void saved();
     void modelsFound(QStringList models);
 
