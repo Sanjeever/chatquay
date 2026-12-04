@@ -179,7 +179,7 @@ ApplicationWindow {
                         chat: win.chat
                         onForkRequested: (provider, model) => backend.forkChat(-1,
                             qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")), provider, model)
-                        visible: backend.providers.length > 0 || win.chat.is_configured === true
+                        visible: backend.providers.length > 0 || !!win.chat.is_configured
                     }
                     WorkspaceButton {
                         glyph: "more"
@@ -265,7 +265,7 @@ ApplicationWindow {
                 id: dock
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 20
+                anchors.bottomMargin: win.blankChat ? Math.max(20, (workspace.height - height) * 0.54) : 20
                 width: workspace.readingWidth
                 spacing: 8
                 WorkspaceButton {

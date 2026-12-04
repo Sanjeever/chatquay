@@ -79,7 +79,16 @@ private slots:
         const QColor surfaceColor = surface->property("color").value<QColor>();
         QVERIFY2(qAbs(qGray(textColor.rgb()) - qGray(surfaceColor.rgb())) > 120,
                  qPrintable(textColor.name() + " on " + surfaceColor.name()));
+        auto *window = qobject_cast<QQuickWindow *>(root);
+        QVERIFY(window);
+        if (auto output = qEnvironmentVariable("CHATQUAY_TEST_ONBOARDING_SCREENSHOT"); !output.isEmpty())
+            QVERIFY(window->grabWindow().save(output));
         QVERIFY(composer->setProperty("text", "An unfinished thought"));
+        QVERIFY(QMetaObject::invokeMethod(connectButton, "click"));
+        QTRY_VERIFY(!qobject_cast<QQuickItem *>(composer)->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(qobject_cast<QQuickItem *>(composer)->hasActiveFocus());
+        QCOMPARE(composer->property("text").toString(), "An unfinished thought");
         QVERIFY(QMetaObject::invokeMethod(root, "createConversation"));
         QTRY_VERIFY(!controller.busy());
         QVERIFY(controller.current().value("id") != first);

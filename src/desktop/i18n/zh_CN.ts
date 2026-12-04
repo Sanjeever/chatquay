@@ -4,6 +4,10 @@
 <context>
     <name>Composer</name>
     <message>
+        <source>View reply in %1</source>
+        <translation>查看「%1」中的回复</translation>
+    </message>
+    <message>
         <source>Image %1</source>
         <translation>图片 %1</translation>
     </message>

@@ -9,6 +9,7 @@ Rectangle {
     property bool editing
     property bool ready
     readonly property bool backgroundReply: backend.generatingChat.length > 0 && !backend.generating
+    FontMetrics { id: actionMetrics; font.pixelSize: 13 }
     signal sendRequested()
     signal connectRequested()
     signal attachRequested()
@@ -122,8 +123,10 @@ Rectangle {
                 visible: box.backgroundReply
                 enabled: !backend.navigating
                 glyph: "chat"
-                text: qsTr("View active reply")
-                hint: backend.chats.find(c => c.id === backend.generatingChat)?.title || text
+                readonly property string chatTitle: backend.chats.find(c => c.id === backend.generatingChat)?.title || ""
+                hint: chatTitle ? qsTr("View reply in %1").arg(chatTitle) : qsTr("View active reply")
+                text: actionMetrics.elidedText(hint, Qt.ElideRight, Math.min(240, box.width * 0.5))
+                Accessible.name: hint
                 onClicked: backend.selectChat(backend.generatingChat)
             }
             Text {
