@@ -47,7 +47,7 @@ foreach(name IN LISTS system_dlls)
     list(APPEND exclude "^${name}(\\.dll)?$")
 endforeach()
 file(GET_RUNTIME_DEPENDENCIES EXECUTABLES "$<TARGET_FILE:ChatQuay>" MODULES ${target_plugins}
-    DIRECTORIES "${sdk}/bin" PRE_EXCLUDE_REGEXES ${exclude}
+    DIRECTORIES "@CMAKE_BINARY_DIR@" "${sdk}/bin" PRE_EXCLUDE_REGEXES ${exclude}
     RESOLVED_DEPENDENCIES_VAR resolved UNRESOLVED_DEPENDENCIES_VAR unresolved)
 if(unresolved)
     message(FATAL_ERROR "Missing target runtime dependencies: ${unresolved}")

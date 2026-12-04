@@ -1,8 +1,11 @@
 #include "controller.h"
+#include "markdown.h"
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlComponent>
+#include <QTextDocument>
 #include <QStandardPaths>
 #include <QDir>
 #include <QTimer>
@@ -65,11 +68,21 @@ int main(int argc, char **argv) {
     engine.loadFromModule("ChatQuay", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
-    if (app.arguments().contains("--smoke-test")) {
-        QObject::connect(&controller, &Controller::activityChanged, &app, [&] {
-            if (!controller.busy())
-                QTimer::singleShot(100, &app, [&] { app.exit(controller.error().isEmpty() ? 0 : 3); });
+    std::unique_ptr<QObject> sample;
+    Markdown renderer;
+    QTimer smokeCheck;
+    if (scratch) {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit { width: 400 }", {});
+        sample.reset(component.create());
+        if (!sample) return 6;
+        auto *view = sample->property("textDocument").value<QQuickTextDocument *>();
+        renderer.render(view, "$x^2$\n\n```mermaid\nflowchart LR\nA --> B\n```", false);
+        QObject::connect(&smokeCheck, &QTimer::timeout, &app, [&, view] {
+            if (!controller.busy() && view->textDocument()->toPlainText().count(QChar::ObjectReplacementCharacter) == 2)
+                app.exit(controller.error().isEmpty() ? 0 : 3);
         });
+        smokeCheck.start(100);
         QTimer::singleShot(15000, &app, [&] { app.exit(4); });
     }
     controller.open();
