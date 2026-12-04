@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 SearchPanel {
     id: dialog
+    objectName: "commandPalette"
     searchField: query
     property var hits: []
     property bool more: false

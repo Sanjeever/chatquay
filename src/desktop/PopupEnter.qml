@@ -4,7 +4,7 @@ Transition {
     id: motion
     property int duration: Theme.popupEnterDuration
     property real startScale: 0.97
-    enabled: DesktopStyle.animationsEnabled()
+    enabled: DesktopStyle.animationsEnabled
     NumberAnimation {
         property: "opacity"
         from: 0

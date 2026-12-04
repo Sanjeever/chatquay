@@ -102,6 +102,7 @@ ApplicationWindow {
     Connections {
         target: backend
         function onStateChanged() {
+            DesktopStyle.setReduceMotion(backend.settings.reduce_motion === "true")
             win.switchDraft()
             Qt.callLater(composer.assistantChoice.sync)
             Qt.callLater(composer.modelChoice.sync)
@@ -259,7 +260,7 @@ ApplicationWindow {
                 transform: Translate {
                     y: win.blankChat ? -Math.max(0, (workspace.height - dock.height) * 0.54 - 20) : 0
                     Behavior on y {
-                        enabled: !win.blankChat && dock.animateFor === win.chat.id && backend.generating && DesktopStyle.animationsEnabled()
+                        enabled: !win.blankChat && dock.animateFor === win.chat.id && backend.generating && DesktopStyle.animationsEnabled
                         NumberAnimation { duration: Theme.composerDuration; easing.type: Theme.enterEasing }
                     }
                 }
@@ -320,13 +321,13 @@ ApplicationWindow {
         Overlay.modal: Rectangle { color: Theme.modalScrim }
         enter: Transition {
             NumberAnimation {
-                duration: DesktopStyle.animationsEnabled() ? Theme.drawerEnterDuration : 0
+                duration: DesktopStyle.animationsEnabled ? Theme.drawerEnterDuration : 0
                 easing.type: Theme.enterEasing
             }
         }
         exit: Transition {
             NumberAnimation {
-                duration: DesktopStyle.animationsEnabled() ? Theme.drawerExitDuration : 0
+                duration: DesktopStyle.animationsEnabled ? Theme.drawerExitDuration : 0
                 easing.type: Theme.exitEasing
             }
         }

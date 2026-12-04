@@ -263,6 +263,7 @@ QString Workspace::saveAssistant(Row d) {
 void Workspace::savePreferences(const Row &draft, const QString &searchKey) {
     static const QStringList allowed{"language",
                                      "theme",
+                                     "reduce_motion",
                                      "current_provider_id",
                                      "current_model",
                                      "current_assistant_id",

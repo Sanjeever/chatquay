@@ -3,7 +3,7 @@ import QtQuick
 Transition {
     id: motion
     property int duration: Theme.popupExitDuration
-    enabled: DesktopStyle.animationsEnabled()
+    enabled: DesktopStyle.animationsEnabled
     NumberAnimation {
         property: "opacity"
         to: 0

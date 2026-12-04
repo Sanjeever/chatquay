@@ -7,7 +7,16 @@ class DesktopStyle : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY animationsEnabledChanged)
 public:
+    explicit DesktopStyle(QObject *parent = nullptr);
     static void apply();
-    Q_INVOKABLE bool animationsEnabled() const;
+    bool animationsEnabled() const { return m_animationsEnabled; }
+    Q_INVOKABLE void setReduceMotion(bool reduce);
+signals:
+    void animationsEnabledChanged();
+private:
+    void refreshMotion();
+    bool m_reduceMotion = false;
+    bool m_animationsEnabled = true;
 };

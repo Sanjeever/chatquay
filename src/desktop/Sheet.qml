@@ -40,7 +40,7 @@ Dialog {
         color: Theme.modalScrim
         Behavior on opacity {
             id: scrimMotion
-            enabled: DesktopStyle.animationsEnabled()
+            enabled: DesktopStyle.animationsEnabled
             NumberAnimation {
                 duration: scrimMotion.targetValue > 0 ? Theme.dialogEnterDuration : Theme.dialogExitDuration
                 easing.type: scrimMotion.targetValue > 0 ? Theme.enterEasing : Theme.exitEasing

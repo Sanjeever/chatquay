@@ -43,7 +43,7 @@ Button {
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
         border.color: control.visualFocus ? Theme.accent : control.hovered ? Theme.hoverLine : Theme.controlLine
         Behavior on color {
-            enabled: (!control.primary || control.hovered) && DesktopStyle.animationsEnabled()
+            enabled: (!control.primary || control.hovered) && DesktopStyle.animationsEnabled
             ColorAnimation { duration: Theme.controlDuration; easing.type: Easing.InOutSine }
         }
     }

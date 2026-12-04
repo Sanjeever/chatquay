@@ -44,7 +44,7 @@ Assistant replies render `$…$` inline math and display math enclosed in `$$…
 
 The time tool works locally. Web search supports Tavily and Brave. Enable a local MCP server by entering its executable and arguments, one per line. A user-initiated generation starts the configured stdio process, discovers its tools and can call them automatically for up to eight rounds. Tool results are available during that generation. Later turns use conversation text and attachments.
 
-English is the initial language. Simplified Chinese and the system, light and dark themes are available in Preferences. A saved language from an earlier installation takes precedence.
+English is the initial language. Simplified Chinese and the system, light and dark themes are available in Preferences. A saved language from an earlier installation takes precedence. **Reduce motion** turns off ChatQuay’s interface transitions. ChatQuay also follows the operating system’s motion preference.
 
 ## Existing data
 

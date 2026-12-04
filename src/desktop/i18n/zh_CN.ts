@@ -582,6 +582,10 @@
         <translation>深色</translation>
     </message>
     <message>
+        <source>Reduce motion</source>
+        <translation>减少动态效果</translation>
+    </message>
+    <message>
         <source>Web search</source>
         <translation>网页搜索</translation>
     </message>

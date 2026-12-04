@@ -42,6 +42,7 @@ Sheet {
         const s = backend.settings;
         lang.currentIndex = s.language === "zh-CN" ? 1 : 0;
         theme.currentIndex = Math.max(0, ["system", "light", "dark"].indexOf(s.theme));
+        reduceMotion.checked = s.reduce_motion === "true";
         search.currentIndex = Math.max(0, ["", "tavily", "brave"].indexOf(s.web_search_provider));
         searchKey.clear();
         mcp.checked = s.mcp_enabled === "true";
@@ -174,6 +175,19 @@ Sheet {
                     Choice { id: lang; Layout.fillWidth: true; model: ["English", "简体中文"] }
                     Label { text: qsTr("Theme") }
                     Choice { id: theme; Layout.fillWidth: true; model: [qsTr("System"), qsTr("Light"), qsTr("Dark")] }
+                    CheckBox {
+                        id: reduceMotion
+                        objectName: "reduceMotion"
+                        Layout.columnSpan: 2
+                        text: qsTr("Reduce motion")
+                        leftPadding: 0
+                        spacing: 8
+                        palette.base: Theme.canvas
+                        palette.mid: Theme.strongLine
+                        palette.highlight: Theme.accent
+                        indicator.width: 18
+                        indicator.height: 18
+                    }
                     Rectangle { Layout.columnSpan: 2; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 5; Layout.bottomMargin: 5 }
                     Label { text: qsTr("Web search") }
                     Choice { id: search; Layout.fillWidth: true; model: [qsTr("Off"), "Tavily", "Brave"]; onActivated: searchKey.clear() }
@@ -207,6 +221,7 @@ Sheet {
                 onAccepted: backend.preferences({
                             language: lang.currentIndex === 1 ? "zh-CN" : "en-US",
                             theme: ["system", "light", "dark"][theme.currentIndex],
+                            reduce_motion: reduceMotion.checked ? "true" : "false",
                             web_search_provider: ["", "tavily", "brave"][search.currentIndex],
                             mcp_enabled: mcp.checked ? "true" : "false",
                             mcp_command: command.text,

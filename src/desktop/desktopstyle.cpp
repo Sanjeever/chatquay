@@ -1,5 +1,6 @@
 #include "desktopstyle.h"
 #include <QFontDatabase>
+#include <QGuiApplication>
 #include <QQuickStyle>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -21,7 +22,7 @@ void DesktopStyle::apply() {
 #endif
 }
 
-bool DesktopStyle::animationsEnabled() const {
+static bool systemAnimationsEnabled() {
 #ifdef Q_OS_WIN
     BOOL enabled = FALSE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
@@ -30,4 +31,26 @@ bool DesktopStyle::animationsEnabled() const {
 #else
     return true;
 #endif
+}
+
+DesktopStyle::DesktopStyle(QObject *parent) : QObject(parent), m_animationsEnabled(systemAnimationsEnabled()) {
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive)
+            refreshMotion();
+    });
+}
+
+void DesktopStyle::setReduceMotion(bool reduce) {
+    if (m_reduceMotion == reduce)
+        return;
+    m_reduceMotion = reduce;
+    refreshMotion();
+}
+
+void DesktopStyle::refreshMotion() {
+    const bool enabled = !m_reduceMotion && systemAnimationsEnabled();
+    if (m_animationsEnabled == enabled)
+        return;
+    m_animationsEnabled = enabled;
+    emit animationsEnabledChanged();
 }

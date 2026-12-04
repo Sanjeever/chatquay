@@ -650,6 +650,75 @@ private slots:
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cancel->mapToScene(cancel->boundingRect().center()).toPoint());
         QTRY_VERIFY(!panel->property("visible").toBool());
     }
+    void reducedMotionPreference() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        Controller controller(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        auto *settings = win->findChild<QObject *>("settingsDialog");
+        auto *palette = win->findChild<QObject *>("commandPalette");
+        auto *motion = engine.singletonInstance<DesktopStyle *>("ChatQuay", "DesktopStyle");
+        QVERIFY(settings && palette && motion);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        controller.open();
+        QTRY_VERIFY(!controller.busy());
+        const bool systemMotion = motion->animationsEnabled();
+        const auto click = [win](QQuickItem *item) {
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                              item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(palette->property("opened").toBool());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!palette->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+        QTRY_VERIFY(settings->property("opened").toBool());
+        auto *preferences = items(win->contentItem(), "settingsTab2").value(0);
+        QVERIFY(preferences);
+        click(preferences);
+        QTRY_COMPARE(settings->property("section").toInt(), 2);
+        win->grabWindow();
+        auto *checkbox = win->findChild<QQuickItem *>("reduceMotion");
+        auto *actions = win->findChild<QQuickItem *>("preferencesActions");
+        QVERIFY(checkbox && actions);
+        auto *save = actions->property("acceptButton").value<QQuickItem *>();
+        QVERIFY(save);
+        QVERIFY(!checkbox->property("checked").toBool());
+        click(checkbox);
+        QVERIFY(checkbox->property("checked").toBool());
+        QCOMPARE(motion->animationsEnabled(), systemMotion);
+        click(save);
+        QTRY_VERIFY(!settings->property("visible").toBool());
+        QTRY_VERIFY(!controller.busy());
+        QVERIFY(!motion->animationsEnabled());
+        QCOMPARE(Workspace(path).state().settings.value("reduce_motion").toString(), QStringLiteral("true"));
+        for (const auto *name : {"enter", "exit"}) {
+            auto *transition = palette->property(name).value<QObject *>();
+            QVERIFY(transition && !transition->property("enabled").toBool());
+        }
+
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(palette->property("opened").toBool());
+        QCOMPARE(palette->property("opacity").toReal(), 1.0);
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!palette->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+        QTRY_VERIFY(settings->property("opened").toBool());
+        win->grabWindow();
+        QVERIFY(checkbox->property("checked").toBool());
+        click(checkbox);
+        click(save);
+        QTRY_VERIFY(!settings->property("visible").toBool());
+        QTRY_VERIFY(!controller.busy());
+        QCOMPARE(motion->animationsEnabled(), systemMotion);
+    }
     void inlineProfileEditor() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));

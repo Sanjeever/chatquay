@@ -24,7 +24,7 @@ Popup {
         color: Theme.modalScrim
         Behavior on opacity {
             id: scrimMotion
-            enabled: DesktopStyle.animationsEnabled()
+            enabled: DesktopStyle.animationsEnabled
             NumberAnimation {
                 duration: scrimMotion.targetValue > 0 ? Theme.popupEnterDuration : Theme.popupExitDuration
                 easing.type: scrimMotion.targetValue > 0 ? Theme.enterEasing : Theme.exitEasing
