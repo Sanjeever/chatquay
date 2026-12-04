@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-WorkspaceButton {
+ChatButton {
     id: button
     objectName: "modelSelector"
     property var chat
@@ -19,7 +19,6 @@ WorkspaceButton {
                                       Qt.ElideMiddle, labelWidth) : qsTr("Choose model")
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
-    framed: true
     selected: picker.visible
     onClicked: picker.open()
     FontMetrics { id: metrics; font.pixelSize: 13 }
@@ -71,16 +70,12 @@ WorkspaceButton {
         const term = query.trim().toLowerCase()
         return term ? availableModels.filter(m => m.id.toLowerCase().includes(term) || m.provider.name.toLowerCase().includes(term)) : availableModels
     }
-    Popup {
+    SearchPanel {
         id: picker
+        searchField: filter
         x: 0
         y: button.mapToItem(button.Overlay.overlay, 0, 0).y >= height + 8 ? -height - 8 : button.height + 8
         width: Math.min(340, button.Window.window.width - 16)
-        margins: 8
-        padding: 12
-        popupType: Popup.Item
-        modal: true
-        focus: true
         property bool manual: false
         onAboutToShow: {
             manual = false
@@ -88,7 +83,6 @@ WorkspaceButton {
             options.currentIndex = Math.max(0, options.model.findIndex(m => m.provider.id === button.providerId && m.id === button.modelId))
             options.positionViewAtIndex(options.currentIndex, ListView.Contain)
         }
-        onOpened: if (!manual) filter.forceActiveFocus()
         Overlay.modal: Item {}
         contentItem: ColumnLayout {
             spacing: 8
@@ -102,7 +96,7 @@ WorkspaceButton {
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
             }
-            Field {
+            SearchInput {
                 id: filter
                 objectName: "modelQuery"
                 focus: true
@@ -117,6 +111,7 @@ WorkspaceButton {
                     if (item) button.selectModel(item.provider, item.id)
                 }
             }
+            Rectangle { visible: !picker.manual; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
             ListView {
                 id: options
                 visible: filter.visible
@@ -141,13 +136,21 @@ WorkspaceButton {
                         topPadding: 6
                         bottomPadding: 3
                     }
-                    ItemDelegate {
+                    ChatRow {
                         topPadding: 6
                         hoverEnabled: !down
                         width: parent.width
                         text: modelData.id
                         checked: modelData.id === button.modelId && modelData.provider.id === button.providerId
-                        icon.source: checked ? "icons/check.svg" : ""
+                        rightPadding: 32
+                        Label {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: parent.checked
+                            text: "✓"
+                            color: Theme.ink
+                        }
                         highlighted: options.currentIndex === index
                         onHoveredChanged: if (hovered) options.currentIndex = index
                         onClicked: button.selectModel(modelData.provider, modelData.id)
@@ -155,7 +158,7 @@ WorkspaceButton {
                 }
             }
             Rectangle { visible: !picker.manual; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
-            WorkspaceButton {
+            ChatButton {
                 text: qsTr("Enter model ID")
                 glyph: "edit"
                 visible: !picker.manual
@@ -181,7 +184,7 @@ WorkspaceButton {
                 placeholderText: qsTr("Model ID")
                 onAccepted: if (apply.enabled) apply.clicked()
             }
-            WorkspaceButton {
+            ChatButton {
                 id: apply
                 visible: picker.manual
                 primary: true

@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 
-Choice {
+Basic.ComboBox {
+    id: choice
     objectName: "assistantSelector"
     required property var chat
     property bool compact
@@ -14,6 +16,34 @@ Choice {
     currentIndex: model.findIndex(a => a.id === assistantId)
     displayText: compact ? "" : assistantName
     popup.width: Math.max(width, 200)
+    popup.popupType: Popup.Item
+    implicitHeight: 32
+    padding: 6
+    spacing: 4
+    font.family: Theme.sans
+    font.pixelSize: 13
+    palette.buttonText: enabled ? Theme.ink : Theme.muted
+    palette.dark: Theme.muted
+    palette.base: Theme.surface
+    contentItem: Text {
+        text: choice.displayText
+        font: choice.font
+        color: choice.enabled ? Theme.ink : Theme.muted
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
+    background: Rectangle {
+        radius: 7
+        color: choice.down || choice.hovered ? Theme.hover : "transparent"
+        border.width: choice.visualFocus ? 2 : 0
+        border.color: Theme.accent
+    }
+    delegate: ChatRow {
+        required property int index
+        width: ListView.view.width
+        text: choice.textAt(index)
+        highlighted: choice.highlightedIndex === index
+    }
     Image {
         visible: compact
         anchors.left: parent.left

@@ -49,7 +49,7 @@ Rectangle {
             visible: box.editing
             Layout.fillWidth: true
             Label { text: qsTr("Editing message"); Layout.fillWidth: true; color: Theme.muted }
-            WorkspaceButton { glyph: "close"; hint: qsTr("Cancel edit"); onClicked: box.clearRequested() }
+            ChatButton { glyph: "close"; hint: qsTr("Cancel edit"); onClicked: box.clearRequested() }
         }
         Flickable {
             visible: box.files.length > 0
@@ -62,7 +62,7 @@ Rectangle {
                 spacing: 5
                 Repeater {
                     model: box.files
-                    WorkspaceButton {
+                    ChatButton {
                         required property var modelData
                         required property int index
                         framed: true
@@ -114,7 +114,7 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth: true
-            WorkspaceButton { objectName: "attachButton"; glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.navigating; onClicked: box.attachRequested() }
+            ChatButton { objectName: "attachButton"; glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.navigating; onClicked: box.attachRequested() }
             AssistantSelector {
                 id: assistantChoice
                 chat: box.chat
@@ -130,7 +130,7 @@ Rectangle {
                 onForkRequested: (provider, model) => box.forkRequested(provider, model)
             }
             Item { Layout.fillWidth: true }
-            WorkspaceButton {
+            ChatButton {
                 objectName: "firstProviderButton"
                 visible: !backend.providers.length && !backend.current.is_configured
                 enabled: !backend.busy
@@ -139,7 +139,7 @@ Rectangle {
                 glyph: "plus"
                 onClicked: box.connectRequested()
             }
-            WorkspaceButton {
+            ChatButton {
                 objectName: "showActiveReply"
                 visible: box.backgroundReply
                 enabled: !backend.navigating
@@ -158,7 +158,7 @@ Rectangle {
                 visible: box.width > 600 && backend.providers.length > 0 && !backend.generating && !box.backgroundReply
                 Layout.rightMargin: 4
             }
-            WorkspaceButton {
+            ChatButton {
                 objectName: "sendButton"
                 visible: !box.backgroundReply && (backend.providers.length > 0 || !!backend.current.is_configured)
                 primary: true

@@ -18,6 +18,7 @@ QtObject {
     readonly property color line: dark ? "#2a2a2a" : "#e5e5e5"
     readonly property color strongLine: dark ? "#545454" : "#a3a3a3"
     readonly property color ink: dark ? "#ededed" : "#171717"
+    readonly property color primaryHover: dark ? "#cccccc" : "#383838"
     readonly property color muted: dark ? "#a1a1a1" : "#666666"
     readonly property color accent: dark ? "#52a8ff" : "#0068d6"
     readonly property color danger: dark ? "#ff8080" : "#c62828"

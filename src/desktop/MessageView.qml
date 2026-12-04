@@ -16,6 +16,13 @@ FocusScope {
     required property int tokens
     required property string replyModel
     HoverHandler { id: rowHover }
+    property Item copiedButton
+    function copy(value, button) {
+        backend.copyText(value)
+        copiedButton = button
+        copiedTimer.restart()
+    }
+    Timer { id: copiedTimer; interval: 1000; onTriggered: row.copiedButton = null }
     property bool highlighted
     property bool following: true
     property bool keepPlain: false
@@ -68,7 +75,7 @@ FocusScope {
         radius: 10
         color: Theme.sidebar
     }
-    WorkspaceButton {
+    ChatButton {
         anchors { right: bubble.left; rightMargin: 4; verticalCenter: bubble.verticalCenter }
         visible: row.outgoing
         selected: !!row.actionsMenu?.visible
@@ -121,7 +128,7 @@ FocusScope {
             font.pixelSize: 12
             color: Theme.muted
         }
-        WorkspaceButton {
+        ChatButton {
             id: reasoning
             visible: row.thought.length > 0
             checkable: true
@@ -164,6 +171,7 @@ FocusScope {
                 TextEdit {
                     id: formattedText
                     objectName: "formattedMessage"
+                    palette.link: Theme.accent
                     activeFocusOnTab: true
                     rightPadding: 34
                     readOnly: true
@@ -219,7 +227,7 @@ FocusScope {
                     property string objectSource
                     function refreshCopyTarget() { objectSource = renderer.renderedSourceAt(textDocument, codePosition) }
                     onCodePositionChanged: if (initialized) refreshCopyTarget()
-                    WorkspaceButton {
+                    ChatButton {
                         id: copyCode
                         objectName: "copyCodeButton"
                         anchors.right: parent.right
@@ -230,10 +238,10 @@ FocusScope {
                                               formattedText.positionToRectangle(position).y) : 0
                         implicitHeight: 24
                         glyphSize: 14
-                        glyph: "copy"
+                        glyph: row.copiedButton === this ? "check" : "copy"
                         hint: formattedText.objectSource ? qsTr("Copy source") : qsTr("Copy code block")
 
-                        onClicked: backend.copyText(formattedText.objectSource || renderer.codeAt(formattedText.textDocument, position))
+                        onClicked: row.copy(formattedText.objectSource || renderer.codeAt(formattedText.textDocument, position), this)
                     }
                     property ActionMenu codeMenu
                     function openCodeMenu(position) {
@@ -297,14 +305,14 @@ FocusScope {
                 Layout.preferredHeight: Math.min(240, implicitHeight)
             }
         }
-        WorkspaceButton {
+        ChatButton {
             id: answerButton
             visible: row.canAnswer
             text: qsTr("Answer with selected model")
             enabled: !backend.busy
             onClicked: row.answerRequested()
         }
-        WorkspaceButton {
+        ChatButton {
             id: tools
             visible: row.toolDetails.length > 0
             checkable: true
@@ -326,18 +334,21 @@ FocusScope {
         }
         RowLayout {
             visible: !row.outgoing
+            Layout.minimumHeight: 30
             spacing: 2
-            WorkspaceButton {
+            ChatButton {
                 visible: !row.streaming && row.body.length > 0
-                glyph: "copy"
+                opacity: rowHover.hovered || row.activeFocus || visualFocus || row.copiedButton === this ? 1 : 0
+                glyph: row.copiedButton === this ? "check" : "copy"
                 glyphSize: 14
                 implicitHeight: 30
                 hint: qsTr("Copy")
 
-                onClicked: backend.copyText(row.body)
+                onClicked: row.copy(row.body, this)
             }
-            WorkspaceButton {
+            ChatButton {
                 visible: !row.streaming
+                opacity: rowHover.hovered || row.activeFocus || visualFocus || selected ? 1 : 0
                 enabled: !backend.busy
                 glyph: "more"
 

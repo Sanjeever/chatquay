@@ -54,7 +54,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.bottomMargin: 12
             spacing: 4
-            WorkspaceButton {
+            ChatButton {
                 Layout.fillWidth: true
                 framed: true
                 glyph: "compose"
@@ -63,7 +63,7 @@ Rectangle {
                 enabled: !backend.navigating
                 onClicked: rail.createRequested()
             }
-            WorkspaceButton {
+            ChatButton {
                 glyph: "search"
                 hint: qsTr("Search conversations")
                 enabled: !backend.navigating
@@ -93,7 +93,7 @@ Rectangle {
                     color: Theme.muted
                     font.pixelSize: 12
                 }
-                ItemDelegate {
+                ChatRow {
                     id: conversation
                     width: parent.width
                     topPadding: 6
@@ -113,7 +113,7 @@ Rectangle {
                             actions.popup(conversation, point.position)
                         }
                     }
-                    WorkspaceButton {
+                    ChatButton {
                         id: more
                         anchors.right: parent.right
                         anchors.rightMargin: 2
@@ -138,7 +138,7 @@ Rectangle {
                     }
                 }
             }
-            footer: WorkspaceButton {
+            footer: ChatButton {
                 visible: backend.hasMoreChats
                 enabled: !backend.navigating
                 text: qsTr("More conversations")
@@ -146,7 +146,7 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 8; Layout.bottomMargin: 8 }
-        WorkspaceButton {
+        ChatButton {
             Layout.alignment: Qt.AlignLeft
             glyph: "settings"
             text: qsTr("Settings")

@@ -50,8 +50,11 @@ ApplicationWindow {
         composer.focusEditor()
     }
     function submit(regenerate = false, seq = editing) {
-        const send = () => backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
-                                        composer.modelChoice.providerId, composer.modelChoice.modelId, composer.assistantChoice.assistantId, seq, regenerate)
+        const send = () => {
+            dock.animateFor = blankChat && !regenerate ? chat.id : ""
+            backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
+                         composer.modelChoice.providerId, composer.modelChoice.modelId, composer.assistantChoice.assistantId, seq, regenerate)
+        }
         if (!regenerate && seq >= 0 && backend.hasMessagesAfter(seq))
             confirmAction(qsTr("Edit and replace subsequent messages?"), send)
         else send()
@@ -72,6 +75,7 @@ ApplicationWindow {
     function switchDraft() {
         const id = chat.id || ""
         if (id === activeId) return
+        dock.animateFor = ""
         if (activeId && (composer.text || attachments.length || editing >= 0))
             drafts[activeId] = {text: composer.text, files: attachments, editing: editing, saved: savedDraft}
         else delete drafts[activeId]
@@ -150,7 +154,8 @@ ApplicationWindow {
                     anchors.leftMargin: 16
                     anchors.rightMargin: 16
                     spacing: 10
-                    WorkspaceButton {
+                    ChatButton {
+                        id: sidebarToggle
                         glyph: "sidebar"
                         hint: qsTr("Toggle sidebar")
                         onClicked: {
@@ -159,14 +164,17 @@ ApplicationWindow {
                         }
                     }
                     Label {
+                        Layout.leftMargin: Math.max(0, (workspace.width - workspace.readingWidth) / 2
+                                                   - sidebarToggle.width - parent.anchors.leftMargin - parent.spacing)
                         Layout.fillWidth: true
                         text: win.chat.title || (win.blankChat ? "" : qsTr("New conversation"))
+                        color: Theme.ink
                         textFormat: Text.PlainText
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
-                    WorkspaceButton {
+                    ChatButton {
                         objectName: "conversationActionsButton"
                         glyph: "more"
                         visible: !win.blankChat
@@ -212,7 +220,7 @@ ApplicationWindow {
                     onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
                     onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
                 }
-                WorkspaceButton {
+                ChatButton {
                     anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }
                     visible: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
                     enabled: !backend.navigating
@@ -232,12 +240,15 @@ ApplicationWindow {
                 id: dock
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                property real centered: win.blankChat ? 1 : 0
-                Behavior on centered {
-                    enabled: !win.blankChat && backend.generating && DesktopStyle.animationsEnabled()
-                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                property string animateFor
+                anchors.bottomMargin: 20
+                transform: Translate {
+                    y: win.blankChat ? -Math.max(0, (workspace.height - dock.height) * 0.54 - 20) : 0
+                    Behavior on y {
+                        enabled: !win.blankChat && dock.animateFor === win.chat.id && backend.generating && DesktopStyle.animationsEnabled()
+                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    }
                 }
-                anchors.bottomMargin: 20 + centered * Math.max(0, (workspace.height - height) * 0.54 - 20)
                 width: workspace.readingWidth
                 spacing: 8
                 Label {

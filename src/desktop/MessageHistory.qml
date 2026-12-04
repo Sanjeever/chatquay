@@ -90,7 +90,7 @@ Flickable {
         y: 24
         width: history.width
         spacing: 28
-        WorkspaceButton {
+        ChatButton {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: backend.hasOlder
             text: qsTr("Load earlier messages")
@@ -175,7 +175,7 @@ Flickable {
                 }
             }
         }
-        WorkspaceButton {
+        ChatButton {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: backend.hasNewer
             enabled: !backend.navigating

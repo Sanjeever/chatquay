@@ -1,0 +1,42 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Button {
+    id: control
+    property string glyph
+    property string hint
+    property bool primary: false
+    property bool framed: false
+    property bool selected: false
+    property int glyphSize: 16
+    readonly property color foreground: !enabled ? Theme.muted : primary ? Theme.canvas : Theme.ink
+    highlighted: primary
+    implicitWidth: text ? implicitContentWidth + leftPadding + rightPadding : implicitHeight
+    implicitHeight: 32
+    horizontalPadding: text ? 10 : 6
+    verticalPadding: 4
+    spacing: 6
+    font.family: Theme.sans
+    font.pixelSize: 13
+    font.weight: primary ? Font.Medium : Font.Normal
+    palette.buttonText: foreground
+    palette.brightText: foreground
+    icon.source: glyph ? Qt.resolvedUrl("icons/" + glyph + ".svg") : ""
+    icon.width: glyphSize
+    icon.height: glyphSize
+    icon.color: foreground
+    display: text ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
+    Accessible.name: text || hint
+    ToolTip.visible: hint.length > 0 && hovered
+    ToolTip.text: hint
+    ToolTip.delay: 450
+    background: Rectangle {
+        radius: 7
+        color: control.primary ? (!control.enabled ? Theme.hover : control.down || control.hovered ? Theme.primaryHover : Theme.ink)
+             : control.down || control.checked ? Theme.pressed
+             : control.hovered || control.selected ? Theme.hover
+             : control.framed ? Theme.canvas : "transparent"
+        border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
+        border.color: control.visualFocus ? Theme.accent : Theme.line
+    }
+}
