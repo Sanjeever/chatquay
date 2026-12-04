@@ -11,8 +11,11 @@ void DesktopStyle::apply() {
     QFontDatabase::addApplicationFont(":/qt/qml/ChatQuay/fonts/Geist.ttf");
     QFontDatabase::addApplicationFont(":/qt/qml/ChatQuay/fonts/GeistMono.ttf");
 #ifdef Q_OS_WIN
+    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han,
+        {QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Microsoft YaHei")});
     QQuickStyle::setStyle("FluentWinUI3");
 #elif defined(Q_OS_MACOS)
+    QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Han, QStringLiteral("PingFang SC"));
     QQuickStyle::setStyle("macOS");
 #endif
 }

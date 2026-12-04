@@ -36,6 +36,30 @@ static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
 class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    void chineseFontFallback() {
+#if defined(Q_OS_WIN)
+        const QString expected = QStringLiteral("Microsoft YaHei UI");
+#else
+        const QString expected = QStringLiteral("PingFang SC");
+#endif
+        if (!QFontDatabase::hasFamily(expected))
+            QSKIP("Platform Chinese UI font unavailable");
+        for (const auto &family : {QStringLiteral("Geist"), QStringLiteral("Geist Mono")}) {
+            QFont font(family);
+            font.setPixelSize(16);
+            QTextLayout layout(QStringLiteral("Qt你好"), font);
+            layout.beginLayout();
+            layout.createLine().setLineWidth(160);
+            layout.endLayout();
+            const auto latin = layout.glyphRuns(0, 2);
+            const auto chinese = layout.glyphRuns(2, 2);
+            QVERIFY(!latin.isEmpty() && !chinese.isEmpty());
+            QCOMPARE(latin.first().rawFont().familyName(), family);
+            QCOMPARE(chinese.first().rawFont().familyName(), expected);
+        }
+    }
+#endif
     void streamedFormulaLayout() {
         QTemporaryDir directory;
         Controller controller(directory.filePath("chatquay.db"));
