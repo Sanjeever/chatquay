@@ -43,7 +43,7 @@ public:
     }
     void open();
     Q_INVOKABLE void selectChat(QString id);
-    Q_INVOKABLE void newChat();
+    Q_INVOKABLE void newChat(QStringList drafts = {});
     Q_INVOKABLE void older();
     Q_INVOKABLE void newer();
     Q_INVOKABLE void latest();

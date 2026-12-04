@@ -69,6 +69,8 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         const auto first = controller.current().value("id").toString();
         QVERIFY(!first.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(root, "createConversation"));
+        QCOMPARE(controller.chats().size(), 1);
         auto *connectButton = root->findChild<QObject *>("firstProviderButton");
         QVERIFY(connectButton);
         auto *surface = connectButton->property("background").value<QObject *>();
@@ -78,7 +80,7 @@ private slots:
         QVERIFY2(qAbs(qGray(textColor.rgb()) - qGray(surfaceColor.rgb())) > 120,
                  qPrintable(textColor.name() + " on " + surfaceColor.name()));
         QVERIFY(composer->setProperty("text", "An unfinished thought"));
-        controller.newChat();
+        QVERIFY(QMetaObject::invokeMethod(root, "createConversation"));
         QTRY_VERIFY(!controller.busy());
         QVERIFY(controller.current().value("id") != first);
         QCOMPARE(composer->property("text").toString(), QString{});

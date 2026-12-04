@@ -149,8 +149,21 @@ void Controller::selectChat(QString id) {
         page(w, id, newest, MessageModel::Replace);
     });
 }
-void Controller::newChat() {
-    run([this](Workspace &w) { refresh(w, w.db.createChat()); });
+void Controller::newChat(QStringList drafts) {
+    run([this, drafts = std::move(drafts)](Workspace &w) {
+        const auto empty = w.db.query(
+            "select id from conversations c where coalesce(title,'')='' and pinned=0 and is_configured=0 "
+            "and not exists(select 1 from messages where conversation_id=c.id) order by updated_at desc limit ?",
+            {drafts.size() + 1});
+        for (const auto &row : empty) {
+            const auto id = row.value("id").toString();
+            if (!drafts.contains(id)) {
+                refresh(w, id);
+                return;
+            }
+        }
+        refresh(w, w.db.createChat());
+    });
 }
 void Controller::older() {
     auto id = selected.value("id").toString();

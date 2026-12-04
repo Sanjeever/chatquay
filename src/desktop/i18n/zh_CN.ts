@@ -4,6 +4,10 @@
 <context>
     <name>Composer</name>
     <message>
+        <source>Add provider</source>
+        <translation>添加服务商</translation>
+    </message>
+    <message>
         <source>View active reply</source>
         <translation>查看正在生成的回复</translation>
     </message>

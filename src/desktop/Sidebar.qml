@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id: rail
     property string currentId
+    property bool hideCurrent
     signal createRequested()
     signal selectRequested(string chatId)
     signal settingsRequested()
@@ -52,6 +53,7 @@ Rectangle {
             onClicked: rail.searchRequested()
         }
         Text {
+            visible: history.count > 0
             Layout.topMargin: 28
             Layout.leftMargin: 10
             Layout.bottomMargin: 9
@@ -67,7 +69,7 @@ Rectangle {
             clip: true
             spacing: 3
             reuseItems: true
-            model: backend.chats
+            model: rail.hideCurrent ? backend.chats.filter(c => c.id !== rail.currentId) : backend.chats
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             delegate: AbstractButton {
                 id: entry

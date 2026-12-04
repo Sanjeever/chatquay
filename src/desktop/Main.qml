@@ -49,6 +49,17 @@ ApplicationWindow {
     }
     property var drafts: ({})
     property string activeId: ""
+    readonly property bool blankChat: !chat.title && !chat.pinned && !chat.is_configured && thread.count === 0
+    function createConversation() {
+        if (blankChat && !composer.text && !attachments.length) {
+            composer.focusEditor()
+            return
+        }
+        const occupied = Object.keys(drafts).filter(id => id !== activeId)
+        if (composer.text || attachments.length || editing >= 0) occupied.push(activeId)
+        backend.newChat(occupied)
+        composer.focusEditor()
+    }
     function submit(regenerate = false, seq = editing) {
         backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
                      modelChoice.providerId, modelChoice.modelId, modelChoice.assistantId, seq, regenerate)
@@ -105,9 +116,7 @@ ApplicationWindow {
     Shortcut {
         sequences: [StandardKey.New]
         enabled: !backend.navigating
-        onActivated: {
-            backend.newChat();
-        }
+        onActivated: win.createConversation()
     }
     SplitView {
         anchors.fill: parent
@@ -120,7 +129,8 @@ ApplicationWindow {
             SplitView.minimumWidth: 190
             SplitView.maximumWidth: 340
             currentId: win.chat.id || ""
-            onCreateRequested: backend.newChat()
+            hideCurrent: win.blankChat && !composer.text && !win.attachments.length
+            onCreateRequested: win.createConversation()
             onSelectRequested: id => backend.selectChat(id)
             onSettingsRequested: settings.open()
             onSearchRequested: searchDialog.open()
@@ -135,17 +145,17 @@ ApplicationWindow {
                 id: header
                 z: 1
                 anchors { left: parent.left; right: parent.right; top: parent.top }
-                height: 64
+                visible: !win.blankChat || backend.providers.length > 0
+                height: visible ? 54 : 0
                 color: Theme.canvas
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 16
                     spacing: 10
-                    Glyph { name: "chat"; ink: Theme.muted; implicitWidth: 17; implicitHeight: 17 }
                     Label {
                         Layout.fillWidth: true
-                        text: win.chat.title || qsTr("New conversation")
+                        text: win.chat.title || ""
                         textFormat: Text.PlainText
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
@@ -158,6 +168,7 @@ ApplicationWindow {
                     }
                     WorkspaceButton {
                         glyph: "more"
+                        visible: !win.blankChat
                         hint: qsTr("Conversation actions")
                         enabled: !backend.busy
                         onClicked: chatMenu.popup()
@@ -182,36 +193,6 @@ ApplicationWindow {
             }
             Item {
                 anchors { top: header.bottom; bottom: dock.top; left: parent.left; right: parent.right }
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    visible: thread.count === 0 && !backend.navigating
-                    spacing: 12
-                    Harbor { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 3 }
-                    Label {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: backend.providers.length ? qsTr("Start a conversation") : qsTr("Connect your first provider")
-                        font.pixelSize: 26
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: -0.7
-                    }
-                    Label {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: !backend.providers.length
-                        text: qsTr("Add a model provider to send your first message.")
-                        color: Theme.muted
-                        font.pixelSize: 14
-                    }
-                    WorkspaceButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.topMargin: 6
-                        objectName: "firstProviderButton"
-                        visible: !backend.providers.length
-                        primary: true
-                        text: qsTr("Add provider")
-                        glyph: "plus"
-                        onClicked: providerForm.edit(true, {})
-                    }
-                }
                 ListView {
                     id: thread
                     objectName: "messageList"
@@ -299,6 +280,7 @@ ApplicationWindow {
                     files: win.attachments
                     ready: !backend.busy && modelChoice.providerId.length > 0 && modelChoice.modelId.length > 0 && (text.trim().length > 0 || files.length > 0)
                     onSendRequested: win.submit()
+                    onConnectRequested: providerForm.edit(true, {})
                     onAttachRequested: fileDialog.open()
                     onFilesAdded: files => win.attachments = win.attachments.concat(Array.from(files))
                     onClearRequested: win.clearDraft()
@@ -309,6 +291,7 @@ ApplicationWindow {
     }
     ProfileDialog {
         id: providerForm
+        onClosed: composer.focusEditor()
         anchors.centerIn: parent
         width: Math.min(560, win.width - 48)
         height: Math.min(550, win.height - 48)

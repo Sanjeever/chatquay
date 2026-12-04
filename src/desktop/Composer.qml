@@ -10,6 +10,7 @@ Rectangle {
     property bool ready
     readonly property bool backgroundReply: backend.generatingChat.length > 0 && !backend.generating
     signal sendRequested()
+    signal connectRequested()
     signal attachRequested()
     signal filesAdded(var files)
     signal clearRequested()
@@ -75,6 +76,7 @@ Rectangle {
             TextArea {
                 id: input
                 objectName: "composer"
+                focus: true
                 leftPadding: 6
                 rightPadding: 6
                 topPadding: 5
@@ -106,6 +108,15 @@ Rectangle {
             WorkspaceButton { objectName: "attachButton"; glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.navigating; onClicked: box.attachRequested() }
             Item { Layout.fillWidth: true }
             WorkspaceButton {
+                objectName: "firstProviderButton"
+                visible: !backend.providers.length && !backend.current.is_configured
+                enabled: !backend.busy
+                primary: true
+                text: qsTr("Add provider")
+                glyph: "plus"
+                onClicked: box.connectRequested()
+            }
+            WorkspaceButton {
                 objectName: "showActiveReply"
                 visible: box.backgroundReply
                 enabled: !backend.navigating
@@ -118,12 +129,12 @@ Rectangle {
                 text: Qt.platform.os === "osx" ? "⌘ ↵" : "Ctrl ↵"
                 color: Theme.muted
                 font.pixelSize: 12
-                visible: !backend.generating && !box.backgroundReply
+                visible: backend.providers.length > 0 && !backend.generating && !box.backgroundReply
                 Layout.rightMargin: 4
             }
             WorkspaceButton {
                 objectName: "sendButton"
-                visible: !box.backgroundReply
+                visible: !box.backgroundReply && (backend.providers.length > 0 || !!backend.current.is_configured)
                 primary: true
                 glyph: backend.generating ? "stop" : "up"
                 hint: backend.generating ? qsTr("Stop") : qsTr("Send")
