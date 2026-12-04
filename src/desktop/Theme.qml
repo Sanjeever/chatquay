@@ -17,6 +17,10 @@ QtObject {
     readonly property int dialogExitDuration: 160
     readonly property int drawerEnterDuration: 220
     readonly property int drawerExitDuration: 175
+    readonly property int composerDuration: 180
+    readonly property int enterEasing: Easing.OutCubic
+    readonly property int exitEasing: Easing.OutQuad
+    readonly property int rowHeight: 34
     readonly property int controlRadius: 6
     readonly property int menuRadius: 8
     readonly property int floatingRadius: 12

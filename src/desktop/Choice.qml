@@ -27,24 +27,9 @@ ComboBox {
     delegate: ChatRow {
         required property int index
         width: ListView.view.width
+        height: Theme.rowHeight
         text: choice.textAt(index)
         highlighted: enabled && choice.highlightedIndex === index
     }
-    popup: Popup {
-        y: choice.height + 4
-        width: choice.width
-        margins: 8
-        padding: 4
-        height: Math.min(280, implicitContentHeight + topPadding + bottomPadding)
-        background: Rectangle { radius: Theme.menuRadius; color: Theme.surface; border.color: Theme.controlLine }
-        contentItem: ListView {
-            implicitHeight: contentHeight
-            clip: true
-            model: choice.delegateModel
-            currentIndex: choice.highlightedIndex
-            highlightMoveDuration: 0
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-        }
-    }
+    popup: ChoicePopup { trigger: choice }
 }

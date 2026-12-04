@@ -24,7 +24,8 @@ qt_add_qml_module(chatquay_ui URI ChatQuay VERSION 1.0
     SOURCES markdown.h markdown.cpp desktopstyle.h desktopstyle.cpp
     QML_FILES Main.qml MessageView.qml MessageHistory.qml SettingsDialog.qml ProfileEditor.qml Errors.qml
         Theme.qml ChatButton.qml ChatRow.qml DialogActions.qml Sidebar.qml AssistantSelector.qml ModelSelector.qml Composer.qml
-        Sheet.qml Field.qml FieldFrame.qml NotesField.qml Choice.qml HistorySearch.qml SearchInput.qml SearchPanel.qml ActionMenu.qml PopupRow.qml)
+        Sheet.qml Field.qml FieldFrame.qml NotesField.qml Choice.qml ChoicePopup.qml HistorySearch.qml SearchInput.qml
+        SearchPanel.qml ActionMenu.qml PopupRow.qml PopupEnter.qml PopupExit.qml)
 target_include_directories(chatquay_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(chatquay_ui PUBLIC chatquay_core Qt6::Quick Qt6::QuickControls2)
 if(APPLE)

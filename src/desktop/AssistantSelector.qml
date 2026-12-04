@@ -15,8 +15,10 @@ Basic.ComboBox {
     textRole: "name"
     currentIndex: model.findIndex(a => a.id === assistantId)
     displayText: compact ? "" : assistantName
-    popup.width: Math.max(width, 200)
-    popup.popupType: Popup.Item
+    popup: ChoicePopup {
+        trigger: choice
+        width: Math.max(choice.width, 200)
+    }
     implicitHeight: 32
     padding: 6
     spacing: 4
@@ -41,6 +43,7 @@ Basic.ComboBox {
     delegate: ChatRow {
         required property int index
         width: ListView.view.width
+        height: Theme.rowHeight
         text: choice.textAt(index)
         highlighted: choice.highlightedIndex === index
     }

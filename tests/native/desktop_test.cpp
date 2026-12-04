@@ -866,6 +866,7 @@ private slots:
         auto *list = popup->property("contentItem").value<QQuickItem *>();
         QVERIFY(list);
         QTRY_VERIFY(list->height() > 50);
+        QVERIFY(list->mapToScene(list->boundingRect().bottomLeft()).y() < choice->mapToScene({0, 0}).y());
         auto *rows = list->property("contentItem").value<QQuickItem *>();
         QVERIFY(rows);
         QQuickItem *beta = nullptr;
@@ -877,7 +878,7 @@ private slots:
         QVERIFY(win->contentItem()->boundingRect().contains(second));
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, second);
         QTRY_COMPARE(choice->property("currentText").toString(), "Beta");
-        QVERIFY(!popup->property("visible").toBool());
+        QTRY_VERIFY(!popup->property("visible").toBool());
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, center);
         QTRY_VERIFY(popup->property("opened").toBool());
         QTest::keyClick(win, Qt::Key_Up);

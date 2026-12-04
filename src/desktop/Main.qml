@@ -260,7 +260,7 @@ ApplicationWindow {
                     y: win.blankChat ? -Math.max(0, (workspace.height - dock.height) * 0.54 - 20) : 0
                     Behavior on y {
                         enabled: !win.blankChat && dock.animateFor === win.chat.id && backend.generating && DesktopStyle.animationsEnabled()
-                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Theme.composerDuration; easing.type: Theme.enterEasing }
                     }
                 }
                 width: workspace.readingWidth
@@ -321,13 +321,13 @@ ApplicationWindow {
         enter: Transition {
             NumberAnimation {
                 duration: DesktopStyle.animationsEnabled() ? Theme.drawerEnterDuration : 0
-                easing.type: Easing.OutCubic
+                easing.type: Theme.enterEasing
             }
         }
         exit: Transition {
             NumberAnimation {
                 duration: DesktopStyle.animationsEnabled() ? Theme.drawerExitDuration : 0
-                easing.type: Easing.OutCubic
+                easing.type: Theme.exitEasing
             }
         }
     }

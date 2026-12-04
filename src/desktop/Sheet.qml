@@ -43,26 +43,10 @@ Dialog {
             enabled: DesktopStyle.animationsEnabled()
             NumberAnimation {
                 duration: scrimMotion.targetValue > 0 ? Theme.dialogEnterDuration : Theme.dialogExitDuration
-                easing.type: Easing.OutCubic
+                easing.type: scrimMotion.targetValue > 0 ? Theme.enterEasing : Theme.exitEasing
             }
         }
     }
-    enter: Transition {
-        enabled: DesktopStyle.animationsEnabled()
-        NumberAnimation {
-            property: "opacity"; from: 0; to: 1
-            duration: Theme.dialogEnterDuration; easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            property: "scale"; from: 0.985; to: 1
-            duration: Theme.dialogEnterDuration; easing.type: Easing.OutCubic
-        }
-    }
-    exit: Transition {
-        enabled: DesktopStyle.animationsEnabled()
-        NumberAnimation {
-            property: "opacity"; to: 0
-            duration: Theme.dialogExitDuration; easing.type: Easing.OutCubic
-        }
-    }
+    enter: PopupEnter { duration: Theme.dialogEnterDuration; startScale: 0.985 }
+    exit: PopupExit { duration: Theme.dialogExitDuration }
 }

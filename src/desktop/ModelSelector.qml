@@ -75,12 +75,17 @@ ChatButton {
         id: picker
         searchField: filter
         x: 0
-        y: button.mapToItem(button.Overlay.overlay, 0, 0).y >= height + 8 ? -height - 8 : button.height + 8
+        property bool opensAbove: false
+        y: opensAbove ? -height - 8 : button.height + 8
+        transformOrigin: opensAbove ? Item.BottomLeft : Item.TopLeft
         width: Math.min(340, button.Window.window.width - 16)
         property bool manual: false
         onAboutToShow: {
             manual = false
             filter.clear()
+            const above = button.mapToItem(null, 0, 0).y
+            const below = button.Window.height - above - button.height
+            opensAbove = height + margins + 8 > below && above > below
             options.currentIndex = Math.max(0, options.model.findIndex(m => m.provider.id === button.providerId && m.id === button.modelId))
             options.positionViewAtIndex(options.currentIndex, ListView.Contain)
         }
