@@ -10,7 +10,7 @@ Sheet {
     property string status: ""
     function choose(index) {
         const hit = hits[index]
-        if (hit) {
+        if (hit && !backend.navigating) {
             close()
             backend.locate(hit.id, hit.sequence)
         }
@@ -34,7 +34,7 @@ Sheet {
         target: backend
         function onSearchFinished(term, offset, rows, hasMore, error) {
             if (query.text !== term || !dialog.visible) return
-            dialog.hits = offset ? dialog.hits.concat(rows) : rows
+            dialog.hits = offset ? dialog.hits.concat(Array.from(rows)) : Array.from(rows)
             dialog.more = hasMore
             dialog.status = error ? Errors.message(error) : !dialog.hits.length && term.trim() ? qsTr("No results") : ""
             results.currentIndex = offset ? offset : rows.length ? 0 : -1

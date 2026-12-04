@@ -88,7 +88,7 @@ WorkspaceButton {
                 id: assistants
                 visible: !button.locked
                 Layout.fillWidth: true
-                model: [{id: "", name: qsTr("Default assistant")}].concat(backend.assistants)
+                model: [{id: "", name: qsTr("Default assistant")}].concat(Array.from(backend.assistants))
                 textRole: "name"
                 currentIndex: model.findIndex(a => a.id === button.assistantId)
                 onActivated: index => {
