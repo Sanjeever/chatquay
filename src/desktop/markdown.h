@@ -6,4 +6,5 @@ class Markdown : public QObject {
     QML_ELEMENT
 public:
     Q_INVOKABLE void render(QQuickTextDocument *view, const QString &source, bool dark);
+    Q_INVOKABLE QString codeAt(QQuickTextDocument *view, int position) const;
 };

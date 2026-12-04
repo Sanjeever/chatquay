@@ -184,6 +184,20 @@ FocusScope {
                     Markdown {
                         id: renderer
                     }
+                    function openCodeMenu(position) {
+                        codeMenu.code = renderer.codeAt(textDocument, position)
+                        if (codeMenu.code.length > 0) codeMenu.popup()
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: point => formattedText.openCodeMenu(formattedText.positionAt(point.position.x, point.position.y))
+                    }
+                    Keys.onMenuPressed: openCodeMenu(cursorPosition)
+                    Menu {
+                        id: codeMenu
+                        property string code
+                        MenuItem { text: qsTr("Copy code block"); onTriggered: backend.copyText(codeMenu.code) }
+                    }
                     Component.onCompleted: renderer.render(textDocument, markdown, dark)
                     onMarkdownChanged: if (renderer)
                         renderer.render(textDocument, markdown, dark)

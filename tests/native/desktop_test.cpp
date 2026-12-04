@@ -1,4 +1,5 @@
 #include "controller.h"
+#include "markdown.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExtensionPlugin>
@@ -29,6 +30,22 @@ static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
 class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
+    void copyCodeBlocks() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit {}", {});
+        std::unique_ptr<QObject> editor(component.create());
+        QVERIFY(editor);
+        const auto view = editor->property("textDocument").value<QQuickTextDocument *>();
+        Markdown renderer;
+        renderer.render(view, "Intro\n\n```cpp\nint a;\n\nint b;\n```\n```cpp\nint c;\n```\n\n~~~\nplain();\nmore();\n~~~", false);
+        auto *doc = view->textDocument();
+        for (const auto &entry : QList<QPair<QString, QString>>{{"Intro", ""}, {"int b;", "int a;\n\nint b;"}, {"int c;", "int c;"}, {"more();", "plain();\nmore();"}}) {
+            auto cursor = doc->find(entry.first);
+            QVERIFY(!cursor.isNull());
+            QCOMPARE(renderer.codeAt(view, cursor.selectionStart()), entry.second);
+        }
+    }
     void onboardingAndConversationDrafts() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));

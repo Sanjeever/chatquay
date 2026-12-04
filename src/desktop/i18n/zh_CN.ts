@@ -283,6 +283,10 @@
         <source>Answer with selected model</source>
         <translation>用所选模型回答</translation>
     </message>
+    <message>
+        <source>Copy code block</source>
+        <translation>复制代码块</translation>
+    </message>
 </context>
 <context>
     <name>ModelSelector</name>
