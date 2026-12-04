@@ -15,7 +15,7 @@ Dialog {
     palette.windowText: Theme.ink
     palette.text: Theme.ink
     background: Rectangle {
-        radius: 12
+        radius: Theme.floatingRadius
         color: Theme.surface
         border.color: Theme.line
     }
@@ -36,14 +36,33 @@ Dialog {
         rightPadding: sheet.rightPadding
         bottomPadding: 18
     }
-    Overlay.modal: Rectangle { color: Theme.dark ? "#80000000" : "#33000000" }
+    Overlay.modal: Rectangle {
+        color: Theme.modalScrim
+        Behavior on opacity {
+            id: scrimMotion
+            enabled: DesktopStyle.animationsEnabled()
+            NumberAnimation {
+                duration: scrimMotion.targetValue > 0 ? Theme.dialogEnterDuration : Theme.dialogExitDuration
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
     enter: Transition {
         enabled: DesktopStyle.animationsEnabled()
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 }
-        NumberAnimation { property: "scale"; from: 0.985; to: 1; duration: 110; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            property: "opacity"; from: 0; to: 1
+            duration: Theme.dialogEnterDuration; easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            property: "scale"; from: 0.985; to: 1
+            duration: Theme.dialogEnterDuration; easing.type: Easing.OutCubic
+        }
     }
     exit: Transition {
         enabled: DesktopStyle.animationsEnabled()
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 80 }
+        NumberAnimation {
+            property: "opacity"; to: 0
+            duration: Theme.dialogExitDuration; easing.type: Easing.OutCubic
+        }
     }
 }

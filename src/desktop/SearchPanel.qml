@@ -19,13 +19,37 @@ Popup {
     contentItem.transform: [slide]
     background: Rectangle {
         transform: [panel.slide]
-        radius: 10
+        radius: Theme.floatingRadius
         color: Theme.surface
         border.color: Theme.line
     }
+    Overlay.modal: Rectangle {
+        color: Theme.modalScrim
+        Behavior on opacity {
+            id: scrimMotion
+            enabled: DesktopStyle.animationsEnabled()
+            NumberAnimation {
+                duration: scrimMotion.targetValue > 0 ? Theme.popupEnterDuration : Theme.popupExitDuration
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
     enter: Transition {
         enabled: DesktopStyle.animationsEnabled()
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 }
-        NumberAnimation { target: panel; property: "offset"; from: 4; to: 0; duration: 110; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            property: "opacity"; from: 0; to: 1
+            duration: Theme.popupEnterDuration; easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: panel; property: "offset"; from: 4; to: 0
+            duration: Theme.popupEnterDuration; easing.type: Easing.OutCubic
+        }
+    }
+    exit: Transition {
+        enabled: DesktopStyle.animationsEnabled()
+        NumberAnimation {
+            property: "opacity"; to: 0
+            duration: Theme.popupExitDuration; easing.type: Easing.OutCubic
+        }
     }
 }

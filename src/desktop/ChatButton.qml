@@ -43,7 +43,7 @@ Button {
         border.color: control.visualFocus ? Theme.accent : Theme.line
         Behavior on color {
             enabled: (!control.primary || control.hovered) && DesktopStyle.animationsEnabled()
-            ColorAnimation { duration: 90 }
+            ColorAnimation { duration: Theme.controlDuration; easing.type: Easing.InOutSine }
         }
     }
 }
