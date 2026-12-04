@@ -1,6 +1,6 @@
 # 开发指南
 
-使用 Qt 6.8+ 桌面动态库、CMake 3.24+ 和 C++20 编译器。构建桌面端需要 Qt Base、Declarative、Shader Tools、SVG 和 Linguist Tools。Qt Translations 提供中文系统控件翻译，Qt Image Formats 提供 WebP 解码。界面使用 Qt Quick Controls Fusion 样式。Qt SDK 的编译器和架构须与当前终端的工具链匹配。
+使用 Qt 6.8+ 桌面动态库、CMake 3.24+ 和 C++20 编译器。构建桌面端需要 Qt Base、Declarative、Shader Tools、SVG 和 Linguist Tools。Qt Translations 提供中文系统控件翻译，Qt Image Formats 提供 WebP 解码。Windows 界面使用 Qt Quick Controls 的 FluentWinUI3 样式，macOS 界面使用 macOS 样式。Qt SDK 的编译器和架构须与当前终端的工具链匹配。
 
 ## 本机构建
 

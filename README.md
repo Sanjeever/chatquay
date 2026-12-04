@@ -32,7 +32,7 @@ The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. F
 ## Chat
 
 1. Write your question and choose **Add provider** in the composer. Your draft is ready to send after saving. To manage existing connections, open **Settings → Providers**. Choose Chat Completions, Responses or Messages and enter an HTTP or HTTPS base URL, model ID and optional API key. The matching full endpoint URL also works.
-2. At the top right of a new conversation, choose the assistant and model independently. The model selector lists models by provider. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
+2. In the composer of a new conversation, choose the assistant and model independently. The model selector lists models by provider. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
 3. Send text, UTF-8 documents or PNG, JPEG, WebP and GIF attachments. Replies stream incrementally. Stop keeps the partial answer. The message menu supports copying, editing, regeneration and truncation.
 
 Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. The history list loads the newest 32 messages and fetches older pages on demand.
@@ -41,7 +41,7 @@ Assistant replies render `$…$` inline math and display math enclosed in `$$…
 
 - Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text. Use the arrow keys and Enter to jump to a result. Use the sidebar row menu to pin, rename or delete a conversation.
 - One reply can run at a time. Browse history, search or prepare another draft with attachments while waiting. Use the active reply button in the composer to return to the conversation and stop generation.
-- Choose another model in an existing conversation's header to continue its full history in a new conversation. To branch at an earlier point, choose **New conversation from here** on a message. When branching from a question, click **Answer with selected model**.
+- Choose another model in the composer of an existing conversation to continue its full history in a new conversation. To branch at an earlier point, choose **New conversation from here** on a message. When branching from a question, click **Answer with selected model**.
 - Drop local files into the composer or paste a screenshot. Hover over a code block or place the text cursor in it to reveal its copy button. The same action is available on right-click. **Export Markdown** in the conversation menu saves the full transcript with document contents and embedded images. Reasoning and tool traces stay in the local database.
 
 ## Tools and preferences
