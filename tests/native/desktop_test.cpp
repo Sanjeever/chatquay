@@ -36,45 +36,64 @@ class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
     void streamedFormulaLayout() {
+        QTemporaryDir directory;
+        Controller controller(directory.filePath("chatquay.db"));
         QQmlEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
+            import ChatQuay
             Window {
+                id: scene
                 width: 440; height: 480; visible: true; color: "white"
-                TextEdit {
-                    objectName: "reply"; width: parent.width; readOnly: true
-                    wrapMode: TextEdit.Wrap; font.pixelSize: 15; color: "black"
+                property string replyBody
+                property bool receiving: true
+                property bool following: true
+                Flickable {
+                    anchors.fill: parent; clip: true; contentHeight: loader.height
+                    objectName: "viewport"
+                    Loader {
+                        id: loader; objectName: "loader"; width: parent.width
+                        sourceComponent: MessageView {
+                            author: 2; body: scene.replyBody; following: scene.following
+                            streaming: scene.receiving; replyModel: "Model"; sequence: 1
+                            thought: ""; toolDetails: ""; documents: []; attachmentRefs: []; images: []; tokens: 10
+                        }
+                    }
                 }
             })", {});
         std::unique_ptr<QObject> scene(component.create());
         auto *window = qobject_cast<QQuickWindow *>(scene.get());
         QVERIFY2(window, qPrintable(component.errorString()));
         QVERIFY(QTest::qWaitForWindowExposed(window));
-        auto *reply = window->findChild<QQuickItem *>("reply");
-        auto *view = reply->property("textDocument").value<QQuickTextDocument *>();
+        auto *viewport = window->findChild<QQuickItem *>("viewport");
         const QString source = QStringLiteral("下面是一些常见公式。\n\n## 数学公式\n\n"
-            "1. **加法交换律**\n\n   \\[ a + b = b + a \\]\n\n"
-            "2. **乘法交换律**\n\n   \\[ ab = ba \\]\n\n"
-            "## 物理公式\n\n1. **速度公式**\n\n   \\[ v = s/t \\]\n");
-        Markdown renderer;
-        for (int end = 12; end < source.size(); end += 12) {
-            renderer.appendLive(view, source.left(end));
+            "1. **加法交换律**\n\\[\na + b = b + a\n\\]\n\n"
+            "2. **乘法交换律**\n\\[\nab = ba\n\\]\n\n"
+            "## 物理公式\n\n1. **速度公式**\n\\[\nv = s/t\n\\]\n\n").repeated(3);
+        for (int end = 48; end < source.size(); end += 48) {
+            window->setProperty("replyBody", source.left(end));
+            if (end > source.size() / 2) {
+                window->setProperty("following", false);
+                viewport->setProperty("contentY", 120);
+            }
             window->grabWindow();
         }
-        renderer.appendLive(view, source);
+        window->setProperty("replyBody", source);
         window->grabWindow();
-        renderer.render(view, source, false, 440, 1);
+        window->setProperty("receiving", false);
         QTest::qWait(60);
         const auto finished = window->grabWindow();
-        std::unique_ptr<QObject> fresh(component.create());
-        auto *reference = qobject_cast<QQuickWindow *>(fresh.get());
-        QVERIFY(reference && QTest::qWaitForWindowExposed(reference));
-        auto *freshView = reference->findChild<QQuickItem *>("reply")->property("textDocument").value<QQuickTextDocument *>();
-        Markdown reopened;
-        reopened.render(freshView, source, false, 440, 1);
+        auto *loader = window->findChild<QQuickItem *>("loader");
+        loader->setProperty("active", false);
+        loader->setProperty("active", true);
         QTest::qWait(60);
-        const auto expected = reference->grabWindow();
+        const auto expected = window->grabWindow();
+        if (const auto prefix = qEnvironmentVariable("CHATQUAY_TEST_LAYOUT_CAPTURE"); !prefix.isEmpty()) {
+            QVERIFY(finished.save(prefix + "-stream.png"));
+            QVERIFY(expected.save(prefix + "-fresh.png"));
+        }
         QVERIFY(!finished.isNull() && !expected.isNull());
         QVERIFY2(finished == expected, "Finalizing a streamed reply must paint the same pixels as reopening it");
     }

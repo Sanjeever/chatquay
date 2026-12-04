@@ -67,9 +67,9 @@ static MessageDocument *document(QQuickTextDocument *view) {
 }
 
 static void formatDocument(MessageDocument *doc, const QString &source, bool dark) {
+    // Keep layout notifications enabled so TextEdit invalidates the old glyphs in its viewport.
     doc->colors.dark = dark;
     doc->source = source;
-    doc->setLayoutEnabled(false);
     doc->setIndentWidth(22);
     doc->setMarkdown(source, {QTextDocument::MarkdownDialectGitHub, QTextDocument::MarkdownNoHTML});
     const auto fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
@@ -95,7 +95,6 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
         }
     }
     cursor.endEditBlock();
-    doc->setLayoutEnabled(true);
 }
 void Markdown::pause() {
     ++revision;
@@ -168,7 +167,6 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
                 if (!live) markdown += QByteArrayView(utf8).sliced(end);
                 if (!originals.isEmpty()) {
                     formatDocument(doc, QString::fromUtf8(markdown), dark);
-                    doc->setLayoutEnabled(false);
                     for (auto b = doc->begin(); b.isValid(); b = b.next()) {
                         for (auto it = b.begin(); !it.atEnd(); ++it) {
                             const auto fragment = it.fragment();
@@ -192,7 +190,6 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
                         tail.movePosition(QTextCursor::End);
                         tail.insertText(doc->liveText.mid(QString::fromUtf8(utf8.first(end)).size()), QTextCharFormat());
                     }
-                    doc->setLayoutEnabled(true);
                     emit formatted();
                 }
             }

@@ -23,7 +23,7 @@ FocusScope {
         if (following) keepPlain = false
         else if (streaming) keepPlain = true
     }
-    onStreamingChanged: if (streaming) keepPlain = !following
+    onStreamingChanged: keepPlain = streaming && !following
     property bool canAnswer
     signal editRequested(int seq, string value, var files)
     signal regenerateRequested(int seq)
