@@ -457,6 +457,41 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         QCOMPARE(composer->property("text").toString(), "An unfinished thought");
     }
+    void inlineProfileEditor() {
+        QTemporaryDir dir;
+        Controller controller(dir.filePath("chatquay.db"));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        controller.open();
+        QTRY_VERIFY(!controller.busy());
+        window->resize(600, 560);
+        auto *settings = window->findChild<QObject *>("settingsDialog");
+        QVERIFY(settings);
+        QVERIFY(QMetaObject::invokeMethod(settings, "open"));
+        QTRY_VERIFY(settings->property("opened").toBool());
+        const QVariantMap provider{{"name", "Local"}, {"base_url", "http://localhost:8080/v1"},
+                                   {"default_model", "local-model"}};
+        QVERIFY(QMetaObject::invokeMethod(settings, "editProfile", Q_ARG(QVariant, true), Q_ARG(QVariant, provider)));
+        QTRY_VERIFY(settings->property("editing").toBool());
+        QQuickItem *save = nullptr;
+        for (auto *item : items(window->contentItem(), {})) {
+            if (item->isVisible() && item->inherits("QQuickAbstractButton") && item->property("text") == "Save")
+                save = item;
+        }
+        QVERIFY(save && save->isEnabled());
+        if (auto output = qEnvironmentVariable("CHATQUAY_TEST_PROFILE_SCREENSHOT"); !output.isEmpty())
+            QVERIFY(window->grabWindow().save(output));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, save->mapToScene(save->boundingRect().center()).toPoint());
+        QTRY_COMPARE(controller.providers().size(), 1);
+        QTRY_VERIFY(!settings->property("editing").toBool());
+        QVERIFY(settings->property("opened").toBool());
+        const auto saved = controller.providers().first().toMap();
+        QCOMPARE(saved.value("default_model").toString(), QString("local-model"));
+        QCOMPARE(settings->property("selectedProfile"), saved.value("id"));
+    }
     void forkModelSelection() {
         QTemporaryDir dir;
         const auto file = dir.filePath("app.db");

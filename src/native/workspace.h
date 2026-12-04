@@ -19,8 +19,8 @@ public:
     void exportMarkdown(const QString &chatId, const QString &file);
     void reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
                const std::atomic_bool &stop, const Delta &delta);
-    void saveProvider(Row draft, const QString &key);
-    void saveAssistant(Row draft);
+    QString saveProvider(Row draft, const QString &key);
+    QString saveAssistant(Row draft);
     void savePreferences(const Row &draft, const QString &searchKey);
     void removeProfile(bool provider, const QString &id);
     Row prepareTurn(const QString &chatId, const QString &provider, const QString &model,

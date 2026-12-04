@@ -77,7 +77,7 @@ signals:
     void located(int index, qint64 sequence);
     void searchFinished(QString term, int offset, QVariantList rows, bool hasMore, QString error);
     void acceptedTurn(bool consumedDraft);
-    void saved();
+    void saved(QString profileId);
     void modelsFound(QStringList models);
 
 private:
@@ -89,7 +89,7 @@ private:
     void refresh(cq::Workspace &w, QString id, bool reload = true);
     void page(cq::Workspace &w, const QString &id, qint64 boundary, MessageModel::LoadMode mode);
     void post(std::function<void()> fn);
-    void edit(Task task);
+    void edit(std::function<QString(cq::Workspace &)> task);
     QString path;
     SecretReader readSecret;
     QThreadPool worker;

@@ -350,7 +350,11 @@
     </message>
 </context>
 <context>
-    <name>ProfileDialog</name>
+    <name>ProfileEditor</name>
+    <message>
+        <source>No models found</source>
+        <translation>未找到模型</translation>
+    </message>
     <message>
         <source>Provider</source>
         <translation>服务商</translation>

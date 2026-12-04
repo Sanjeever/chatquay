@@ -256,7 +256,7 @@ ApplicationWindow {
                     files: win.attachments
                     ready: !backend.busy && composer.modelChoice.providerId.length > 0 && composer.modelChoice.modelId.length > 0 && (text.trim().length > 0 || files.length > 0)
                     onSendRequested: win.submit()
-                    onConnectRequested: providerForm.edit(true, {})
+                    onConnectRequested: settings.addFirstProvider()
                     onAttachRequested: fileDialog.open()
                     onFilesAdded: files => win.attachments = win.attachments.concat(Array.from(files))
                     onClearRequested: win.clearDraft()
@@ -283,13 +283,6 @@ ApplicationWindow {
         onSearchRequested: { navigation.close(); searchDialog.open() }
         onRenameRequested: (id, title) => win.renameConversation(id, title)
         onDeleteRequested: id => win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat(id))
-    }
-    ProfileDialog {
-        id: providerForm
-        onClosed: composer.focusEditor()
-        anchors.centerIn: parent
-        width: Math.min(560, win.width - 48)
-        height: Math.min(550, win.height - 48)
     }
     FileDialog {
         id: exportDialog
@@ -332,6 +325,7 @@ ApplicationWindow {
     }
     SettingsDialog {
         id: settings
+        onClosed: composer.focusEditor()
         anchors.centerIn: parent
         width: Math.min(700, win.width - 48)
         height: Math.min(550, win.height - 48)

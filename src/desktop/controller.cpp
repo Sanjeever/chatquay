@@ -450,27 +450,33 @@ void Controller::finishReply() {
         }
     });
 }
-void Controller::edit(Task task) {
+void Controller::edit(std::function<QString(Workspace &)> task) {
     if (busy())
         return;
     auto id = selected.value("id").toString();
     run([=, this](Workspace &w) {
-        task(w);
+        const auto profileId = task(w);
         refresh(w, id, false);
-        post([this] { emit saved(); });
+        post([this, profileId] { emit saved(profileId); });
     });
 }
 void Controller::saveProvider(Row d, QString key) {
-    edit([=](Workspace &w) { w.saveProvider(d, key); });
+    edit([=](Workspace &w) { return w.saveProvider(d, key); });
 }
 void Controller::saveAssistant(Row d) {
-    edit([=](Workspace &w) { w.saveAssistant(d); });
+    edit([=](Workspace &w) { return w.saveAssistant(d); });
 }
 void Controller::preferences(Row d, QString key) {
-    edit([=](Workspace &w) { w.savePreferences(d, key); });
+    edit([=](Workspace &w) {
+        w.savePreferences(d, key);
+        return QString{};
+    });
 }
 void Controller::removeProfile(bool provider, QString id) {
-    edit([=](Workspace &w) { w.removeProfile(provider, id); });
+    edit([=](Workspace &w) {
+        w.removeProfile(provider, id);
+        return QString{};
+    });
 }
 void Controller::discover(Row d, QString key) {
     if (busy())

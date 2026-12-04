@@ -137,7 +137,7 @@ static QString required(const Row &r, const QString &key) {
         throw std::runtime_error("Required field is empty");
     return s;
 }
-void Workspace::saveProvider(Row d, const QString &key) {
+QString Workspace::saveProvider(Row d, const QString &key) {
     auto name = required(d, "name"), model = required(d, "default_model"), base = required(d, "base_url");
     auto type = required(d, "provider_type");
     endpoint(base, apiFor(type));
@@ -162,6 +162,7 @@ void Workspace::saveProvider(Row d, const QString &key) {
         if (!key.isEmpty())
             secrets::write("provider:" + id, key);
     });
+    return id;
 }
 static QVariant numeric(const Row &d, const QString &key, double min, double max, bool integer) {
     auto value = d.value(key).toString().trimmed();
@@ -174,7 +175,7 @@ static QVariant numeric(const Row &d, const QString &key, double min, double max
         throw std::runtime_error("Invalid generation parameter");
     return number;
 }
-void Workspace::saveAssistant(Row d) {
+QString Workspace::saveAssistant(Row d) {
     auto id = d.value("id").toString();
     if (id.isEmpty())
         id = newId();
@@ -191,6 +192,7 @@ void Workspace::saveAssistant(Row d) {
               numeric(d, "temperature", 0, 2, false), numeric(d, "top_p", 0, 1, false),
               numeric(d, "max_output_tokens", 1, 2147483647, true),
               numeric(d, "context_token_limit", 1, 2147483647, true), now, now});
+    return id;
 }
 void Workspace::savePreferences(const Row &draft, const QString &searchKey) {
     static const QStringList allowed{"language",
