@@ -11,7 +11,7 @@ Rectangle {
     signal settingsRequested()
     signal searchRequested()
     signal renameRequested(string chatId, string title)
-    signal deleteRequested(string chatId)
+    signal deleteRequested(string chatId, string title)
     color: Theme.sidebar
 
     ActionMenu {
@@ -27,7 +27,7 @@ Rectangle {
             glyph: "trash"
             text: qsTr("Delete conversation")
             enabled: actions.chat.id !== backend.generatingChat
-            onTriggered: rail.deleteRequested(actions.chat.id)
+            onTriggered: rail.deleteRequested(actions.chat.id, actions.chat.title)
         }
     }
 

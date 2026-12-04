@@ -242,7 +242,10 @@ Sheet {
         modal: true
         anchors.centerIn: parent
         title: panel.providerTab ? qsTr("Delete this provider?") : qsTr("Delete this assistant?")
+        width: Math.min(384, panel.availableWidth)
         actions.acceptText: qsTr("Delete")
+        actions.acceptButton.destructive: true
+        onAboutToShow: actions.cancelButton.forceActiveFocus(Qt.TabFocusReason)
         onAccepted: backend.removeProfile(panel.providerTab, profileId)
     }
 }

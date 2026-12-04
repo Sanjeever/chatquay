@@ -31,10 +31,16 @@ ApplicationWindow {
         titleInput.forceActiveFocus()
         titleInput.selectAll()
     }
-    function confirmAction(message, action) {
+    function confirmAction(message, label, action, detail = "") {
         confirm.title = message;
+        confirm.actions.acceptText = label;
+        confirm.detail = detail;
         pendingAction = action;
         confirm.open();
+    }
+    function confirmDeleteConversation(id, title) {
+        confirmAction(qsTr("Delete conversation"), qsTr("Delete"), () => backend.deleteChat(id),
+                      qsTr("“%1” and its messages will be permanently deleted.").arg(title || qsTr("New conversation")))
     }
     property var drafts: ({})
     property string activeId: ""
@@ -56,7 +62,7 @@ ApplicationWindow {
                          composer.modelChoice.providerId, composer.modelChoice.modelId, composer.assistantChoice.assistantId, seq, regenerate)
         }
         if (!regenerate && seq >= 0 && backend.hasMessagesAfter(seq))
-            confirmAction(qsTr("Edit and replace subsequent messages?"), send)
+            confirmAction(qsTr("Edit and replace subsequent messages?"), qsTr("Replace"), send)
         else send()
     }
     function beginEdit(seq, value, files) {
@@ -198,7 +204,7 @@ ApplicationWindow {
                             PopupRow {
                                 glyph: "trash"
                                 text: qsTr("Delete conversation")
-                                onTriggered: win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat())
+                                onTriggered: win.confirmDeleteConversation(win.chat.id, win.chat.title)
                             }
                         }
                     }
@@ -217,8 +223,8 @@ ApplicationWindow {
                     onForkRequested: seq => backend.forkChat(seq, qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")))
                     onAnswerRequested: win.submit(true, -1)
                     onEditRequested: (seq, value, files) => win.beginEdit(seq, value, files)
-                    onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
-                    onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
+                    onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), qsTr("Regenerate"), () => win.submit(true, seq))
+                    onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), qsTr("Delete"), () => backend.truncate(seq))
                 }
                 ChatButton {
                     anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }
@@ -297,7 +303,7 @@ ApplicationWindow {
         onSettingsRequested: { navigation.close(); settings.open() }
         onSearchRequested: { navigation.close(); searchDialog.open() }
         onRenameRequested: (id, title) => win.renameConversation(id, title)
-        onDeleteRequested: id => win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat(id))
+        onDeleteRequested: (id, title) => win.confirmDeleteConversation(id, title)
     }
     FileDialog {
         id: exportDialog
@@ -313,9 +319,19 @@ ApplicationWindow {
     }
     Sheet {
         id: confirm
+        objectName: "confirmDialog"
+        property string detail
         anchors.centerIn: parent
-        modal: true
-        actions.acceptText: qsTr("Confirm")
+        width: Math.min(416, win.width - 40)
+        actions.acceptButton.destructive: true
+        onAboutToShow: actions.cancelButton.forceActiveFocus(Qt.TabFocusReason)
+        contentItem: Label {
+            text: confirm.detail
+            textFormat: Text.PlainText
+            color: Theme.muted
+            wrapMode: Text.Wrap
+        }
+        onClosed: win.pendingAction = null
         onAccepted: if (win.pendingAction)
             win.pendingAction()
     }
@@ -323,7 +339,7 @@ ApplicationWindow {
         id: rename
         objectName: "renameDialog"
         anchors.centerIn: parent
-        width: Math.min(400, win.width - 40)
+        width: Math.min(416, win.width - 40)
         modal: true
         title: qsTr("Rename conversation")
         actions.acceptText: qsTr("Save")
@@ -351,7 +367,8 @@ ApplicationWindow {
             }
         }
         contentItem: ColumnLayout {
-            TextField {
+            spacing: 8
+            Field {
                 id: titleInput
                 objectName: "renameInput"
                 Layout.fillWidth: true
@@ -365,6 +382,7 @@ ApplicationWindow {
                 visible: !!(win.renameId === win.chat.id ? win.chat.provider_id
                             : backend.chats.find(c => c.id === win.renameId)?.provider_id)
                 enabled: !rename.generatingTitle
+                glyph: "retry"
                 text: rename.generatingTitle ? qsTr("Generating title…") : qsTr("Generate title")
                 onClicked: {
                     rename.titleError = ""

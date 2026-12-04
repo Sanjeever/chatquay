@@ -6,6 +6,7 @@ Button {
     property string glyph
     property string hint
     property bool primary: false
+    property bool destructive: false
     property bool framed: false
     property bool selected: false
     property int glyphSize: 16
@@ -32,7 +33,9 @@ Button {
     ToolTip.delay: 450
     background: Rectangle {
         radius: 7
-        color: control.primary ? (!control.enabled ? Theme.hover : control.down || control.hovered ? Theme.primaryHover : Theme.ink)
+        color: !control.enabled && control.primary ? Theme.hover
+             : control.destructive ? (control.down || control.hovered ? Theme.dangerHover : Theme.danger)
+             : control.primary ? (control.down || control.hovered ? Theme.primaryHover : Theme.ink)
              : control.down || control.checked || control.selected ? Theme.pressed
              : control.hovered ? Theme.hover
              : control.framed ? Theme.canvas : "transparent"

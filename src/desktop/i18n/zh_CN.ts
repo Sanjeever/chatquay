@@ -188,8 +188,16 @@
 <context>
     <name>Main</name>
     <message>
-        <source>Confirm</source>
-        <translation>确认</translation>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>替换</translation>
+    </message>
+    <message>
+        <source>Regenerate</source>
+        <translation>重新生成</translation>
     </message>
     <message>
         <source>Save</source>
@@ -224,8 +232,8 @@
         <translation>删除对话</translation>
     </message>
     <message>
-        <source>Delete this conversation?</source>
-        <translation>删除此对话？</translation>
+        <source>“%1” and its messages will be permanently deleted.</source>
+        <translation>「%1」及其消息将被永久删除。</translation>
     </message>
     <message>
         <source>Edit and replace subsequent messages?</source>

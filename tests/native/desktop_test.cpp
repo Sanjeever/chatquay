@@ -475,6 +475,43 @@ private slots:
         QTest::keyClick(win, Qt::Key_Return);
         QTRY_COMPARE(c.current().value("title").toString(), QStringLiteral("会议纪要"));
     }
+    void confirmConversationDeletion() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        Workspace workspace(path);
+        const auto id = workspace.db.createChat();
+        workspace.renameChat(id, "Draft notes");
+        Controller controller(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        controller.open();
+        QTRY_COMPARE(controller.current().value("id").toString(), id);
+        auto *dialog = win->findChild<QObject *>("confirmDialog");
+        QVERIFY(dialog);
+        for (bool remove : {false, true}) {
+            QVERIFY(QMetaObject::invokeMethod(win, "confirmDeleteConversation", Q_ARG(QVariant, id),
+                                              Q_ARG(QVariant, QStringLiteral("Draft notes"))));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            auto *buttons = dialog->property("actions").value<QObject *>();
+            QVERIFY(buttons);
+            QVERIFY(buttons->property("cancelButton").value<QQuickItem *>()->hasActiveFocus());
+            QVERIFY(dialog->property("detail").toString().contains("Draft notes"));
+            if (auto output = qEnvironmentVariable("CHATQUAY_TEST_DELETE_SCREENSHOT"); !output.isEmpty())
+                QVERIFY(win->grabWindow().save(output));
+            if (remove) {
+                auto *button = buttons->property("acceptButton").value<QQuickItem *>();
+                QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+                QTRY_VERIFY(controller.current().value("id").toString() != id);
+            } else {
+                QTest::keyClick(win, Qt::Key_Space);
+                QTRY_VERIFY(!dialog->property("visible").toBool());
+                QCOMPARE(controller.current().value("id").toString(), id);
+            }
+        }
+    }
     void onboardingAndConversationDrafts() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));
