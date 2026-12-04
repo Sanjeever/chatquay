@@ -976,6 +976,20 @@ private slots:
         const auto titleInput = titleRequest.value("messages").toArray().last().toObject().value("content").toString();
         QVERIFY(titleInput.contains("What time is it?") && titleInput.contains("partial"));
         QVERIFY(!titleInput.contains("dropped document") && !titleInput.contains("data:image"));
+        QVERIFY(QMetaObject::invokeMethod(root, "renameConversation", Q_ARG(QVariant, c.current().value("id")),
+                                          Q_ARG(QVariant, c.current().value("title"))));
+        auto *suggest = root->findChild<QQuickItem *>("suggestTitleButton");
+        auto *field = root->findChild<QQuickItem *>("renameInput");
+        QVERIFY(suggest && field && suggest->isVisible());
+        titleSocket.clear();
+        QVERIFY(QMetaObject::invokeMethod(suggest, "click"));
+        QTRY_VERIFY(titleSocket);
+        titleSocket->write("data: {\"choices\":[{\"delta\":{\"content\":\"Time zones\"}}]}\n\ndata: [DONE]\n\n");
+        titleSocket->disconnectFromHost();
+        QTRY_COMPARE(field->property("text").toString(), QStringLiteral("Time zones"));
+        QCOMPARE(c.current().value("title").toString(), QStringLiteral("Current time"));
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_COMPARE(c.current().value("title").toString(), QStringLiteral("Time zones"));
         const auto sentParts = compact(requests.first().value("messages").toArray());
         QVERIFY(sentParts.contains("data:image/png;base64,"));
         QVERIFY(sentParts.contains("dropped document"));

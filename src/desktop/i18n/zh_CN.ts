@@ -55,6 +55,18 @@
 <context>
     <name>Errors</name>
     <message>
+        <source>The model did not return a short title. Try again.</source>
+        <translation>模型未返回简短标题，请重试。</translation>
+    </message>
+    <message>
+        <source>This conversation has no text to summarize.</source>
+        <translation>此对话还没有可用于生成标题的正文。</translation>
+    </message>
+    <message>
+        <source>Title generation is busy. Try again shortly.</source>
+        <translation>标题生成繁忙，请稍后重试。</translation>
+    </message>
+    <message>
         <source>Authentication failed. Check the API key.</source>
         <translation>认证失败，请检查 API 密钥。</translation>
     </message>
@@ -164,6 +176,14 @@
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>Generating title…</source>
+        <translation>正在生成标题…</translation>
+    </message>
+    <message>
+        <source>Generate title</source>
+        <translation>生成标题</translation>
+    </message>
     <message>
         <source>Toggle sidebar</source>
         <translation>展开或收起侧栏</translation>

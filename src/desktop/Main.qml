@@ -327,12 +327,57 @@ ApplicationWindow {
         modal: true
         title: qsTr("Rename conversation")
         standardButtons: Dialog.Save | Dialog.Cancel
-        contentItem: TextField {
-            id: titleInput
-            objectName: "renameInput"
-            Accessible.name: rename.title
-            maximumLength: 200
-            onAccepted: if (text.trim().length && !backend.navigating) rename.accept()
+        property int requestId: 0
+        property bool generatingTitle: false
+        property string titleError: ""
+        function discardSuggestion() {
+            ++requestId
+            generatingTitle = false
+            titleError = ""
+        }
+        onClosed: discardSuggestion()
+        Connections {
+            target: backend
+            function onTitleSuggested(requestId, title, error) {
+                if (!rename.visible || requestId !== rename.requestId || !rename.generatingTitle) return
+                rename.generatingTitle = false
+                rename.titleError = Errors.message(error)
+                if (!error) {
+                    titleInput.text = title
+                    titleInput.forceActiveFocus()
+                    titleInput.selectAll()
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            TextField {
+                id: titleInput
+                objectName: "renameInput"
+                Layout.fillWidth: true
+                Accessible.name: rename.title
+                maximumLength: 200
+                onTextEdited: rename.discardSuggestion()
+                onAccepted: if (text.trim().length && !backend.navigating) rename.accept()
+            }
+            ChatButton {
+                objectName: "suggestTitleButton"
+                visible: !!(win.renameId === win.chat.id ? win.chat.provider_id
+                            : backend.chats.find(c => c.id === win.renameId)?.provider_id)
+                enabled: !rename.generatingTitle
+                text: rename.generatingTitle ? qsTr("Generating title…") : qsTr("Generate title")
+                onClicked: {
+                    rename.titleError = ""
+                    rename.generatingTitle = true
+                    backend.suggestTitle(win.renameId, ++rename.requestId)
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: rename.titleError
+                color: Theme.danger
+                wrapMode: Text.Wrap
+            }
         }
         Binding {
             target: rename.standardButton(Dialog.Save)

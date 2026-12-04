@@ -27,6 +27,7 @@ public:
     void reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
                const std::atomic_bool &stop, const Delta &delta, ConversationTitle &title);
     bool applyTitle(const QString &id, const ConversationTitle &request, const QString &title);
+    ConversationTitle titleForChat(const QString &id, const std::function<QString(const QString &)> &readSecret);
     QString saveProvider(Row draft, const QString &key);
     QString saveAssistant(Row draft);
     void savePreferences(const Row &draft, const QString &searchKey);

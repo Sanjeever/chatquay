@@ -12,6 +12,12 @@ QtObject {
             return qsTr("The provider saved for this conversation is missing.");
         case "Rate limit reached":
             return qsTr("The provider rate limit was reached.");
+        case "No usable conversation title":
+            return qsTr("The model did not return a short title. Try again.");
+        case "No text for conversation title":
+            return qsTr("This conversation has no text to summarize.");
+        case "Title queue is full":
+            return qsTr("Title generation is busy. Try again shortly.");
         case "Network request failed":
             return qsTr("Network request failed.");
         case "Invalid provider URL":

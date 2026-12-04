@@ -143,7 +143,7 @@ Rows Store::after(const QString &chat, qint64 sequence, int limit) {
                  {chat, sequence, limit});
 }
 Rows Store::chatSummaries(int limit, const Row &cursor) {
-    QString sql = "select id,title,pinned,updated_at from conversations ";
+    QString sql = "select id,title,pinned,updated_at,provider_id from conversations ";
     QVariantList args;
     if (!cursor.isEmpty()) {
         sql += "where pinned<? or (pinned=? and (updated_at<? or (updated_at=? and id>?))) ";

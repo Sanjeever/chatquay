@@ -52,6 +52,7 @@ public:
     Q_INVOKABLE void search(QString term, int offset);
     Q_INVOKABLE void locate(QString id, qint64 sequence);
     Q_INVOKABLE void renameChat(QString title, QString id = {});
+    Q_INVOKABLE void suggestTitle(QString id, int requestId);
     Q_INVOKABLE void deleteChat(QString id = {});
     Q_INVOKABLE void pinChat(QString id, bool pinned);
     Q_INVOKABLE void truncate(qint64 sequence);
@@ -80,6 +81,7 @@ signals:
     void acceptedTurn(bool consumedDraft);
     void saved(QString profileId);
     void modelsFound(QStringList models);
+    void titleSuggested(int requestId, QString title, QString error);
 
 private:
     using Task = std::function<void(cq::Workspace &)>;

@@ -269,6 +269,26 @@ void Controller::renameChat(QString title, QString id) {
         refresh(w, current, false);
     });
 }
+void Controller::suggestTitle(QString id, int requestId) {
+    if (!titleSlots.tryAcquire()) {
+        emit titleSuggested(requestId, {}, QStringLiteral("Title queue is full"));
+        return;
+    }
+    titleWorker.start([this, id, requestId] {
+        QSemaphoreReleaser slot(titleSlots);
+        QString result, error;
+        try {
+            Workspace w(path);
+            result = w.titleForChat(id, readSecret).generate(closing);
+        } catch (const Stopped &) {
+            return;
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+            recordFailure(path, QStringLiteral("Conversation title: ") + error);
+        }
+        post([this, requestId, result, error] { emit titleSuggested(requestId, result, error); });
+    });
+}
 void Controller::deleteChat(QString id) {
     const auto current = selected.value("id").toString();
     if (id.isEmpty())

@@ -127,13 +127,35 @@ QString ConversationTitle::generate(const std::atomic_bool &stop) const {
         const auto part = value.toObject();
         if (part.value("type") != "text") continue;
         auto text = part.value("Text").toString().trimmed();
-        if (text.size() > 100 || text.contains('\n') || text.contains('\r')) return {};
+        if (text.size() > 100 || text.contains('\n') || text.contains('\r')) break;
         if (text.size() > 1 && ((text.front() == u'"' && text.back() == u'"') ||
                                 (text.front() == u'“' && text.back() == u'”')))
             text = text.mid(1, text.size() - 2);
-        return text.simplified();
+        text = text.simplified();
+        if (!text.isEmpty()) return text;
     }
-    return {};
+    throw std::runtime_error("No usable conversation title");
+}
+ConversationTitle Workspace::titleForChat(const QString &id, const std::function<QString(const QString &)> &readSecret) {
+    const auto rows = db.query("select p.id,p.provider_type,p.base_url,c.model_id from conversations c "
+                               "join providers p on p.id=c.provider_id where c.id=?", {id});
+    if (rows.isEmpty()) throw std::runtime_error("Configured provider is missing");
+    const auto &p = rows.first();
+    ConversationTitle title;
+    title.api = apiFor(p.value("provider_type").toString());
+    title.url = endpoint(p.value("base_url").toString(), title.api);
+    title.model = p.value("model_id").toString();
+    const auto firstTurn = db.query("select m.role,substr(b.body,1,1600) as body from messages m "
+                                    "join message_bodies b on b.message_id=m.id where m.conversation_id=? "
+                                    "and m.role in (1,2) order by m.sequence limit 2", {id});
+    for (const auto &part : firstTurn) {
+        const auto body = part.value("body").toString();
+        if (part.value("role").toInt() == 1 && title.question.isEmpty()) title.question = body;
+        if (part.value("role").toInt() == 2 && !body.contains("<think", Qt::CaseInsensitive)) title.reply = body.left(1200);
+    }
+    if (title.question.isEmpty() && title.reply.isEmpty()) throw std::runtime_error("No text for conversation title");
+    title.key = readSecret("provider:" + p.value("id").toString());
+    return title;
 }
 bool Workspace::applyTitle(const QString &id, const ConversationTitle &request, const QString &title) {
     return !title.isEmpty() && !db.query(
