@@ -26,18 +26,22 @@ void Workspace::deleteChat(const QString &id) { db.query("delete from conversati
 void Workspace::truncate(const QString &id, qint64 sequence) {
     db.query("delete from messages where conversation_id=? and sequence>=?", {id, sequence});
 }
-QString Workspace::forkChat(const QString &source, qint64 sequence, const QString &title) {
+QString Workspace::forkChat(const QString &source, qint64 sequence, const QString &title,
+                            const QString &provider, const QString &model) {
     const auto fork = newId();
     db.transaction([&] {
-        if (db.query("select id from messages where conversation_id=? and sequence=?", {source, sequence})
-                .isEmpty())
+        const auto boundary = sequence < 0
+            ? db.query("select sequence from messages where conversation_id=? order by sequence desc limit 1", {source})
+            : db.query("select sequence from messages where conversation_id=? and sequence=?", {source, sequence});
+        if (boundary.isEmpty())
             throw std::runtime_error("Message no longer exists");
+        sequence = boundary.first().value("sequence").toLongLong();
         const auto now = ticks();
         db.query("insert into conversations(id,title,created_at,updated_at,provider_id,model_id,assistant_id,"
                  "system_prompt,temperature,top_p,max_output_tokens,context_token_limit) "
-                 "select ?,?,?,?,provider_id,model_id,assistant_id,system_prompt,temperature,top_p,"
+                 "select ?,?,?,?,coalesce(nullif(?,''),provider_id),coalesce(nullif(?,''),model_id),assistant_id,system_prompt,temperature,top_p,"
                  "max_output_tokens,context_token_limit from conversations where id=?",
-                 {fork, title, now, now, source});
+                 {fork, title, now, now, provider, model, source});
         qint64 cursor = -1;
         do {
             const auto batch = db.query("select id,sequence from messages where conversation_id=? and "

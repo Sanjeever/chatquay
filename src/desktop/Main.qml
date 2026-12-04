@@ -177,6 +177,8 @@ ApplicationWindow {
                     ModelSelector {
                         id: modelChoice
                         chat: win.chat
+                        onForkRequested: (provider, model) => backend.forkChat(-1,
+                            qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")), provider, model)
                         visible: backend.providers.length > 0 || win.chat.is_configured === true
                     }
                     WorkspaceButton {

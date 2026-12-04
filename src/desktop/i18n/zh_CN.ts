@@ -307,6 +307,10 @@
 <context>
     <name>ModelSelector</name>
     <message>
+        <source>Continue in a new conversation with</source>
+        <translation>选择模型，在新对话中继续</translation>
+    </message>
+    <message>
         <source>Choose model</source>
         <translation>选择模型</translation>
     </message>

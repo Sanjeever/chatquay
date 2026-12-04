@@ -116,8 +116,6 @@ private slots:
         QTRY_VERIFY(!c.busy());
         c.selectChat(source);
         QTRY_VERIFY(!c.busy());
-        c.forkChat(0, "Beta branch");
-        QTRY_VERIFY(!c.busy());
         auto selector = win->findChild<QQuickItem *>("modelSelector");
         QVERIFY(selector);
         QTRY_COMPARE(selector->property("providerId").toString(), original);
@@ -128,6 +126,8 @@ private slots:
         filter->setProperty("text", "Beta");
         QTest::keyClick(win, Qt::Key_Return);
         QTRY_COMPARE(selector->property("providerId").toString(), alternative);
+        QVERIFY(c.current().value("id").toString() != source);
+        QCOMPARE(c.current().value("provider_id").toString(), alternative);
         QCOMPARE(selector->property("modelId").toString(), "shared");
         Workspace reopened(file);
         auto fork = c.current().value("id").toString();

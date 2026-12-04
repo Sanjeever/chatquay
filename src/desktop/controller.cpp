@@ -284,11 +284,11 @@ void Controller::truncate(qint64 seq) {
         refresh(w, id);
     });
 }
-void Controller::forkChat(qint64 sequence, QString title) {
+void Controller::forkChat(qint64 sequence, QString title, QString provider, QString modelId) {
     if (busy())
         return;
     const auto source = selected.value("id").toString();
-    run([=, this](Workspace &w) { refresh(w, w.forkChat(source, sequence, title)); });
+    run([=, this](Workspace &w) { refresh(w, w.forkChat(source, sequence, title, provider, modelId)); });
 }
 void Controller::exportMarkdown(QUrl destination) {
     const auto id = selected.value("id").toString();

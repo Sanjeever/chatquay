@@ -13,6 +13,8 @@ WorkspaceButton {
     readonly property var provider: backend.providers.find(p => p.id === providerId)
     readonly property string providerName: provider ? provider.name : providerId
     readonly property bool locked: !!chat.is_configured
+    signal forkRequested(string provider, string model)
+    enabled: !backend.navigating && (!locked || !backend.busy)
     text: modelId ? metrics.elidedText(providerName + " · " + modelId, Qt.ElideMiddle, 220) : qsTr("Choose model")
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
@@ -41,6 +43,11 @@ WorkspaceButton {
         selections[chat.id] = { assistant: assistantId, provider: providerId, model: modelId }
     }
     function selectModel(p, id) {
+        if (locked) {
+            picker.close()
+            if (p.id !== providerId || id !== modelId) forkRequested(p.id, id)
+            return
+        }
         providerId = p.id
         modelId = id
         remember()
@@ -70,7 +77,7 @@ WorkspaceButton {
         onOpened: {
             manual = false
             filter.clear()
-            if (!button.locked) filter.forceActiveFocus()
+            filter.forceActiveFocus()
         }
         Overlay.modal: Item {}
         background: Rectangle { color: Theme.surface; border.color: Theme.line; radius: 12 }
@@ -78,7 +85,7 @@ WorkspaceButton {
             spacing: 8
             Label {
                 visible: button.locked
-                text: button.hint
+                text: qsTr("Continue in a new conversation with")
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
@@ -103,7 +110,7 @@ WorkspaceButton {
             Field {
                 id: filter
                 objectName: "modelQuery"
-                visible: !button.locked && !picker.manual
+                visible: !picker.manual
                 Layout.fillWidth: true
                 placeholderText: qsTr("Search models or providers")
                 onTextChanged: options.currentIndex = 0
@@ -143,7 +150,7 @@ WorkspaceButton {
             }
             WorkspaceButton {
                 text: qsTr("Enter model ID")
-                visible: !button.locked && !picker.manual
+                visible: !picker.manual
                 onClicked: {
                     picker.manual = true
                     manualProvider.currentIndex = Math.max(0, backend.providers.findIndex(p => p.id === button.providerId))
