@@ -1,5 +1,6 @@
 #include "controller.h"
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QStandardPaths>
@@ -15,6 +16,11 @@ Q_IMPORT_QML_PLUGIN(ChatQuayPlugin)
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("ChatQuay");
+#ifdef Q_OS_WIN
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/chatquay.ico")));
+    if (app.arguments().contains("--smoke-test") && app.windowIcon().pixmap(20, 20).isNull())
+        return 5;
+#endif
     app.setApplicationVersion("0.3.0");
     QQuickStyle::setStyle("Fusion");
     std::unique_ptr<QTemporaryDir> scratch;

@@ -24,7 +24,7 @@ foreach(index RANGE 0 ${last})
 endforeach()
 
 set(plugins platforms/qwindows.dll sqldrivers/qsqlite.dll tls/qschannelbackend.dll
-    networkinformation/qnetworklistmanager.dll imageformats/qgif.dll imageformats/qjpeg.dll imageformats/qwebp.dll)
+    networkinformation/qnetworklistmanager.dll imageformats/qgif.dll imageformats/qico.dll imageformats/qjpeg.dll imageformats/qwebp.dll)
 foreach(plugin IN LISTS plugins)
     list(APPEND target_plugins "${data}/plugins/${plugin}")
     get_filename_component(group "${plugin}" DIRECTORY)
