@@ -9,3 +9,5 @@ Qt includes third-party components such as the Markdown parser and, depending on
 For binary redistribution using open-source Qt, retain the applicable notices and license texts, provide the corresponding library source as required and allow recipients to replace the shared libraries. Source packages are available from the [Qt source archive](https://download.qt.io/archive/qt/). See [Qt licensing](https://doc.qt.io/qt-6/licensing.html) and [third-party components in Qt](https://doc.qt.io/qt-6/licenses-used-in-qt.html).
 
 macOS Keychain and Windows Credential Manager are operating-system services. Compiler runtimes retain the terms of their respective toolchains.
+
+Formula rendering dynamically links JKQTMathText and JKQTCommon by Jan W. Krieger, under LGPL-2.1-or-later. The embedded XITS fonts are distributed under the SIL Open Font License 1.1. Their license texts and copyright notices are installed alongside this file. [Corresponding library and font sources](https://github.com/jkriege2/JKQtPlotter/tree/b8cc2909f2498f7bb3ee1830151b3dc71bcf6375). These libraries also use Qt Widgets and Qt XML.
