@@ -413,12 +413,19 @@ void Controller::finishReply() {
     if (!replyFinished || working)
         return;
     const QString current = selected.value("id").toString();
-    const bool reload = current == activeReply && !newerAvailable;
+    const bool visibleReply = current == activeReply && !newerAvailable;
     replyStarted = replyFinished = false;
     activeReply.clear();
     liveText.clear();
     liveThought.clear();
-    run([this, current, reload](Workspace &w) { refresh(w, current, reload); });
+    run([this, current, visibleReply](Workspace &w) {
+        refresh(w, current, false);
+        if (visibleReply) {
+            auto tail = w.db.page(current, newest, 1);
+            unpack(tail);
+            post([this, tail = std::move(tail)] { model.load(tail, MessageModel::FinishReply); });
+        }
+    });
 }
 void Controller::edit(Task task) {
     if (busy())

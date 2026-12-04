@@ -242,6 +242,7 @@ ApplicationWindow {
                     delegate: MessageView {
                         required property int index
                         width: thread.width
+                        following: win.following
                         highlighted: sequence === win.highlightedSequence
                         canAnswer: author === 1 && !backend.hasNewer && index === thread.count - 1 && !backend.generating
                         onForkRequested: seq => backend.forkChat(seq, qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")))

@@ -385,6 +385,31 @@ private slots:
         c.selectChat(draftChat);
         QTRY_VERIFY(!c.navigating());
         QCOMPARE(composer->property("text").toString(), "A separate draft");
+        c.selectChat(source);
+        QTRY_VERIFY(!c.navigating());
+        c.send("Long reply", {}, id, "example", {}, -1, false);
+        QTRY_COMPARE(requests.size(), 5);
+        QVERIFY(pending);
+        const QString body = QStringLiteral("### Section\n\n- Reading a list\n\n```cpp\nint x;\n```\n\n").repeated(40);
+        QJsonObject delta{{"delta", QJsonObject{{"content", body}}}};
+        pending->write("data: " + QJsonDocument(QJsonObject{{"choices", QJsonArray{delta}}})
+                                       .toJson(QJsonDocument::Compact) + "\n\n");
+        QTRY_COMPARE(c.messages()->data(c.messages()->index(7, 0), MessageModel::Body).toString(), "partial" + body);
+        auto *list = root->findChild<QQuickItem *>("messageList");
+        QTRY_VERIFY(list->property("atYEnd").toBool());
+        root->setProperty("following", false);
+        const auto anchor = list->property("originY").toReal() + 75;
+        QVERIFY(list->setProperty("contentY", anchor));
+        QTRY_VERIFY(!list->property("atYEnd").toBool());
+        QSignalSpy resets(c.messages(), &QAbstractItemModel::modelReset);
+        pending->write("data: [DONE]\n\n");
+        pending->disconnectFromHost();
+        QTRY_VERIFY(!c.busy());
+        QCOMPARE(resets.count(), 0);
+        QCOMPARE(list->property("contentY").toReal(), anchor);
+        QVERIFY(!root->property("following").toBool());
+        QCOMPARE(c.messages()->rowCount(), 8);
+        QVERIFY(!c.messages()->data(c.messages()->index(7, 0), MessageModel::Streaming).toBool());
     }
 };
 int main(int argc, char **argv) {

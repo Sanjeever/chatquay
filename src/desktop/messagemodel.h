@@ -20,7 +20,7 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &idx, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
-    enum LoadMode { Replace, Prepend, Append };
+    enum LoadMode { Replace, Prepend, Append, FinishReply };
     void load(cq::Rows rows, LoadMode mode);
     void startReply(const QString &modelId);
     void delta(const QString &text, const QString &thought);

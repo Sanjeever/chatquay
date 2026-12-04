@@ -16,6 +16,13 @@ FocusScope {
     required property string replyModel
     HoverHandler { id: rowHover }
     property bool highlighted
+    property bool following: true
+    property bool keepPlain: false
+    onFollowingChanged: {
+        if (following) keepPlain = false
+        else if (streaming) keepPlain = true
+    }
+    onStreamingChanged: if (streaming) keepPlain = !following
     property bool canAnswer
     signal editRequested(int seq, string value)
     signal regenerateRequested(int seq)
@@ -30,6 +37,7 @@ FocusScope {
         font.pixelSize: 15
     }
     ListView.onPooled: {
+        keepPlain = false;
         reasoning.checked = false;
         tools.checked = false;
     }
@@ -146,7 +154,7 @@ FocusScope {
         Loader {
             visible: row.body.length > 0
             Layout.fillWidth: true
-            sourceComponent: row.streaming || row.author !== 2 ? plain : formatted
+            sourceComponent: row.streaming || row.keepPlain || row.author !== 2 ? plain : formatted
             Component {
                 id: plain
                 TextEdit {

@@ -67,6 +67,25 @@ void MessageModel::load(cq::Rows rows, LoadMode mode) {
         }
         page.append(std::move(e));
     }
+    if (mode == FinishReply) {
+        const bool live = !entries.isEmpty() && entries.last().live;
+        if (!page.isEmpty() && page.last().role == 2) {
+            if (live) {
+                entries.last() = std::move(page.last());
+                const auto last = index(entries.size() - 1);
+                emit dataChanged(last, last);
+            } else if (page.last().sequence > lastSequence()) {
+                beginInsertRows({}, entries.size(), entries.size());
+                entries.append(std::move(page.last()));
+                endInsertRows();
+            }
+        } else if (live) {
+            beginRemoveRows({}, entries.size() - 1, entries.size() - 1);
+            entries.removeLast();
+            endRemoveRows();
+        }
+        return;
+    }
     if (mode != Replace) {
         if (page.isEmpty())
             return;
@@ -83,7 +102,10 @@ void MessageModel::load(cq::Rows rows, LoadMode mode) {
     }
 }
 void MessageModel::startReply(const QString &modelId) {
+    if (!entries.isEmpty() && entries.last().role == 2)
+        return;
     Entry e;
+    e.sequence = lastSequence() + 1;
     e.role = 2;
     e.live = true;
     e.modelId = modelId;
