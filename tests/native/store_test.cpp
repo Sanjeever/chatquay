@@ -7,6 +7,26 @@ using namespace cq;
 class StoreTest : public QObject {
     Q_OBJECT
 private slots:
+    void historyOrderAndEdits() {
+        Store db(":memory:");
+        for (int i = 0; i < 70; ++i) db.createChat();
+        const auto pin = db.createChat();
+        db.query("update conversations set updated_at=100");
+        db.query("update conversations set pinned=1,updated_at=1 where id=?", {pin});
+        const auto first = db.chatSummaries(64);
+        QCOMPARE(first.size(), 64);
+        QCOMPARE(first.first().value("id"), pin);
+        const auto rest = db.chatSummaries(64, first.last());
+        QCOMPARE(rest.size(), 7);
+        QVERIFY(rest.first().value("id").toString() > first.last().value("id").toString());
+        const auto msg = db.append(pin, 1, {QJsonObject{{"type", "text"}, {"Text", "old"}}});
+        db.query("update messages set content_json=? where id=?",
+                 {compact({QJsonObject{{"type", "text"}, {"Text", "new"}}}), msg.value("id")});
+        QVERIFY(db.search("old", 10).isEmpty());
+        QCOMPARE(db.search("new", 10).size(), 1);
+        db.query("delete from conversations where id=?", {pin});
+        QVERIFY(db.search("new", 10).isEmpty());
+    }
     void roundTrip() {
         QTemporaryDir dir;
         auto file = dir.filePath("chatquay.db");

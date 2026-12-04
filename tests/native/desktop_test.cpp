@@ -197,6 +197,13 @@ private slots:
         QVERIFY(query);
         QTRY_VERIFY(query->hasActiveFocus());
         QSignalSpy found(&c, &Controller::searchFinished);
+        query->setProperty("text", "streaming work");
+        QTRY_VERIFY(!found.isEmpty());
+        QCOMPARE(found.last().at(2).toList().size(), 32);
+        for (int i = 0; i < 32; ++i)
+            QTest::keyClick(win, Qt::Key_Down);
+        QTRY_COMPARE(found.last().at(1).toInt(), 32);
+        found.clear();
         query->setProperty("text", "检查");
         QTRY_VERIFY(!found.isEmpty());
         QCOMPARE(found.last().at(2).toList().size(), 1);
@@ -211,6 +218,13 @@ private slots:
         c.latest();
         QTRY_VERIFY(!c.busy());
         QVERIFY(!c.hasNewer());
+        auto thread = win->findChild<QQuickItem *>("messageList");
+        QVERIFY(thread);
+        QTRY_VERIFY2_WITH_TIMEOUT(thread->property("atYEnd").toBool(),
+            qPrintable(QString("following=%1 y=%2 origin=%3 height=%4 content=%5")
+                .arg(win->property("following").toBool()).arg(thread->property("contentY").toDouble())
+                .arg(thread->property("originY").toDouble()).arg(thread->height())
+                .arg(thread->property("contentHeight").toDouble())), 3000);
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_SCREENSHOT"); !output.isEmpty())
             QVERIFY(win->grabWindow().save(output));
         auto settings = win->findChild<QObject *>("settingsDialog");
@@ -223,6 +237,7 @@ private slots:
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         QList<QJsonObject> requests;
+        QPointer<QTcpSocket> pending;
         connect(&server, &QTcpServer::newConnection, this, [&] {
             auto *socket = server.nextPendingConnection();
             connect(socket, &QTcpSocket::readyRead, socket, [&, socket, buffer = QByteArray{}]() mutable {
@@ -247,10 +262,12 @@ private slots:
                     if (requests.size() == 2)
                         socket->write("data: [DONE]\n\n");
                     socket->disconnectFromHost();
-                } else {
+                } else if (requests.size() == 3) {
                     QTimer::singleShot(100, socket, [socket] {
                         socket->write("data: {\"choices\":[{\"delta\":{\"content\":\" answer\"}}]}\n\n");
                     });
+                } else {
+                    pending = socket;
                 }
                 buffer.clear();
             });
@@ -343,6 +360,31 @@ private slots:
         QVERIFY(rows.first().value("content_json").toString().contains("partial answer"));
         QVERIFY(rows.at(2).value("content_json").toString().contains("tool_result"));
         QVERIFY(!compact(requests[2].value("messages").toArray()).contains("time_zone"));
+        const auto third = reopened.createChat();
+        reopened.append(third, 1, compose("release checklist", {}));
+        c.selectChat(source);
+        QTRY_VERIFY(!c.navigating());
+        c.send("Continue", {}, id, "example", {}, -1, false);
+        QTRY_COMPARE(requests.size(), 4);
+        c.selectChat(draftChat);
+        QTRY_VERIFY(!c.navigating());
+        found.clear();
+        c.search("release checklist", 0);
+        QTRY_COMPARE(found.size(), 1);
+        const auto hit = found.first().at(2).toList().first().toMap();
+        c.locate(hit.value("id").toString(), hit.value("sequence").toLongLong());
+        QTRY_VERIFY(!c.navigating());
+        QVERIFY(pending);
+        pending->write("data: [DONE]\n\n");
+        pending->disconnectFromHost();
+        QTRY_VERIFY(!c.busy());
+        QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
+        QCOMPARE(c.current().value("id"), third);
+        QCOMPARE(reopened.page(source, 100, 10).size(), 6);
+        QCOMPARE(c.messages()->rowCount(), 1);
+        c.selectChat(draftChat);
+        QTRY_VERIFY(!c.navigating());
+        QCOMPARE(composer->property("text").toString(), "A separate draft");
     }
 };
 int main(int argc, char **argv) {
