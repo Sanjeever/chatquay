@@ -491,10 +491,35 @@ private slots:
         auto selector = win->findChild<QQuickItem *>("modelSelector");
         QVERIFY(selector);
         QTRY_COMPARE(selector->property("providerId").toString(), original);
-        QVERIFY(QMetaObject::invokeMethod(selector, "click"));
+        auto *more = win->findChild<QQuickItem *>("conversationActionsButton");
+        auto *menu = win->findChild<QObject *>("conversationActionsMenu");
+        QVERIFY(more && menu);
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, more->mapToScene({2, 2}).toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(menuContent);
+        const auto topRight = menuContent->mapToScene(menuContent->boundingRect().topRight());
+        const auto anchor = more->mapToScene(more->boundingRect().bottomRight());
+        QVERIFY(qAbs(topRight.x() - anchor.x()) < 10 && topRight.y() >= anchor.y());
+        const auto actions = menuContent->property("contentItem").value<QQuickItem *>();
+        QVERIFY(actions);
+        for (auto *action : actions->childItems()) {
+            auto *label = action->property("contentItem").value<QQuickItem *>();
+            if (label) QVERIFY2(!label->property("truncated").toBool(), qPrintable(action->property("text").toString()));
+        }
+        const auto menuScreenshot = qEnvironmentVariable("CHATQUAY_TEST_MENU_SCREENSHOT");
+        if (!menuScreenshot.isEmpty()) QVERIFY(win->grabWindow().save(menuScreenshot));
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QElapsedTimer openTime;
+        openTime.start();
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, selector->mapToScene(selector->boundingRect().center()).toPoint());
         auto filter = win->findChild<QQuickItem *>("modelQuery");
         QVERIFY(filter);
-        QTRY_VERIFY(filter->hasActiveFocus());
+        QVERIFY(QTest::qWaitFor([&] { return filter->hasActiveFocus(); }));
+        if (qEnvironmentVariableIsSet("CHATQUAY_TEST_FRAME_TIMING")) qInfo() << "picker focus ms" << openTime.elapsed();
+        const auto pickerScreenshot = qEnvironmentVariable("CHATQUAY_TEST_PICKER_SCREENSHOT");
+        if (!pickerScreenshot.isEmpty()) QVERIFY(win->grabWindow().save(pickerScreenshot));
         filter->setProperty("text", "Beta");
         QTest::keyClick(win, Qt::Key_Return);
         QTRY_COMPARE(selector->property("providerId").toString(), alternative);
@@ -512,6 +537,53 @@ private slots:
                      .first()
                      .value("provider_id"),
                  original);
+    }
+    void choicePopup() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Fusion
+            import ChatQuay
+            ApplicationWindow {
+                width: 320; height: 240; visible: true
+                Choice {
+                    objectName: "choice"
+                    width: 180; x: 20; y: 186
+                    model: [{name: "Alpha"}, {name: "Beta"}]; textRole: "name"
+                }
+            })", {});
+        std::unique_ptr<QObject> root(component.create());
+        auto *win = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY2(win, qPrintable(component.errorString()));
+        auto *choice = win->findChild<QQuickItem *>("choice");
+        QVERIFY(choice);
+        auto *popup = choice->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        auto center = choice->mapToScene(choice->boundingRect().center()).toPoint();
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        auto *list = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        QTRY_VERIFY(list->height() > 50);
+        auto *rows = list->property("contentItem").value<QQuickItem *>();
+        QVERIFY(rows);
+        QQuickItem *beta = nullptr;
+        for (auto *child : rows->childItems()) {
+            if (child->property("text").toString() == "Beta") beta = child;
+        }
+        QVERIFY(beta);
+        const auto second = beta->mapToScene(beta->boundingRect().center()).toPoint();
+        QVERIFY(second.y() < center.y());
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, second);
+        QTRY_COMPARE(choice->property("currentText").toString(), "Beta");
+        QVERIFY(!popup->property("visible").toBool());
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(win, Qt::Key_Up);
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(choice->property("currentIndex").toInt(), 1);
     }
     void historyScene() {
         QTemporaryDir dir;

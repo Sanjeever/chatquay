@@ -4,6 +4,7 @@ import QtQuick.Controls.Fusion
 AbstractButton {
     id: control
     property string glyph
+    property bool showChevron: false
     property string hint: ""
     property bool primary: false
     property bool framed: false
@@ -55,6 +56,12 @@ AbstractButton {
                 color: control.foreground
                 font.pixelSize: 13
                 font.weight: Font.Medium
+            }
+            Loader {
+                active: control.showChevron
+                visible: active
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: Glyph { width: 14; height: 14; name: "chevron"; ink: Theme.muted }
             }
         }
     }

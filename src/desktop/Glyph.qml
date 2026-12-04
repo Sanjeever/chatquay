@@ -21,6 +21,7 @@ Item {
         up: "M12 19V5 M5.5 11.5L12 5L18.5 11.5",
         stop: "M6 6H18V18H6Z",
         chevron: "M7 10L12 15L17 10",
+        check: "M4 12L9.5 17.5L20 6.5",
         right: "M9 6L15 12L9 18",
         sliders: "M4 6H8 M12 6H20 M4 12H14 M18 12H20 M4 18H7 M11 18H20 M10 4V8 M16 10V14 M9 16V20",
         plug: "M8 3V7 M16 3V7 M6 7H18V10Q18 16 12 16Q6 16 6 10Z M12 16V21",

@@ -175,22 +175,29 @@ ApplicationWindow {
                         visible: backend.providers.length > 0 || !!win.chat.is_configured
                     }
                     WorkspaceButton {
+                        objectName: "conversationActionsButton"
                         glyph: "more"
                         visible: !win.blankChat
                         hint: qsTr("Conversation actions")
                         enabled: !backend.busy
-                        onClicked: chatMenu.popup()
-                        Menu {
+                        selected: chatMenu.visible
+                        onClicked: chatMenu.openFor(this, true)
+                        ActionMenu {
                             id: chatMenu
-                            MenuItem {
+                            objectName: "conversationActionsMenu"
+                            PopupRow {
+                                glyph: "edit"
                                 text: qsTr("Rename")
                                 onTriggered: win.renameConversation(win.chat.id, win.chat.title)
                             }
-                            MenuItem {
+                            PopupRow {
+                                glyph: "file"
                                 text: qsTr("Export Markdown…")
                                 onTriggered: exportDialog.open()
                             }
-                            MenuItem {
+                            PopupRow {
+                                glyph: "trash"
+                                destructive: true
                                 text: qsTr("Delete conversation")
                                 onTriggered: win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat())
                             }

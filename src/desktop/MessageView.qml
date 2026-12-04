@@ -70,29 +70,39 @@ FocusScope {
     WorkspaceButton {
         anchors { right: bubble.left; rightMargin: 4; verticalCenter: bubble.verticalCenter }
         visible: row.outgoing
-        opacity: rowHover.hovered || row.activeFocus || menu.visible ? 1 : 0
+        selected: !!row.actionsMenu?.visible
+        opacity: rowHover.hovered || visualFocus || selected ? 1 : 0
         glyph: "more"
         hint: qsTr("Message actions")
         enabled: !backend.busy
-        onClicked: { menu.parent = this; menu.popup() }
+        onClicked: row.openActions(this)
     }
-    Menu {
-        id: menu
-        MenuItem { text: qsTr("Copy"); onTriggered: backend.copyText(row.body) }
-        MenuItem {
-            text: qsTr("Edit and resend")
-            visible: row.outgoing
-            height: visible ? implicitHeight : 0
-            onTriggered: row.editRequested(row.sequence, row.body, row.attachmentRefs)
+    property ActionMenu actionsMenu
+    function openActions(anchor: Item) {
+        if (!actionsMenu) actionsMenu = actionsComponent.createObject(row)
+        actionsMenu.openFor(anchor, row.outgoing)
+    }
+    Component {
+        id: actionsComponent
+        ActionMenu {
+            PopupRow { glyph: "copy"; text: qsTr("Copy"); onTriggered: backend.copyText(row.body) }
+            PopupRow {
+                glyph: "edit"
+                text: qsTr("Edit and resend")
+                visible: row.outgoing
+                height: visible ? implicitHeight : 0
+                onTriggered: row.editRequested(row.sequence, row.body, row.attachmentRefs)
+            }
+            PopupRow {
+                glyph: "retry"
+                text: qsTr("Regenerate")
+                visible: row.author === 2
+                height: visible ? implicitHeight : 0
+                onTriggered: row.regenerateRequested(row.sequence)
+            }
+            PopupRow { glyph: "chat"; text: qsTr("New conversation from here"); onTriggered: row.forkRequested(row.sequence) }
+            PopupRow { glyph: "trash"; destructive: true; text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
         }
-        MenuItem {
-            text: qsTr("Regenerate")
-            visible: row.author === 2
-            height: visible ? implicitHeight : 0
-            onTriggered: row.regenerateRequested(row.sequence)
-        }
-        MenuItem { text: qsTr("New conversation from here"); onTriggered: row.forkRequested(row.sequence) }
-        MenuItem { text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
     }
     ColumnLayout {
         id: column
@@ -222,22 +232,29 @@ FocusScope {
                         foreground: Theme.muted
                         onClicked: backend.copyText(formattedText.objectSource || renderer.codeAt(formattedText.textDocument, position))
                     }
+                    property ActionMenu codeMenu
                     function openCodeMenu(position) {
                         const original = renderer.renderedSourceAt(textDocument, position)
+                        const code = original || renderer.codeAt(textDocument, position)
+                        if (!code.length) return
+                        if (!codeMenu) codeMenu = codeMenuComponent.createObject(formattedText)
                         codeMenu.rendered = !!original
-                        codeMenu.code = original || renderer.codeAt(textDocument, position)
-                        if (codeMenu.code.length > 0) codeMenu.popup()
+                        codeMenu.code = code
+                        codeMenu.popup()
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
                         onTapped: point => formattedText.openCodeMenu(formattedText.positionAt(point.position.x, point.position.y))
                     }
                     Keys.onMenuPressed: openCodeMenu(cursorPosition)
-                    Menu {
-                        id: codeMenu
-                        property string code
-                        property bool rendered
-                        MenuItem { text: codeMenu.rendered ? qsTr("Copy source") : qsTr("Copy code block"); onTriggered: backend.copyText(codeMenu.code) }
+                    Component {
+                        id: codeMenuComponent
+                        ActionMenu {
+                            id: context
+                            property string code
+                            property bool rendered
+                            PopupRow { glyph: "copy"; text: context.rendered ? qsTr("Copy source") : qsTr("Copy code block"); onTriggered: backend.copyText(context.code) }
+                        }
                     }
                     Component.onCompleted: { initialized = true; updateReply() }
                     onMarkdownChanged: updateReply()
@@ -310,7 +327,7 @@ FocusScope {
                 visible: !row.streaming && row.body.length > 0
                 glyph: "copy"
                 glyphSize: 14
-                implicitHeight: 25
+                implicitHeight: 30
                 hint: qsTr("Copy")
                 foreground: Theme.muted
                 onClicked: backend.copyText(row.body)
@@ -320,9 +337,10 @@ FocusScope {
                 enabled: !backend.busy
                 glyph: "more"
                 foreground: Theme.muted
-                implicitHeight: 25
+                implicitHeight: 30
                 hint: qsTr("Message actions")
-                onClicked: { menu.parent = this; menu.popup() }
+                selected: !!row.actionsMenu?.visible
+                onClicked: row.openActions(this)
             }
             Label {
                 visible: row.streaming || row.tokens > 0

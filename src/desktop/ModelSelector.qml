@@ -19,6 +19,8 @@ WorkspaceButton {
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
     framed: true
+    showChevron: true
+    selected: picker.visible
     onClicked: picker.open()
     FontMetrics { id: metrics; font.pixelSize: 13 }
 
@@ -53,41 +55,50 @@ WorkspaceButton {
         remember()
         picker.close()
     }
-    function choices(query) {
+    readonly property var availableModels: collectModels()
+    function collectModels() {
         const result = []
-        const term = query.trim().toLowerCase()
         for (const p of backend.providers) {
             const models = new Set([p.default_model, ...JSON.parse(p.models_json || "[]")])
             if (p.id === providerId && modelId) models.add(modelId)
             for (const id of models)
-                if (id && (id.toLowerCase().includes(term) || p.name.toLowerCase().includes(term)))
+                if (id)
                     result.push({ provider: p, id: id })
         }
         return result
+    }
+    function choices(query) {
+        const term = query.trim().toLowerCase()
+        return term ? availableModels.filter(m => m.id.toLowerCase().includes(term) || m.provider.name.toLowerCase().includes(term)) : availableModels
     }
     Popup {
         id: picker
         x: button.width - width
         y: button.height + 8
-        width: 340
-        padding: 16
+        width: Math.min(340, button.Window.window.width - 16)
+        margins: 8
+        padding: 12
         modal: true
         focus: true
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 90 } }
         property bool manual: false
         onAboutToShow: {
             manual = false
             filter.clear()
+            options.currentIndex = Math.max(0, options.model.findIndex(m => m.provider.id === button.providerId && m.id === button.modelId))
+            options.positionViewAtIndex(options.currentIndex, ListView.Contain)
         }
         onOpened: if (!manual) filter.forceActiveFocus()
         Overlay.modal: Item {}
-        background: Rectangle { color: Theme.surface; border.color: Theme.line; radius: 12 }
+        background: PopupSurface {}
         contentItem: ColumnLayout {
             spacing: 8
             Label {
                 visible: button.locked
                 text: qsTr("Continue in a new conversation with")
                 textFormat: Text.PlainText
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                color: Theme.ink
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
             }
@@ -115,6 +126,8 @@ WorkspaceButton {
                 visible: !picker.manual
                 Layout.fillWidth: true
                 placeholderText: qsTr("Search models or providers")
+                leftPadding: 34
+                Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; name: "search"; ink: Theme.muted }
                 onTextChanged: options.currentIndex = 0
                 Keys.onDownPressed: if (options.currentIndex + 1 < options.count) options.incrementCurrentIndex()
                 Keys.onUpPressed: if (options.currentIndex > 0) options.decrementCurrentIndex()
@@ -129,6 +142,8 @@ WorkspaceButton {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(220, contentHeight)
                 clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                highlightMoveDuration: 0
                 model: button.choices(filter.text)
                 ScrollBar.vertical: ScrollBar {}
                 delegate: Column {
@@ -141,17 +156,24 @@ WorkspaceButton {
                         textFormat: Text.PlainText
                         color: Theme.muted
                         font.pixelSize: 12
+                        leftPadding: 10
+                        topPadding: 6
+                        bottomPadding: 3
                     }
-                    ItemDelegate {
+                    PopupRow {
                         width: parent.width
                         text: modelData.id
+                        current: modelData.id === button.modelId && modelData.provider.id === button.providerId
                         highlighted: options.currentIndex === index
+                        onHoveredChanged: if (hovered) options.currentIndex = index
                         onClicked: button.selectModel(modelData.provider, modelData.id)
                     }
                 }
             }
+            Rectangle { visible: !picker.manual; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
             WorkspaceButton {
                 text: qsTr("Enter model ID")
+                glyph: "edit"
                 visible: !picker.manual
                 onClicked: {
                     picker.manual = true
