@@ -12,7 +12,7 @@ ItemDelegate {
     palette.text: Theme.ink
     palette.highlightedText: Theme.ink
     background: Rectangle {
-        radius: 6
+        radius: Theme.controlRadius
         color: row.down || row.highlighted ? Theme.pressed : row.hovered ? Theme.hover : "transparent"
         border.width: row.visualFocus ? 2 : 0
         border.color: Theme.accent

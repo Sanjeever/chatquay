@@ -8,7 +8,11 @@ TextArea {
     font.pixelSize: 14
     color: Theme.ink
     placeholderTextColor: Theme.muted
-    background: FieldFrame { focused: field.activeFocus; hovered: field.hovered }
+    background: FieldFrame {
+        focused: field.activeFocus
+        hovered: field.hovered
+        keyboardFocus: focused && (field.focusReason === Qt.TabFocusReason || field.focusReason === Qt.BacktabFocusReason)
+    }
     implicitHeight: Math.max(68, contentHeight + topPadding + bottomPadding)
     wrapMode: TextEdit.Wrap
     selectByMouse: true

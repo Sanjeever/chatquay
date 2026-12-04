@@ -23,10 +23,11 @@ Rectangle {
     signal removeRequested(int index)
     function focusEditor() { input.forceActiveFocus() }
     implicitHeight: layout.implicitHeight + 28
-    radius: 12
-    color: Theme.surface
+    radius: Theme.floatingRadius
+    color: Theme.composer
+    border.width: dropZone.containsDrag || input.activeFocus ? 2 : 1
     border.color: dropZone.containsDrag || (input.activeFocus && (input.focusReason === Qt.TabFocusReason
-                  || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent : input.activeFocus ? Theme.strongLine : Theme.line
+                  || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent : input.activeFocus ? Theme.strongLine : Theme.controlLine
     DropArea {
         id: dropZone
         anchors.fill: parent

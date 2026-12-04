@@ -13,6 +13,10 @@ ApplicationWindow {
     title: "ChatQuay"
     font.family: Theme.sans
     color: Theme.canvas
+    palette.windowText: Theme.ink
+    palette.text: Theme.ink
+    palette.highlight: Theme.ink
+    palette.highlightedText: Theme.canvas
     readonly property bool compact: width < 900
     readonly property string searchShortcut: "Ctrl+K"
     readonly property bool canOpenSearch: !backend.navigating && !searchDialog.visible

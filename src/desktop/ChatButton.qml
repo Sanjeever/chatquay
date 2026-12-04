@@ -10,7 +10,7 @@ Button {
     property bool framed: false
     property bool selected: false
     property int glyphSize: 16
-    readonly property color foreground: !enabled ? Theme.muted : destructive ? "#ffffff"
+    readonly property color foreground: !enabled ? Theme.muted : destructive ? Theme.dangerFillText
                                        : primary ? Theme.canvas : Theme.ink
     highlighted: primary
     implicitWidth: text ? implicitContentWidth + leftPadding + rightPadding : implicitHeight
@@ -33,7 +33,7 @@ Button {
     ToolTip.text: hint
     ToolTip.delay: 450
     background: Rectangle {
-        radius: 7
+        radius: Theme.controlRadius
         color: !control.enabled && (control.primary || control.destructive) ? Theme.hover
              : control.destructive ? (control.down || control.hovered ? Theme.dangerFillHover : Theme.dangerFill)
              : control.primary ? (control.down || control.hovered ? Theme.primaryHover : Theme.ink)
@@ -41,7 +41,7 @@ Button {
              : control.hovered ? Theme.hover
              : control.framed ? Theme.canvas : "transparent"
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
-        border.color: control.visualFocus ? Theme.accent : control.hovered ? Theme.hoverLine : Theme.line
+        border.color: control.visualFocus ? Theme.accent : control.hovered ? Theme.hoverLine : Theme.controlLine
         Behavior on color {
             enabled: (!control.primary || control.hovered) && DesktopStyle.animationsEnabled()
             ColorAnimation { duration: Theme.controlDuration; easing.type: Easing.InOutSine }

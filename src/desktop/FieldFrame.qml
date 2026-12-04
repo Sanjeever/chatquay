@@ -3,10 +3,11 @@ import QtQuick
 Rectangle {
     required property bool focused
     required property bool hovered
+    property bool keyboardFocus
     implicitWidth: 160
     implicitHeight: 36
-    radius: 6
+    radius: Theme.controlRadius
     color: Theme.canvas
     border.width: focused ? 2 : 1
-    border.color: focused ? Theme.ink : hovered ? Theme.hoverLine : Theme.line
+    border.color: keyboardFocus ? Theme.accent : focused ? Theme.strongLine : hovered ? Theme.hoverLine : Theme.controlLine
 }

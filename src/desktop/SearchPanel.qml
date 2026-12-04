@@ -21,7 +21,7 @@ Popup {
         transform: [panel.slide]
         radius: Theme.floatingRadius
         color: Theme.surface
-        border.color: Theme.line
+        border.color: Theme.controlLine
     }
     Overlay.modal: Rectangle {
         color: Theme.modalScrim

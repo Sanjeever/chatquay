@@ -17,14 +17,18 @@ QtObject {
     readonly property int dialogExitDuration: 160
     readonly property int drawerEnterDuration: 220
     readonly property int drawerExitDuration: 175
+    readonly property int controlRadius: 6
+    readonly property int menuRadius: 8
     readonly property int floatingRadius: 12
-    readonly property color canvas: dark ? "#0a0a0a" : "#ffffff"
-    readonly property color sidebar: dark ? "#000000" : "#fafafa"
+    readonly property color canvas: dark ? "#000000" : "#ffffff"
+    readonly property color sidebar: dark ? "#0a0a0a" : "#fafafa"
     readonly property color surface: dark ? "#171717" : "#ffffff"
-    readonly property color userMessage: dark ? "#171717" : "#fafafa"
+    readonly property color composer: dark ? "#171717" : "#fafafa"
+    readonly property color userMessage: composer
     readonly property color hover: dark ? "#1f1f1f" : "#f2f2f2"
     readonly property color pressed: dark ? "#292929" : "#ebebeb"
     readonly property color line: dark ? "#2e2e2e" : "#ebebeb"
+    readonly property color controlLine: dark ? "#383838" : "#d9d9d9"
     readonly property color hoverLine: dark ? "#454545" : "#c9c9c9"
     readonly property color modalScrim: dark ? "#80000000" : "#33000000"
     readonly property color strongLine: dark ? "#878787" : "#a8a8a8"
@@ -35,4 +39,5 @@ QtObject {
     readonly property color danger: dark ? "#ff5e63" : "#d60020"
     readonly property color dangerFill: "#d60020"
     readonly property color dangerFillHover: "#b5001b"
+    readonly property color dangerFillText: "#ffffff"
 }

@@ -17,7 +17,7 @@ Dialog {
     background: Rectangle {
         radius: Theme.floatingRadius
         color: Theme.surface
-        border.color: Theme.line
+        border.color: Theme.controlLine
     }
     header: Label {
         text: sheet.title

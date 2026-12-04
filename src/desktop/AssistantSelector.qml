@@ -33,7 +33,7 @@ Basic.ComboBox {
         elide: Text.ElideRight
     }
     background: Rectangle {
-        radius: 7
+        radius: Theme.controlRadius
         color: choice.down || choice.hovered ? Theme.hover : "transparent"
         border.width: choice.visualFocus ? 2 : 0
         border.color: Theme.accent

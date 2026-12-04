@@ -14,7 +14,7 @@ ComboBox {
         height: 16
         source: Theme.dark ? "icons/chevron-light.svg" : "icons/chevron.svg"
     }
-    background: FieldFrame { focused: choice.activeFocus; hovered: choice.hovered }
+    background: FieldFrame { focused: choice.activeFocus; hovered: choice.hovered; keyboardFocus: choice.visualFocus }
     contentItem: Field {
         background: null
         enabled: choice.editable
@@ -36,7 +36,7 @@ ComboBox {
         margins: 8
         padding: 4
         height: Math.min(280, implicitContentHeight + topPadding + bottomPadding)
-        background: Rectangle { radius: 8; color: Theme.surface; border.color: Theme.line }
+        background: Rectangle { radius: Theme.menuRadius; color: Theme.surface; border.color: Theme.controlLine }
         contentItem: ListView {
             implicitHeight: contentHeight
             clip: true
