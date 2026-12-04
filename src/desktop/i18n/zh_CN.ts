@@ -4,6 +4,10 @@
 <context>
     <name>Composer</name>
     <message>
+        <source>View active reply</source>
+        <translation>查看正在生成的回复</translation>
+    </message>
+    <message>
         <source>Editing message</source>
         <translation>正在编辑消息</translation>
     </message>

@@ -8,6 +8,7 @@ Rectangle {
     property var files: []
     property bool editing
     property bool ready
+    readonly property bool backgroundReply: backend.generatingChat.length > 0 && !backend.generating
     signal sendRequested()
     signal attachRequested()
     signal filesAdded(var files)
@@ -102,17 +103,27 @@ Rectangle {
         }
         RowLayout {
             Layout.fillWidth: true
-            WorkspaceButton { glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.busy; onClicked: box.attachRequested() }
+            WorkspaceButton { objectName: "attachButton"; glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.navigating; onClicked: box.attachRequested() }
             Item { Layout.fillWidth: true }
+            WorkspaceButton {
+                objectName: "showActiveReply"
+                visible: box.backgroundReply
+                enabled: !backend.navigating
+                glyph: "chat"
+                text: qsTr("View active reply")
+                hint: backend.chats.find(c => c.id === backend.generatingChat)?.title || text
+                onClicked: backend.selectChat(backend.generatingChat)
+            }
             Text {
                 text: Qt.platform.os === "osx" ? "⌘ ↵" : "Ctrl ↵"
                 color: Theme.muted
                 font.pixelSize: 12
-                visible: !backend.generating
+                visible: !backend.generating && !box.backgroundReply
                 Layout.rightMargin: 4
             }
             WorkspaceButton {
                 objectName: "sendButton"
+                visible: !box.backgroundReply
                 primary: true
                 glyph: backend.generating ? "stop" : "up"
                 hint: backend.generating ? qsTr("Stop") : qsTr("Send")
