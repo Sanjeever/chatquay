@@ -162,8 +162,8 @@ QImage drawFlowchart(const QString &source, const QFont &font, bool dark, qreal 
     QPainter p(&image);
     p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
     p.setFont(labelFont);
-    const QColor ink(dark ? "#edf1ed" : "#202c28"), line(dark ? "#a4b9af" : "#587567");
-    const QColor fill(dark ? "#293b32" : "#eef4ef");
+    const QColor ink(dark ? "#ededed" : "#171717"), line(dark ? "#999999" : "#737373");
+    const QColor fill(dark ? "#222222" : "#f5f5f5");
     const auto positions = layout.property("nodes"), routes = layout.property("edges");
     for (int i = 0; i < graph.nodes.size(); ++i) graph.nodes[i].center = point(positions.property(i));
     for (int i = 0; i < graph.edges.size(); ++i) {
@@ -190,7 +190,7 @@ QImage drawFlowchart(const QString &source, const QFont &font, bool dark, qreal 
         if (e.label.isEmpty()) continue;
         QRectF box(0, 0, metrics.horizontalAdvance(e.label) + 8, metrics.height() + 2);
         box.moveCenter(point(routes.property(i)));
-        p.fillRect(box, dark ? QColor("#191f23") : QColor("#fcfcfa"));
+        p.fillRect(box, dark ? QColor("#0a0a0a") : QColor("#ffffff"));
         p.setPen(ink);
         p.drawText(box, Qt::AlignCenter, e.label);
     }

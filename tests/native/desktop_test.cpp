@@ -548,7 +548,12 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return filter->hasActiveFocus(); }));
         if (qEnvironmentVariableIsSet("CHATQUAY_TEST_FRAME_TIMING")) qInfo() << "picker focus ms" << openTime.elapsed();
         const auto pickerScreenshot = qEnvironmentVariable("CHATQUAY_TEST_PICKER_SCREENSHOT");
-        if (!pickerScreenshot.isEmpty()) QVERIFY(win->grabWindow().save(pickerScreenshot));
+        if (!pickerScreenshot.isEmpty()) {
+            auto *picker = win->findChild<QObject *>("modelPicker");
+            QVERIFY(picker);
+            QTRY_VERIFY(picker->property("opened").toBool());
+            QVERIFY(win->grabWindow().save(pickerScreenshot));
+        }
         filter->setProperty("text", "Beta");
         QTest::keyClick(win, Qt::Key_Return);
         QTRY_COMPARE(selector->property("providerId").toString(), alternative);

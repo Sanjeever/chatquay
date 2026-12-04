@@ -132,7 +132,7 @@ QImage formula(const RichBlock &block, const QFont &font, bool dark, qreal dpr) 
     }
     JKQTMathText math;
     math.useXITS();
-    math.setFontColor(dark ? QColor("#edf1ed") : QColor("#202c28"));
+    math.setFontColor(dark ? QColor("#ededed") : QColor("#171717"));
     math.setFontSizePixels(qMax(15, font.pixelSize()) + (block.kind == RichBlock::DisplayMath ? 3 : 0));
     if (!math.parse(block.expression, JKQTMathText::LatexParser, JKQTMathText::StartWithMathMode) ||
         !math.getErrorList().isEmpty()) return {};

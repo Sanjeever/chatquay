@@ -71,6 +71,7 @@ ChatButton {
         return term ? availableModels.filter(m => m.id.toLowerCase().includes(term) || m.provider.name.toLowerCase().includes(term)) : availableModels
     }
     SearchPanel {
+        objectName: "modelPicker"
         id: picker
         searchField: filter
         x: 0
@@ -143,13 +144,14 @@ ChatButton {
                         text: modelData.id
                         checked: modelData.id === button.modelId && modelData.provider.id === button.providerId
                         rightPadding: 32
-                        Label {
+                        Image {
                             anchors.right: parent.right
                             anchors.rightMargin: 10
                             anchors.verticalCenter: parent.verticalCenter
                             visible: parent.checked
-                            text: "✓"
-                            color: Theme.ink
+                            width: 14
+                            height: 14
+                            source: Theme.dark ? "icons/check-light.svg" : "icons/check.svg"
                         }
                         highlighted: options.currentIndex === index
                         onHoveredChanged: if (hovered) options.currentIndex = index
