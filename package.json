@@ -1,0 +1,11 @@
+{
+  "name": "chatquay",
+  "private": true,
+  "packageManager": "pnpm@11.20.0",
+  "scripts": {
+    "configure": "cmake --preset dev",
+    "build": "cmake --build --preset dev",
+    "test": "ctest --preset dev",
+    "stage": "cmake --install build/dev"
+  }
+}
