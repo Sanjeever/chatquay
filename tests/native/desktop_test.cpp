@@ -229,6 +229,37 @@ private slots:
                 .arg(thread->property("contentHeight").toDouble())), 3000);
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_SCREENSHOT"); !output.isEmpty())
             QVERIFY(win->grabWindow().save(output));
+        QQuickItem *reply = nullptr;
+        for (auto *item : items(thread, "formattedMessage")) {
+            const auto y = item->mapToItem(thread, QPointF{}).y();
+            if (y >= 0 && y + item->height() <= thread->height()) {
+                reply = item;
+                break;
+            }
+        }
+        QVERIFY(reply);
+        const auto messageDoc = reply->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+        const int codePosition = messageDoc->find("int tokens").selectionStart();
+        QVERIFY(codePosition >= 0);
+        auto copy = reply->findChild<QQuickItem *>("copyCodeButton");
+        QVERIFY(copy);
+        reply->forceActiveFocus(Qt::TabFocusReason);
+        reply->setProperty("cursorPosition", codePosition);
+        QTRY_VERIFY(copy->isVisible());
+        copy->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QCOMPARE(QGuiApplication::clipboard()->text(), "const int tokens = 42;");
+        QRectF line;
+        QVERIFY(QMetaObject::invokeMethod(reply, "positionToRectangle", Q_RETURN_ARG(QRectF, line),
+                                          Q_ARG(int, codePosition)));
+        QTest::mouseMove(win, reply->mapToScene(line.center()).toPoint());
+        QTRY_VERIFY(copy->isVisible());
+        const auto buttonCenter = copy->mapToScene(copy->boundingRect().center()).toPoint();
+        QTest::mouseMove(win, buttonCenter);
+        QTRY_VERIFY(copy->isVisible());
+        QGuiApplication::clipboard()->clear();
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, buttonCenter);
+        QCOMPARE(QGuiApplication::clipboard()->text(), "const int tokens = 42;");
         auto settings = win->findChild<QObject *>("settingsDialog");
         QVERIFY(settings);
         QVERIFY(QMetaObject::invokeMethod(settings, "open"));

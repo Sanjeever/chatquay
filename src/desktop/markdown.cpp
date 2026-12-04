@@ -84,6 +84,9 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
     cursor.endEditBlock();
     doc->setLayoutEnabled(true);
 }
+bool Markdown::isCodePosition(QQuickTextDocument *view, int position) const {
+    return view && position >= 0 && codeBlock(view->textDocument()->findBlock(position));
+}
 QString Markdown::codeAt(QQuickTextDocument *view, int position) const {
     auto *doc = view ? dynamic_cast<MessageDocument *>(view->textDocument()) : nullptr;
     if (!doc) return {};

@@ -31,7 +31,7 @@ FocusScope {
     signal forkRequested(int seq)
     signal answerRequested()
     readonly property bool outgoing: author === 1
-    implicitHeight: column.implicitHeight + (outgoing ? 22 : 0)
+    implicitHeight: column.implicitHeight + (outgoing ? 16 : 0)
     TextMetrics {
         id: measure
         text: row.outgoing && row.body.length < 100 ? row.body : ""
@@ -52,6 +52,7 @@ FocusScope {
         z: 1
     }
     Rectangle {
+        id: bubble
         visible: row.outgoing
         anchors {
             right: parent.right
@@ -59,78 +60,51 @@ FocusScope {
             bottom: parent.bottom
         }
         width: column.width + 28
-        radius: 14
-        color: Theme.selected
+        radius: 10
+        color: Theme.sidebar
+    }
+    WorkspaceButton {
+        anchors { right: bubble.left; rightMargin: 4; verticalCenter: bubble.verticalCenter }
+        visible: row.outgoing
+        opacity: rowHover.hovered || row.activeFocus || menu.visible ? 1 : 0
+        glyph: "more"
+        hint: qsTr("Message actions")
+        enabled: !backend.busy
+        onClicked: { menu.parent = this; menu.popup() }
+    }
+    Menu {
+        id: menu
+        MenuItem { text: qsTr("Copy"); onTriggered: backend.copyText(row.body) }
+        MenuItem {
+            text: qsTr("Edit and resend")
+            visible: row.outgoing
+            height: visible ? implicitHeight : 0
+            onTriggered: row.editRequested(row.sequence, row.body, row.attachmentRefs)
+        }
+        MenuItem {
+            text: qsTr("Regenerate")
+            visible: row.author === 2
+            height: visible ? implicitHeight : 0
+            onTriggered: row.regenerateRequested(row.sequence)
+        }
+        MenuItem { text: qsTr("New conversation from here"); onTriggered: row.forkRequested(row.sequence) }
+        MenuItem { text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
     }
     ColumnLayout {
         id: column
         x: row.outgoing ? row.width - width - 14 : 0
-        y: row.outgoing ? 10 : 0
-        width: row.outgoing ? Math.min(row.width * 0.84 - 28, row.body.length < 100 && !row.images.length && !row.documents.length ? Math.max(96, measure.advanceWidth + 4) : row.width) : row.width
+        y: row.outgoing ? 8 : 0
+        width: row.outgoing ? Math.min(row.width * 0.84 - 28, row.body.length < 100 && !row.images.length && !row.documents.length ? Math.max(16, measure.advanceWidth + 4) : row.width) : row.width
         spacing: 6
-        RowLayout {
+        Label {
+            visible: !row.outgoing
             Layout.fillWidth: true
-            spacing: 7
-            Rectangle {
-                visible: !row.outgoing
-                implicitWidth: 25
-                implicitHeight: 25
-                radius: 8
-                color: Theme.selected
-                Glyph {
-                    anchors.centerIn: parent
-                    name: row.author === 2 ? "brand" : "sliders"
-                    width: 17
-                    height: 17
-                    ink: Theme.accent
-                }
-            }
-            Label {
-                text: row.outgoing ? qsTr("You") : row.author === 2 ? row.replyModel || qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
-                textFormat: Text.PlainText
-                Layout.maximumWidth: row.width * 0.72
-                elide: Text.ElideMiddle
-                font.weight: Font.DemiBold
-                font.pixelSize: 13
-                color: row.outgoing ? Theme.accent : Theme.ink
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-            WorkspaceButton {
-                glyph: "more"
-                implicitHeight: 24
-                hint: qsTr("Message actions")
-                enabled: !backend.busy
-                onClicked: menu.popup()
-                Menu {
-                    id: menu
-                    MenuItem {
-                        text: qsTr("Copy")
-                        onTriggered: backend.copyText(row.body)
-                    }
-                    MenuItem {
-                        text: qsTr("Edit and resend")
-                        visible: row.author === 1
-                        height: visible ? implicitHeight : 0
-                        onTriggered: row.editRequested(row.sequence, row.body, row.attachmentRefs)
-                    }
-                    MenuItem {
-                        text: qsTr("Regenerate")
-                        visible: row.author === 2
-                        height: visible ? implicitHeight : 0
-                        onTriggered: row.regenerateRequested(row.sequence)
-                    }
-                    MenuItem {
-                        text: qsTr("New conversation from here")
-                        onTriggered: row.forkRequested(row.sequence)
-                    }
-                    MenuItem {
-                        text: qsTr("Delete from here")
-                        onTriggered: row.deleteRequested(row.sequence)
-                    }
-                }
-            }
+            text: row.author === 2 ? row.replyModel || qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            font.weight: Font.Medium
+            font.pixelSize: 12
+            color: Theme.muted
         }
         WorkspaceButton {
             id: reasoning
@@ -183,6 +157,8 @@ FocusScope {
                 TextEdit {
                     id: formattedText
                     objectName: "formattedMessage"
+                    activeFocusOnTab: true
+                    rightPadding: 34
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
@@ -192,6 +168,26 @@ FocusScope {
                     property bool dark: Theme.dark
                     Markdown {
                         id: renderer
+                    }
+                    HoverHandler { id: codeHover }
+                    readonly property int codePosition: codeHover.hovered
+                        ? positionAt(codeHover.point.position.x, codeHover.point.position.y)
+                        : cursorPosition
+                    WorkspaceButton {
+                        id: copyCode
+                        objectName: "copyCodeButton"
+                        anchors.right: parent.right
+                        readonly property int position: formattedText.codePosition
+                        visible: (codeHover.hovered || formattedText.activeFocus || activeFocus || hovered)
+                                 && renderer.isCodePosition(formattedText.textDocument, position)
+                        y: visible ? Math.min(Math.max(0, formattedText.height - height),
+                                              formattedText.positionToRectangle(position).y) : 0
+                        implicitHeight: 24
+                        glyphSize: 14
+                        glyph: "copy"
+                        hint: qsTr("Copy code block")
+                        foreground: Theme.muted
+                        onClicked: backend.copyText(renderer.codeAt(formattedText.textDocument, position))
                     }
                     function openCodeMenu(position) {
                         codeMenu.code = renderer.codeAt(textDocument, position)
@@ -267,11 +263,10 @@ FocusScope {
             color: Theme.muted
         }
         RowLayout {
-            visible: !row.outgoing && (row.body.length > 0 || row.streaming)
-            spacing: 8
+            visible: !row.outgoing
+            spacing: 2
             WorkspaceButton {
-                visible: !row.streaming
-                opacity: rowHover.hovered || row.activeFocus ? 1 : 0
+                visible: !row.streaming && row.body.length > 0
                 glyph: "copy"
                 glyphSize: 14
                 implicitHeight: 25
@@ -280,13 +275,13 @@ FocusScope {
                 onClicked: backend.copyText(row.body)
             }
             WorkspaceButton {
-                visible: !row.streaming && row.author === 2
-                opacity: rowHover.hovered || row.activeFocus ? 1 : 0
+                visible: !row.streaming
                 enabled: !backend.busy
-                glyph: "retry"
+                glyph: "more"
+                foreground: Theme.muted
                 implicitHeight: 25
-                hint: qsTr("Regenerate")
-                onClicked: row.regenerateRequested(row.sequence)
+                hint: qsTr("Message actions")
+                onClicked: { menu.parent = this; menu.popup() }
             }
             Label {
                 visible: row.streaming || row.tokens > 0

@@ -181,22 +181,6 @@
         <translation>删除此对话？</translation>
     </message>
     <message>
-        <source>Start a conversation</source>
-        <translation>开始对话</translation>
-    </message>
-    <message>
-        <source>Connect your first provider</source>
-        <translation>连接第一个服务商</translation>
-    </message>
-    <message>
-        <source>Add a model provider to send your first message.</source>
-        <translation>添加模型服务商后即可发送消息。</translation>
-    </message>
-    <message>
-        <source>Add provider</source>
-        <translation>添加服务商</translation>
-    </message>
-    <message>
         <source>Load earlier messages</source>
         <translation>加载更早的消息</translation>
     </message>
@@ -239,10 +223,6 @@
 </context>
 <context>
     <name>MessageView</name>
-    <message>
-        <source>You</source>
-        <translation>你</translation>
-    </message>
     <message>
         <source>Assistant</source>
         <translation>助手</translation>

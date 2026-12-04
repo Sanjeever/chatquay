@@ -40,7 +40,7 @@ Reasoning, tool results and token usage are retained alongside the answer. The n
 - Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text. Use the arrow keys and Enter to jump to a result. Use the sidebar row menu to pin, rename or delete a conversation.
 - One reply can run at a time. Browse history, search or write another draft while waiting. Return to the conversation with the progress indicator to watch or stop the reply.
 - Choose another model in an existing conversation's header to continue its full history in a new conversation. To branch at an earlier point, choose **New conversation from here** on a message. When branching from a question, click **Answer with selected model**.
-- Drop local files into the composer or paste a screenshot. Right-click a code block to copy it. **Export Markdown** in the conversation menu saves the full transcript with document contents and embedded images. Reasoning and tool traces stay in the local database.
+- Drop local files into the composer or paste a screenshot. Hover over a code block or place the text cursor in it to reveal its copy button. The same action is available on right-click. **Export Markdown** in the conversation menu saves the full transcript with document contents and embedded images. Reasoning and tool traces stay in the local database.
 
 ## Tools and preferences
 
