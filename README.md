@@ -37,7 +37,7 @@ The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. F
 
 Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. The history list loads the newest 32 messages and fetches older pages on demand.
 
-Assistant replies render `$…$` inline math and `$$…$$` display math offline, including fractions, roots, sums and matrices. Fenced `mermaid` blocks render flowcharts, sequence, class, state and entity relationship diagrams, Gantt and pie charts, mind maps, Git graphs, user journeys, timelines and quadrant charts. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
+Assistant replies render `$…$` inline math and display math enclosed in `$$…$$` or `\[…\]` offline, including fractions, roots, sums and matrices. Fenced `mermaid` blocks render flowcharts, sequence, class, state and entity relationship diagrams, Gantt and pie charts, mind maps, Git graphs, user journeys, timelines and quadrant charts. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
 
 - Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text. Use the arrow keys and Enter to jump to a result. Use the sidebar row menu to pin, rename or delete a conversation.
 - One reply can run at a time. Browse history, search or prepare another draft with attachments while waiting. Use the active reply button in the composer to return to the conversation and stop generation.

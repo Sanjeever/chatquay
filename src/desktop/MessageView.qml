@@ -168,7 +168,7 @@ FocusScope {
                         if (live) {
                             renderer.appendLive(textDocument, markdown)
                             const delta = markdown.slice(Math.max(0, seen - 2))
-                            if (row.following && /[$\x60~]/.test(delta) && !settle.running) settle.start()
+                            if (row.following && !settle.running && (/[$\x60~]/.test(delta) || delta.includes("\\]"))) settle.start()
                         } else paintReply()
                         seen = markdown.length
                     }
@@ -232,7 +232,7 @@ FocusScope {
                     onMarkdownChanged: updateReply()
                     onLiveChanged: updateReply()
                     onDarkChanged: if (initialized) settle.restart()
-                    onWidthChanged: if (initialized && /[$]|mermaid/i.test(markdown)) settle.restart()
+                    onWidthChanged: if (initialized && /[$]|mermaid|\\\[/i.test(markdown)) settle.restart()
                     onRenderScaleChanged: if (initialized) settle.restart()
                     onLinkActivated: link => backend.openLink(link)
                 }

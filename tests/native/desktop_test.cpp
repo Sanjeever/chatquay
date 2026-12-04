@@ -83,21 +83,37 @@ private slots:
         window->setProperty("replyBody", source);
         window->grabWindow();
         window->setProperty("receiving", false);
-        QTest::qWait(60);
-        const auto finished = window->grabWindow();
         auto *loader = window->findChild<QQuickItem *>("loader");
+        const auto equationCount = [&] {
+            auto *row = loader->property("item").value<QQuickItem *>();
+            auto *reply = row->findChild<QQuickItem *>("formattedMessage");
+            auto *doc = reply->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+            return doc->toPlainText().count(QChar::ObjectReplacementCharacter);
+        };
+        QTRY_COMPARE(equationCount(), 9);
+        const auto finished = window->grabWindow();
         loader->setProperty("active", false);
         loader->setProperty("active", true);
-        QTest::qWait(60);
+        QTRY_COMPARE(equationCount(), 9);
         const auto expected = window->grabWindow();
         if (const auto prefix = qEnvironmentVariable("CHATQUAY_TEST_LAYOUT_CAPTURE"); !prefix.isEmpty()) {
             QVERIFY(finished.save(prefix + "-stream.png"));
             QVERIFY(expected.save(prefix + "-fresh.png"));
         }
         QVERIFY(!finished.isNull() && !expected.isNull());
-        QVERIFY2(finished == expected, "Finalizing a streamed reply must paint the same pixels as reopening it");
+        QCOMPARE(finished.size(), expected.size());
+        // The editor reserves the right padding for the copy button shown on hover.
+        auto *editor = loader->property("item").value<QQuickItem *>()->findChild<QQuickItem *>("formattedMessage");
+        const auto textArea = finished.rect().adjusted(0, 0, -qCeil(editor->property("rightPadding").toReal()
+                                                                    * finished.devicePixelRatio()), 0);
+        QVERIFY2(finished.copy(textArea) == expected.copy(textArea), "The streamed and reopened text must paint identically");
     }
     void renderEquations() {
+        const auto brackets = richBlocks(R"(代码 `\[x\]` 和 \\[literal\\] 以及 \[a^2 + b^2\])");
+        QCOMPARE(brackets.size(), 1);
+        QCOMPARE(brackets.first().kind, RichBlock::DisplayMath);
+        QCOMPARE(brackets.first().expression, "a^2 + b^2");
+        QVERIFY(richBlocks("\\[ unfinished\n\nnext paragraph \\]").isEmpty());
         const auto prices = richBlocks(QStringLiteral("费用 $100 和 $200，结果 $2 x$").toUtf8());
         QCOMPARE(prices.size(), 1);
         QCOMPARE(prices.first().expression, "2 x");

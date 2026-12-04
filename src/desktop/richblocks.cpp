@@ -17,16 +17,36 @@ struct Scan {
     QByteArray content;
     qsizetype fenceStart = -1;
     int fenceLength = 0;
+    qsizetype bracketStart = -1;
 
     qsizetype offset(const char *p) const {
         const auto distance = quintptr(p) - quintptr(input.constData());
         return distance < quintptr(input.size()) ? qsizetype(distance) : -1;
+    }
+
+    void bracket(qsizetype pos) {
+        auto slash = pos;
+        while (slash > 0 && input[slash - 1] == '\\') --slash;
+        if ((pos - slash) % 2 == 0) return;
+        if (input[pos] == '[') {
+            bracketStart = pos - 1;
+            return;
+        }
+        const auto start = std::exchange(bracketStart, -1);
+        if (start < 0 || blocks.size() >= 128) return;
+        const auto bodyStart = start + 2;
+        const auto body = QByteArrayView(source).sliced(bodyStart, pos - 1 - bodyStart);
+        if (body.size() > 4096) return;
+        const auto expression = body.trimmed();
+        if (!expression.isEmpty())
+            blocks.append({RichBlock::DisplayMath, start, pos + 1, QString::fromUtf8(expression), {}});
     }
 };
 
 int enterSpan(MD_SPANTYPE type, void *, void *data) {
     auto &s = *static_cast<Scan *>(data);
     if (type == MD_SPAN_LATEXMATH || type == MD_SPAN_LATEXMATH_DISPLAY) {
+        s.bracketStart = -1;
         s.dollars = type == MD_SPAN_LATEXMATH ? 1 : 2;
         s.first = s.last = -1;
         s.content.clear();
@@ -35,6 +55,9 @@ int enterSpan(MD_SPANTYPE type, void *, void *data) {
 }
 int text(MD_TEXTTYPE type, const char *p, MD_SIZE size, void *data) {
     auto &s = *static_cast<Scan *>(data);
+    // MD4C emits an escaped punctuation character as its own normal-text event.
+    if (type == MD_TEXT_NORMAL && size == 1 && (*p == '[' || *p == ']'))
+        s.bracket(s.offset(p));
     if (type == MD_TEXT_CODE && s.fenceStart >= 0 && s.content.size() <= 16384) {
         const auto offset = s.offset(p);
         s.content.append(offset < 0 ? p : s.source.constData() + offset, qMin<qsizetype>(size, 16385));
@@ -83,6 +106,7 @@ int enterBlock(MD_BLOCKTYPE type, void *detail, void *data) {
 }
 int leaveBlock(MD_BLOCKTYPE type, void *, void *data) {
     auto &s = *static_cast<Scan *>(data);
+    s.bracketStart = -1;
     if (type != MD_BLOCK_CODE || s.fenceStart < 0) return 0;
     const auto start = std::exchange(s.fenceStart, -1);
     if (s.blocks.size() >= 128 || s.content.size() > 16384) return 0;
@@ -133,7 +157,7 @@ QImage formula(const RichBlock &block, const QFont &font, bool dark, qreal dpr) 
 }
 
 QList<RichBlock> richBlocks(const QByteArray &source) {
-    if (!source.contains('$') && !source.contains("mermaid")) return {};
+    if (!source.contains('$') && !source.contains("\\[") && !source.contains("mermaid")) return {};
     QByteArray input = source;
     // Hide standalone currency amounts from the math extension, retaining byte offsets.
     for (qsizetype i = 0; i + 1 < input.size(); ++i) {
