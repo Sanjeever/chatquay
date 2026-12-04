@@ -15,6 +15,7 @@ AbstractButton {
     implicitHeight: 34
     hoverEnabled: true
     opacity: enabled ? 1 : 0.55
+    Behavior on opacity { NumberAnimation { duration: 90 } }
     Accessible.name: text || hint
     ToolTip.visible: hint.length > 0 && hovered
     ToolTip.text: hint

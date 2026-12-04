@@ -52,7 +52,7 @@ Sheet {
     Connections {
         target: backend
         function onSaved() {
-            if (form.opened)
+            if (form.visible)
                 form.close();
         }
         function onModelsFound(names) {

@@ -21,10 +21,8 @@ Sheet {
             backend.search(query.text, hits.length)
         }
     }
-    onOpened: {
-        query.clear()
-        query.forceActiveFocus()
-    }
+    onAboutToShow: query.clear()
+    onOpened: query.forceActiveFocus()
     Timer {
         id: debounce
         interval: 160
@@ -44,6 +42,7 @@ Sheet {
         Field {
             id: query
             objectName: "historyQuery"
+            focus: true
             Layout.fillWidth: true
             placeholderText: qsTr("Search titles and messages")
             onTextChanged: {

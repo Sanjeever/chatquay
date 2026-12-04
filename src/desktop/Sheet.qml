@@ -10,6 +10,7 @@ Dialog {
     topPadding: 16
     bottomPadding: 20
     standardButtons: Dialog.NoButton
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 90 } }
     Overlay.modal: Rectangle { color: Theme.dark ? "#99080e10" : "#59202d28" }
     background: Rectangle { radius: 16; color: Theme.canvas; border.color: Theme.line }
     header: Item {

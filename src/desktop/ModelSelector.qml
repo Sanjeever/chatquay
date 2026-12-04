@@ -73,12 +73,13 @@ WorkspaceButton {
         padding: 16
         modal: true
         focus: true
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 90 } }
         property bool manual: false
-        onOpened: {
+        onAboutToShow: {
             manual = false
             filter.clear()
-            filter.forceActiveFocus()
         }
+        onOpened: if (!manual) filter.forceActiveFocus()
         Overlay.modal: Item {}
         background: Rectangle { color: Theme.surface; border.color: Theme.line; radius: 12 }
         contentItem: ColumnLayout {
@@ -110,6 +111,7 @@ WorkspaceButton {
             Field {
                 id: filter
                 objectName: "modelQuery"
+                focus: true
                 visible: !picker.manual
                 Layout.fillWidth: true
                 placeholderText: qsTr("Search models or providers")
