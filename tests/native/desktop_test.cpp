@@ -967,7 +967,10 @@ private slots:
         QCOMPARE(requests.size(), 2);
         QTRY_VERIFY(titleSocket);
         QCOMPARE(c.current().value("title").toString(), QStringLiteral("What time is it?"));
-        titleSocket->write("data: {\"choices\":[{\"delta\":{\"content\":\"Current time\"}}]}\n\ndata: [DONE]\n\n");
+        titleSocket->write("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Considering the topic\"}}]}\n\n");
+        if (titleRequest.value("max_tokens").toInt() > 128)
+            titleSocket->write("data: {\"choices\":[{\"delta\":{\"content\":\"Current time\"}}]}\n\n");
+        titleSocket->write("data: [DONE]\n\n");
         titleSocket->disconnectFromHost();
         QTRY_COMPARE(c.current().value("title").toString(), QStringLiteral("Current time"));
         const auto titleInput = titleRequest.value("messages").toArray().last().toObject().value("content").toString();
