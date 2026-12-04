@@ -6,26 +6,21 @@ ChatQuay 是一款支持 macOS 和 Windows 的原生 LLM 桌面客户端，采�
 
 ## 构建与运行
 
-需要 C++20 编译器、带 Cargo 的 Rust 稳定版工具链、CMake 3.24+、Ninja 和 Qt 6.8+ 桌面动态库，包含 Qt Quick Controls、Qt SVG、SQLite 驱动和 Linguist Tools。在安装了 Homebrew 的 macOS 上运行以下命令。
+开发命令使用 Node.js 和 `package.json` 中指定的 pnpm 版本，CI 使用 Node.js 24。本机构建需要 C++20 编译器、带 Cargo 的 Rust 稳定版工具链、CMake 3.24+、Ninja 和 Qt 6.8+ 桌面动态库。macOS 可用 Homebrew 安装原生工具链和 Qt 模块。
 
 ```sh
 brew install rust cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix dist
-open dist/ChatQuay.app
 ```
 
-Windows 使用 Visual Studio 2022 x64 开发者终端，并将对应 Qt MSVC SDK 的 bin 目录加入 PATH。
+Windows 使用 Visual Studio 2022 x64 开发者终端。将 `CMAKE_PREFIX_PATH` 设为匹配的 Qt MSVC 套件目录，并将其 `bin` 目录加入 `PATH`。Qt 组件需包含 Quick Controls、SVG、SQLite 驱动、Linguist Tools、Translations 和 Image Formats。
 
-```powershell
-qt-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix dist
-.\dist\bin\ChatQuay.exe
+两个平台都在仓库根目录运行以下命令。
+
+```sh
+pnpm dev
 ```
+
+首次运行会配置 `build/dev`，随后增量编译、部署到 `dist/` 并启动 ChatQuay。分步执行可用 `pnpm configure`、`pnpm build`、`pnpm test`、`pnpm stage` 和 `pnpm smoke`。冒烟测试运行已部署的程序。
 
 首次配置会下载已锁定版本的 JKQTMathText、MD4C 和 Dagre。离线构建时，可将 `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`、`FETCHCONTENT_SOURCE_DIR_MD4C` 和 `FETCHCONTENT_SOURCE_DIR_DAGRE` 指向解压后的对应源码目录，并预先运行 `cargo fetch --locked --manifest-path src/desktop/mermaid/Cargo.toml` 缓存渲染器依赖。移动程序时应保留整个安装目录。
 

@@ -4,9 +4,9 @@ Use a shared Qt 6.8+ desktop SDK, CMake 3.24+ and a C++20 compiler. Install Qt B
 
 ## Native builds
 
-Follow the [platform commands](../../README.md). With a standalone SDK, invoke its `qt-cmake` wrapper or pass `-DCMAKE_PREFIX_PATH=<kit>`. A fresh build directory is required when switching compilers, target architectures or SDKs. In a multi-config build, add `--config Release` to build/install and `-C Release` to CTest.
+Set up the platform toolchain as described in the [README](../../README.md). The shared `dev` preset uses Ninja and Release in `build/dev`. With a standalone Qt kit, set the `CMAKE_PREFIX_PATH` environment variable or run `pnpm configure "-DCMAKE_PREFIX_PATH=<kit>"` before `pnpm dev`. Start with a fresh build directory when switching compilers, architectures or SDKs.
 
-The build-tree macOS binary is `build/src/desktop/ChatQuay.app/Contents/MacOS/ChatQuay`. Use the installed `dist/bin/ChatQuay.exe` on Windows. Build-tree binaries use the developer SDK. CMake install runs the Qt deployment tools to stage the application and runtime. Distribute the entire staged tree. Check it on a clean target system. macOS distribution additionally requires your Developer ID signing identity and notarization.
+`pnpm stage` deploys the current build using Qt's deployment tools. `pnpm smoke` runs `dist/ChatQuay.app/Contents/MacOS/ChatQuay` on macOS or `dist/bin/ChatQuay.exe` on Windows with `--smoke-test` and returns its exit code. Distribute the entire staged tree. Check it on a clean target system. macOS distribution additionally requires your Developer ID signing identity and notarization.
 
 ## Universal macOS build
 
@@ -22,7 +22,7 @@ The macOS-to-Windows toolchain is `cmake/toolchains/mingw-x64.cmake`. Use a MinG
 
 ## Tests
 
-`ctest --test-dir build --output-on-failure` runs SQLite, protocol, MCP subprocess, conversation, offscreen scene and startup tests. Tests use temporary databases, an in-process HTTP server and a local stdio fixture. The scene test opens a thousand-message conversation, checks the initial page, loads older messages and inspects the rendered document. The streaming test saves a partial answer after cancellation and verifies actual tool result replay. To capture the offscreen scene, set `CHATQUAY_TEST_SCREENSHOT` to an absolute PNG path before running `desktop_test`.
+`pnpm test` runs SQLite, protocol, MCP subprocess, conversation, offscreen scene and startup tests from the current build. Use `pnpm test -R desktop_smoke` to run the startup test alone. Tests use temporary databases, an in-process HTTP server and a local stdio fixture. The scene test opens a thousand-message conversation, checks the initial page, loads older messages and inspects the rendered document. The streaming test saves a partial answer after cancellation and verifies actual tool result replay. To capture the offscreen scene, set `CHATQUAY_TEST_SCREENSHOT` to an absolute PNG path before running `desktop_test`.
 
 An optional `provider_probe` target makes live requests to all three protocols using one base URL and model. Build it explicitly, pass those two arguments and provide the key through standard input redirected from a secret source. It uses an in-memory database, a 1,000,000-token budget and high reasoning effort. It reports counts and elapsed time. CTest never invokes it.
 

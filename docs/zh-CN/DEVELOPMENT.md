@@ -4,9 +4,9 @@
 
 ## 本机构建
 
-按 [README 中的平台命令](../../README.zh-CN.md) 构建。使用独立 Qt SDK 时，可以调用该 SDK 的 `qt-cmake` 或指定 `-DCMAKE_PREFIX_PATH=<kit>`。切换编译器、架构或 SDK 时使用新的构建目录。多配置生成器需要为构建和安装命令添加 `--config Release`，为 CTest 添加 `-C Release`。
+按 [README](../../README.zh-CN.md) 准备平台工具链。`dev` 预设使用 Ninja，在 `build/dev` 中构建 Release 版本。使用独立 Qt 套件时，可设置 `CMAKE_PREFIX_PATH` 环境变量，也可在首次运行 `pnpm dev` 前执行 `pnpm configure "-DCMAKE_PREFIX_PATH=<kit>"`。切换编译器、架构或 SDK 时使用新的构建目录。
 
-macOS 构建目录中的程序为 `build/src/desktop/ChatQuay.app/Contents/MacOS/ChatQuay`。Windows 可从安装目录运行 `dist/bin/ChatQuay.exe`。开发目录中的程序使用本机 SDK。CMake 安装阶段调用 Qt 部署工具，整理可执行文件、动态库和插件。分发时保留完整目录，并在干净系统上验证。向其他用户分发 macOS 应用还需使用自己的 Developer ID 签名并完成公证。
+`pnpm stage` 调用 Qt 部署工具，整理当前构建产物。`pnpm smoke` 以 `--smoke-test` 参数启动 macOS 的 `dist/ChatQuay.app/Contents/MacOS/ChatQuay` 或 Windows 的 `dist/bin/ChatQuay.exe`，并返回程序退出码。分发时保留完整目录，并在干净系统上验证。向其他用户分发 macOS 应用还需使用自己的 Developer ID 签名并完成公证。
 
 ## macOS 通用构建
 
@@ -22,7 +22,7 @@ macOS 交叉构建 Windows 时使用 `cmake/toolchains/mingw-x64.cmake`。MinGW-
 
 ## 测试
 
-`ctest --test-dir build --output-on-failure` 运行 SQLite、协议、MCP 子进程、对话、离屏场景和启动测试。测试使用临时数据库、进程内 HTTP 服务和本地 stdio 测试程序。界面测试打开含 1,000 条消息的对话，检查首次读取、向前翻页和实际排版结果。流式测试验证工具结果回传和取消后部分回复落库。运行 `desktop_test` 前设置 `CHATQUAY_TEST_SCREENSHOT` 为 PNG 文件绝对路径，可保存离屏截图。
+`pnpm test` 运行当前构建中的 SQLite、协议、MCP 子进程、对话、离屏场景和启动测试。可用 `pnpm test -R desktop_smoke` 单独运行启动测试。测试使用临时数据库、进程内 HTTP 服务和本地 stdio 测试程序。界面测试打开含 1,000 条消息的对话，检查首次读取、向前翻页和实际排版结果。流式测试验证工具结果回传和取消后部分回复落库。运行 `desktop_test` 前设置 `CHATQUAY_TEST_SCREENSHOT` 为 PNG 文件绝对路径，可保存离屏截图。
 
 可选目标 `provider_probe` 使用同一基础 URL 和模型调用三种协议。单独构建该目标，传入 URL、模型两个参数，从安全来源通过标准输入提供密钥。探针使用内存数据库、100 万词元上下文和 high 思考强度，仅报告计数和耗时。CTest 独立于真实服务。
 

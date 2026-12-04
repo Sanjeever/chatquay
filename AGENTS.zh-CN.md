@@ -17,10 +17,11 @@
 使用匹配的编译器与 Qt SDK，在已初始化的终端执行以下命令。
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix dist
+pnpm configure
+pnpm build
+pnpm test
+pnpm stage
+pnpm smoke
 ```
 
 按变更范围运行对应 Qt Test 或 CTest 目标。自动化验证使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。界面测试优先离屏执行。构建产物和凭据留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。

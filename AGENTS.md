@@ -17,10 +17,11 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 Use a matching compiler/Qt SDK. From an initialized shell:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix dist
+pnpm configure
+pnpm build
+pnpm test
+pnpm stage
+pnpm smoke
 ```
 
 Run the relevant Qt Test executables or CTest targets for changed behavior. Use temporary profiles, loopback HTTP and local MCP fixtures in automated tests. Test UI behavior offscreen when possible. Keep build outputs and local credentials outside Git. Use Conventional Commits. Commit or publish only as authorized.

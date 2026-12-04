@@ -6,26 +6,21 @@ ChatQuay is an MIT-licensed desktop LLM client for macOS and Windows, written in
 
 ## Build and run
 
-Install a C++20 compiler, a stable Rust toolchain with Cargo, CMake 3.24+, Ninja and a shared Qt 6.8+ desktop SDK with Qt Quick Controls, Qt SVG, Qt SQL's SQLite driver and Linguist Tools. On macOS with Homebrew:
+The developer commands use Node.js and the pnpm version pinned in `package.json`. CI uses Node.js 24. The native build requires a C++20 compiler, stable Rust with Cargo, CMake 3.24+, Ninja and a shared Qt 6.8+ desktop SDK. On macOS, install the native tools and Qt modules with Homebrew.
 
 ```sh
 brew install rust cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix dist
-open dist/ChatQuay.app
 ```
 
-On Windows, run these commands in the x64 Visual Studio 2022 developer shell with the matching Qt MSVC SDK on PATH:
+On Windows, use the Visual Studio 2022 x64 developer shell. Set `CMAKE_PREFIX_PATH` to the matching Qt MSVC kit and add its `bin` directory to `PATH`. Install Qt Quick Controls, SVG, the SQLite driver, Linguist Tools, Translations and Image Formats.
 
-```powershell
-qt-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix dist
-.\dist\bin\ChatQuay.exe
+From the repository root on either platform, run
+
+```sh
+pnpm dev
 ```
+
+This configures `build/dev` on the first run, builds incrementally, stages the runtime in `dist/` and launches ChatQuay. For individual steps, use `pnpm configure`, `pnpm build`, `pnpm test`, `pnpm stage` and `pnpm smoke`. The smoke test runs the staged application.
 
 The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. For an offline build, set `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`, `FETCHCONTENT_SOURCE_DIR_MD4C` and `FETCHCONTENT_SOURCE_DIR_DAGRE` to the corresponding unpacked source directories and prefetch the renderer dependencies with `cargo fetch --locked --manifest-path src/desktop/mermaid/Cargo.toml`. Keep the installed directory together when moving the app.
 
