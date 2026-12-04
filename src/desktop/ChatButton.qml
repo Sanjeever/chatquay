@@ -39,7 +39,7 @@ Button {
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
         border.color: control.visualFocus ? Theme.accent : Theme.line
         Behavior on color {
-            enabled: DesktopStyle.animationsEnabled()
+            enabled: (!control.primary || control.hovered) && DesktopStyle.animationsEnabled()
             ColorAnimation { duration: 90 }
         }
     }

@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 FocusScope {
@@ -13,6 +13,8 @@ FocusScope {
     property bool attemptedSave: false
     property var modelChoices: []
     property bool isProvider
+    readonly property bool providerOptions: advanced.checked && isProvider
+    readonly property bool assistantOptions: advanced.checked && !isProvider
     property var record: ({})
     readonly property var protocols: ["openai-compatible", "responses", "anthropic"]
     readonly property var efforts: ["", "none", "low", "high", "max"]
@@ -82,101 +84,99 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
+            rightPadding: effectiveScrollBarWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             clip: true
-            ColumnLayout {
+            GridLayout {
                 width: scroll.availableWidth
-                spacing: 14
-                GridLayout {
-                    columns: 2
-                    columnSpacing: 14
-                    rowSpacing: 13
+                columns: 2
+                columnSpacing: 16
+                rowSpacing: 12
+                Label { text: qsTr("Name") }
+                Field { id: name; Accessible.name: qsTr("Name"); Layout.fillWidth: true; maximumLength: 200 }
+                Label { visible: form.isProvider; text: qsTr("Protocol") }
+                Choice {
+                    id: protocol
+                    Accessible.name: qsTr("Protocol")
+                    visible: form.isProvider
                     Layout.fillWidth: true
-                    Label { text: qsTr("Name") }
-                    Field { id: name; Accessible.name: qsTr("Name"); Layout.fillWidth: true; maximumLength: 200 }
-                    Label { visible: form.isProvider; text: qsTr("Protocol") }
-                    Choice {
-                        id: protocol
-                        visible: form.isProvider
-                        Layout.fillWidth: true
-                        model: ["Chat Completions", "Responses", "Messages"]
-                    }
-                    Label { visible: form.isProvider; text: qsTr("Endpoint") }
-                    Field { id: endpoint; visible: form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("Endpoint"); placeholderText: "https://…/v1" }
-                    Label { visible: form.isProvider; text: qsTr("API key") }
-                    Field {
-                        id: key
-                        visible: form.isProvider
-                        Layout.fillWidth: true
-                        echoMode: TextInput.Password
-                        Accessible.name: qsTr("API key")
-                        placeholderText: form.record.id ? qsTr("Leave blank to keep the current key") : ""
-                    }
-                    Label { visible: !form.isProvider; text: qsTr("Provider") }
-                    Choice {
-                        id: assistantProvider
-                        visible: !form.isProvider
-                        Layout.fillWidth: true
-                        textRole: "name"
-                        model: [{ id: "", name: qsTr("Current provider") }].concat(backend.providers)
-                    }
-                    Label { text: qsTr("Default model") }
-                    Choice {
-                        id: model
-                        editable: true
-                        model: form.modelChoices
-                        Layout.fillWidth: true
-                        Accessible.name: qsTr("Default model")
-                    }
-                    Item { visible: form.isProvider; implicitHeight: 1 }
-                    ChatButton {
-                        visible: form.isProvider
-                        enabled: !backend.busy && endpoint.text.trim().length > 0
-                        text: qsTr("Discover models")
-                        glyph: "stack"
-                        framed: true
-                        onClicked: { form.discovering = true; form.attemptedSave = false; backend.discover(form.draft(), key.text) }
-                    }
+                    model: ["Chat Completions", "Responses", "Messages"]
+                }
+                Label { visible: form.isProvider; text: qsTr("Endpoint") }
+                Field { id: endpoint; visible: form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("Endpoint"); placeholderText: "https://…/v1" }
+                Label { visible: form.isProvider; text: qsTr("API key") }
+                Field {
+                    id: key
+                    visible: form.isProvider
+                    Layout.fillWidth: true
+                    echoMode: TextInput.Password
+                    Accessible.name: qsTr("API key")
+                    placeholderText: form.record.id ? qsTr("Leave blank to keep the current key") : ""
+                }
+                Label { visible: !form.isProvider; text: qsTr("Provider") }
+                Choice {
+                    id: assistantProvider
+                    Accessible.name: qsTr("Provider")
+                    visible: !form.isProvider
+                    Layout.fillWidth: true
+                    textRole: "name"
+                    model: [{ id: "", name: qsTr("Current provider") }].concat(backend.providers)
+                }
+                Label { text: qsTr("Default model") }
+                Choice {
+                    id: model
+                    objectName: "profileModel"
+                    editable: true
+                    model: form.modelChoices
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Default model")
+                }
+                Item { visible: form.isProvider; implicitHeight: 1 }
+                ChatButton {
+                    visible: form.isProvider
+                    enabled: !backend.busy && endpoint.text.trim().length > 0
+                    text: qsTr("Discover models")
+                    glyph: "stack"
+                    framed: true
+                    onClicked: { form.discovering = true; form.attemptedSave = false; backend.discover(form.draft(), key.text) }
                 }
                 Label {
+                    Layout.columnSpan: 2
                     visible: form.discovering && !backend.busy && (backend.error.length > 0 || !form.modelChoices.length)
                     text: backend.error ? Errors.message(backend.error) : qsTr("No models found")
                     color: backend.error ? Theme.danger : palette.text
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
-                Label { visible: !form.isProvider; text: qsTr("System prompt") }
+                Label { visible: !form.isProvider; text: qsTr("System prompt"); Layout.alignment: Qt.AlignTop }
                 NotesField { id: prompt; visible: !form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("System prompt") }
-                Rectangle { implicitHeight: 1; color: Theme.line; Layout.fillWidth: true; Layout.topMargin: 4 }
+                Rectangle { implicitHeight: 1; color: Theme.line; Layout.fillWidth: true; Layout.columnSpan: 2; Layout.topMargin: 4 }
                 ChatButton {
                     id: advanced
+                    objectName: "profileAdvanced"
+                    Layout.columnSpan: 2
                     checkable: true
                     glyph: checked ? "chevron" : "right"
                     text: qsTr("Advanced options")
                 }
-                GridLayout {
-                    visible: advanced.checked
+                Label { visible: form.providerOptions; text: qsTr("Reasoning effort") }
+                Choice {
+                    id: effort
+                    Accessible.name: qsTr("Reasoning effort")
+                    visible: form.providerOptions
                     Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 14
-                    rowSpacing: 10
-                    Label { visible: form.isProvider; text: qsTr("Reasoning effort") }
-                    Choice {
-                        id: effort
-                        visible: form.isProvider
-                        Layout.fillWidth: true
-                        model: [qsTr("Provider default"), "none", "low", "high", "max"]
-                    }
-                    Label { visible: form.isProvider; text: qsTr("Models"); Layout.alignment: Qt.AlignTop }
-                    NotesField { id: models; Layout.fillWidth: true; visible: form.isProvider; placeholderText: qsTr("Model IDs, one per line") }
-                    Label { visible: !form.isProvider; text: qsTr("Temperature") }
-                    Field { visible: !form.isProvider; id: temperature; Layout.fillWidth: true; placeholderText: "0–2" }
-                    Label { visible: !form.isProvider; text: "Top P" }
-                    Field { visible: !form.isProvider; id: topP; Layout.fillWidth: true; placeholderText: "0–1" }
-                    Label { visible: !form.isProvider; text: qsTr("Max output tokens") }
-                    Field { visible: !form.isProvider; id: output; Layout.fillWidth: true }
-                    Label { visible: !form.isProvider; text: qsTr("Context token limit") }
-                    Field { visible: !form.isProvider; id: context; Layout.fillWidth: true }
+                    model: [qsTr("Provider default"), "none", "low", "high", "max"]
                 }
+                Label { visible: form.providerOptions; text: qsTr("Models"); Layout.alignment: Qt.AlignTop }
+                NotesField { id: models; Layout.fillWidth: true; visible: form.providerOptions; placeholderText: qsTr("Model IDs, one per line") }
+                Label { visible: form.assistantOptions; text: qsTr("Temperature") }
+                Field { visible: form.assistantOptions; id: temperature; Layout.fillWidth: true; placeholderText: "0–2" }
+                Label { visible: form.assistantOptions; text: "Top P" }
+                Field { visible: form.assistantOptions; id: topP; Layout.fillWidth: true; placeholderText: "0–1" }
+                Label { visible: form.assistantOptions; text: qsTr("Max output tokens") }
+                Field { visible: form.assistantOptions; id: output; Layout.fillWidth: true }
+                Label { visible: form.assistantOptions; text: qsTr("Context token limit") }
+                Field { visible: form.assistantOptions; id: context; Layout.fillWidth: true }
             }
         }
         Label {

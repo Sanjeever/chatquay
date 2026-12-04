@@ -533,8 +533,8 @@ private slots:
         engine.retranslate();
         QVERIFY(QTest::qWaitForWindowExposed(win));
         win->grabWindow();
+        auto tab = [&](int index) { return items(win->contentItem(), "settingsTab" + QString::number(index)).value(0); };
         for (int selected : {1, 0, 2}) {
-            auto tab = [&](int index) { return items(win->contentItem(), "settingsTab" + QString::number(index)).value(0); };
             auto *target = tab(selected);
             QVERIFY(target);
             QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, target->mapToScene(target->boundingRect().center()).toPoint());
@@ -542,6 +542,13 @@ private slots:
             for (int i = 0; i < 3; ++i)
                 QCOMPARE(tab(i)->property("selected").toBool(), i == selected);
         }
+        QTest::mouseMove(win, win->contentItem()->boundingRect().center().toPoint());
+        auto tabColor = [&](int index) {
+            return tab(index)->property("background").value<QQuickItem *>()->property("color").value<QColor>();
+        };
+        QTRY_COMPARE(tabColor(0).alpha(), 0);
+        QTRY_COMPARE(tabColor(1).alpha(), 0);
+        QTRY_COMPARE(tabColor(2).alpha(), 255);
         auto *actions = win->findChild<QQuickItem *>("preferencesActions");
         QVERIFY(actions && actions->isVisible());
         auto *save = actions->property("acceptButton").value<QQuickItem *>();
@@ -574,6 +581,17 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(settings, "editProfile", Q_ARG(QVariant, true), Q_ARG(QVariant, provider)));
         QTRY_VERIFY(settings->property("editing").toBool());
         QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem()->property("text") == "Local");
+        auto *model = window->findChild<QQuickItem *>("profileModel");
+        auto *advanced = window->findChild<QQuickItem *>("profileAdvanced");
+        QVERIFY(model && advanced);
+        window->grabWindow();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, model->mapToScene({20, model->height() / 2}).toPoint());
+        QTRY_VERIFY(model->property("contentItem").value<QQuickItem *>()->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_2);
+        QCOMPARE(model->property("editText").toString(), "local-model2");
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, advanced->mapToScene(advanced->boundingRect().center()).toPoint());
+        QTRY_VERIFY(advanced->property("checked").toBool());
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_PROFILE_SCREENSHOT"); !output.isEmpty())
             QVERIFY(window->grabWindow().save(output));
         auto *save = window->findChild<QQuickItem *>("saveProfileButton");
@@ -583,7 +601,7 @@ private slots:
         QTRY_VERIFY(!settings->property("editing").toBool());
         QVERIFY(settings->property("opened").toBool());
         const auto saved = controller.providers().first().toMap();
-        QCOMPARE(saved.value("default_model").toString(), QString("local-model"));
+        QCOMPARE(saved.value("default_model").toString(), QString("local-model2"));
         QCOMPARE(settings->property("selectedProfile"), saved.value("id"));
     }
     void forkModelSelection() {

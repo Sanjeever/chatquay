@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Sheet {
@@ -163,6 +163,8 @@ Sheet {
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
+                rightPadding: effectiveScrollBarWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 GridLayout {
                     width: preferences.availableWidth
                     columns: 2
@@ -177,7 +179,17 @@ Sheet {
                     Choice { id: search; Layout.fillWidth: true; model: [qsTr("Off"), "Tavily", "Brave"]; onActivated: searchKey.clear() }
                     Label { visible: search.currentIndex > 0; text: qsTr("New API key") }
                     Field { id: searchKey; visible: search.currentIndex > 0; Layout.fillWidth: true; echoMode: TextInput.Password }
-                    CheckBox { id: mcp; Layout.columnSpan: 2; text: qsTr("Enable local MCP server") }
+                    CheckBox {
+                        id: mcp
+                        Layout.columnSpan: 2
+                        text: qsTr("Enable local MCP server")
+                        leftPadding: 0
+                        spacing: 8
+                        palette.base: Theme.canvas
+                        palette.mid: Theme.strongLine
+                        indicator.width: 18
+                        indicator.height: 18
+                    }
                     Label { visible: mcp.checked; text: qsTr("Executable") }
                     Field { id: command; visible: mcp.checked; Layout.fillWidth: true }
                     Label { visible: mcp.checked; text: qsTr("Arguments"); Layout.alignment: Qt.AlignTop }
