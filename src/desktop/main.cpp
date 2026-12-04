@@ -1,4 +1,5 @@
 #include "controller.h"
+#include "desktopstyle.h"
 #include "markdown.h"
 #include <QGuiApplication>
 #include <QIcon>
@@ -12,7 +13,6 @@
 #include <QTranslator>
 #include <QTemporaryDir>
 #include <QStyleHints>
-#include <QQuickStyle>
 #include <QQmlExtensionPlugin>
 Q_IMPORT_QML_PLUGIN(ChatQuayPlugin)
 
@@ -25,11 +25,7 @@ int main(int argc, char **argv) {
         return 5;
 #endif
     app.setApplicationVersion("0.3.0");
-#ifdef Q_OS_WIN
-    QQuickStyle::setStyle("FluentWinUI3");
-#elif defined(Q_OS_MACOS)
-    QQuickStyle::setStyle("macOS");
-#endif
+    DesktopStyle::apply();
     std::unique_ptr<QTemporaryDir> scratch;
     if (app.arguments().contains("--smoke-test"))
         scratch = std::make_unique<QTemporaryDir>();

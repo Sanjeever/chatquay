@@ -8,6 +8,7 @@ Button {
     property bool framed: false
     property bool selected: false
     property int glyphSize: 17
+    implicitWidth: text ? implicitContentWidth + leftPadding + rightPadding : Math.max(32, implicitHeight)
     flat: !primary && !framed
     highlighted: primary || selected
     icon.source: glyph ? Qt.resolvedUrl("icons/" + glyph + ".svg") : ""

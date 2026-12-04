@@ -1,9 +1,14 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
 Rectangle {
     id: box
+    required property var chat
+    property alias assistantChoice: assistantChoice
+    property alias modelChoice: modelChoice
+    signal forkRequested(string provider, string model)
     property alias text: input.text
     property var files: []
     property bool editing
@@ -17,10 +22,11 @@ Rectangle {
     signal clearRequested()
     signal removeRequested(int index)
     function focusEditor() { input.forceActiveFocus() }
-    implicitHeight: layout.implicitHeight + 20
-    radius: 15
+    implicitHeight: layout.implicitHeight + 28
+    radius: 14
     color: Theme.surface
-    border.color: input.activeFocus || dropZone.containsDrag ? Theme.accent : Theme.line
+    border.color: dropZone.containsDrag ? paletteSource.highlight : input.activeFocus ? Theme.focusLine : Theme.line
+    SystemPalette { id: paletteSource }
     DropArea {
         id: dropZone
         anchors.fill: parent
@@ -37,7 +43,7 @@ Rectangle {
     ColumnLayout {
         id: layout
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 14
         spacing: 4
         RowLayout {
             visible: box.editing
@@ -72,10 +78,10 @@ Rectangle {
         }
         ScrollView {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(48, Math.min(116, input.implicitHeight))
+            Layout.preferredHeight: Math.max(60, Math.min(160, input.implicitHeight))
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             clip: true
-            TextArea {
+            Basic.TextArea {
                 id: input
                 objectName: "composer"
                 focus: true
@@ -83,7 +89,7 @@ Rectangle {
                 rightPadding: 6
                 topPadding: 5
                 bottomPadding: 4
-                font.pixelSize: 15
+                font.pixelSize: Theme.bodySize
                 color: Theme.ink
                 placeholderTextColor: Theme.muted
                 wrapMode: TextEdit.Wrap
@@ -108,6 +114,20 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             WorkspaceButton { objectName: "attachButton"; glyph: "attach"; hint: qsTr("Attach files"); enabled: !backend.navigating; onClicked: box.attachRequested() }
+            AssistantSelector {
+                id: assistantChoice
+                chat: box.chat
+                compact: box.width < 560
+                Layout.preferredWidth: compact ? 52 : Math.min(implicitWidth, 160)
+                visible: modelChoice.visible || backend.assistants.length > 0
+            }
+            ModelSelector {
+                id: modelChoice
+                chat: box.chat
+                labelWidth: Math.min(200, Math.max(58, box.width - (box.backgroundReply ? 410 : 330)))
+                visible: backend.providers.length > 0 || !!box.chat.is_configured
+                onForkRequested: (provider, model) => box.forkRequested(provider, model)
+            }
             Item { Layout.fillWidth: true }
             WorkspaceButton {
                 objectName: "firstProviderButton"
@@ -125,7 +145,7 @@ Rectangle {
                 glyph: "chat"
                 readonly property string chatTitle: backend.chats.find(c => c.id === backend.generatingChat)?.title || ""
                 hint: chatTitle ? qsTr("View reply in %1").arg(chatTitle) : qsTr("View active reply")
-                text: actionMetrics.elidedText(hint, Qt.ElideRight, Math.min(240, box.width * 0.5))
+                text: box.width < 650 ? "" : actionMetrics.elidedText(hint, Qt.ElideRight, 120)
                 Accessible.name: hint
                 onClicked: backend.selectChat(backend.generatingChat)
             }
@@ -133,7 +153,7 @@ Rectangle {
                 text: Qt.platform.os === "osx" ? "⌘ ↵" : "Ctrl ↵"
                 color: Theme.muted
                 font.pixelSize: 12
-                visible: backend.providers.length > 0 && !backend.generating && !box.backgroundReply
+                visible: box.width > 600 && backend.providers.length > 0 && !backend.generating && !box.backgroundReply
                 Layout.rightMargin: 4
             }
             WorkspaceButton {

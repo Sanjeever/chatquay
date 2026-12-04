@@ -1,0 +1,26 @@
+#include "desktopstyle.h"
+#include <QQuickStyle>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#elif defined(Q_OS_MACOS)
+#import <AppKit/NSWorkspace.h>
+#endif
+
+void DesktopStyle::apply() {
+#ifdef Q_OS_WIN
+    QQuickStyle::setStyle("FluentWinUI3");
+#elif defined(Q_OS_MACOS)
+    QQuickStyle::setStyle("macOS");
+#endif
+}
+
+bool DesktopStyle::animationsEnabled() const {
+#ifdef Q_OS_WIN
+    BOOL enabled = FALSE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
+#elif defined(Q_OS_MACOS)
+    return !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+#else
+    return true;
+#endif
+}

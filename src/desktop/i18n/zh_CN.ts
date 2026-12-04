@@ -165,6 +165,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Toggle sidebar</source>
+        <translation>展开或收起侧栏</translation>
+    </message>
+    <message>
         <source>New conversation</source>
         <translation>新对话</translation>
     </message>
@@ -560,6 +564,14 @@
 </context>
 <context>
     <name>Sidebar</name>
+    <message>
+        <source>Pinned</source>
+        <translation>置顶</translation>
+    </message>
+    <message>
+        <source>Recent</source>
+        <translation>最近</translation>
+    </message>
     <message>
         <source>New conversation</source>
         <translation>新对话</translation>

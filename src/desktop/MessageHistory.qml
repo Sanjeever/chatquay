@@ -87,9 +87,9 @@ Flickable {
     onWidthChanged: measureIndex = 0
     Column {
         id: rows
-        y: 20
+        y: 24
         width: history.width
-        spacing: 22
+        spacing: 28
         WorkspaceButton {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: backend.hasOlder

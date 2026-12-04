@@ -80,7 +80,7 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
         cursor.setPosition(block.position());
         auto format = block.blockFormat();
         const bool code = codeBlock(block);
-        format.setLineHeight(code ? 134 : 141, QTextBlockFormat::ProportionalHeight);
+        format.setLineHeight(code ? 134 : 155, QTextBlockFormat::ProportionalHeight);
         format.setTopMargin(block == doc->begin() ? 0 : code || block.textList() ? 2 : 8);
         format.setBottomMargin(format.headingLevel() ? 5 : 0);
         if (code) {

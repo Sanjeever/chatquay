@@ -44,7 +44,7 @@ FocusScope {
     TextMetrics {
         id: measure
         text: row.outgoing && row.body.length < 100 ? row.body : ""
-        font.pixelSize: 15
+        font.pixelSize: Theme.bodySize
     }
     Rectangle {
         anchors.fill: parent
@@ -108,7 +108,7 @@ FocusScope {
         id: column
         x: row.outgoing ? row.width - width - 14 : 0
         y: row.outgoing ? 8 : 0
-        width: row.outgoing ? Math.min(row.width * 0.84 - 28, row.body.length < 100 && !row.images.length && !row.documents.length ? Math.max(16, measure.advanceWidth + 4) : row.width) : row.width
+        width: row.outgoing ? Math.min(row.width * 0.84 - 28, row.body.length < 100 && !row.images.length && !row.documents.length ? Math.max(16, measure.advanceWidth + 4, row.canAnswer ? answerButton.implicitWidth : 0) : row.width) : row.width
         spacing: 6
         Label {
             visible: !row.outgoing
@@ -154,7 +154,7 @@ FocusScope {
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     color: Theme.ink
-                    font.pixelSize: 15
+                    font.pixelSize: Theme.bodySize
                 }
             }
             Component {
@@ -168,7 +168,7 @@ FocusScope {
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
                     color: Theme.ink
-                    font.pixelSize: 15
+                    font.pixelSize: Theme.bodySize
                     property string markdown: row.body
                     property bool dark: Theme.dark
                     readonly property bool live: row.streaming || row.keepPlain
@@ -295,6 +295,7 @@ FocusScope {
             }
         }
         WorkspaceButton {
+            id: answerButton
             visible: row.canAnswer
             text: qsTr("Answer with selected model")
             enabled: !backend.busy

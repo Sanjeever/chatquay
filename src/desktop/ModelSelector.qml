@@ -15,7 +15,7 @@ WorkspaceButton {
     readonly property bool locked: !!chat.is_configured
     signal forkRequested(string provider, string model)
     enabled: !backend.navigating && (!locked || !backend.busy)
-    text: modelId ? metrics.elidedText(providerName + " · " + modelId, Qt.ElideMiddle, labelWidth) : qsTr("Choose model")
+    text: modelId ? metrics.elidedText(modelId, Qt.ElideMiddle, labelWidth) : qsTr("Choose model")
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
     framed: true
@@ -72,11 +72,12 @@ WorkspaceButton {
     }
     Popup {
         id: picker
-        x: button.width - width
-        y: button.height + 8
+        x: 0
+        y: button.mapToItem(button.Overlay.overlay, 0, 0).y >= height + 8 ? -height - 8 : button.height + 8
         width: Math.min(340, button.Window.window.width - 16)
         margins: 8
         padding: 12
+        popupType: Popup.Item
         modal: true
         focus: true
         property bool manual: false

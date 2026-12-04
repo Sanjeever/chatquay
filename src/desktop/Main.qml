@@ -7,11 +7,14 @@ ApplicationWindow {
     id: win
     width: 1120
     height: 740
-    minimumWidth: 780
+    minimumWidth: 540
     minimumHeight: 520
     visible: true
     title: "ChatQuay"
     color: Theme.canvas
+    readonly property bool compact: width < 900
+    property bool sidebarExpanded: true
+    onCompactChanged: if (!compact) navigation.close()
     property var chat: backend.current
     property int editing: -1
     property var savedDraft: null
@@ -47,7 +50,7 @@ ApplicationWindow {
     }
     function submit(regenerate = false, seq = editing) {
         const send = () => backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
-                                        modelChoice.providerId, modelChoice.modelId, assistantChoice.assistantId, seq, regenerate)
+                                        composer.modelChoice.providerId, composer.modelChoice.modelId, composer.assistantChoice.assistantId, seq, regenerate)
         if (!regenerate && seq >= 0 && backend.hasMessagesAfter(seq))
             confirmAction(qsTr("Edit and replace subsequent messages?"), send)
         else send()
@@ -82,8 +85,8 @@ ApplicationWindow {
         target: backend
         function onStateChanged() {
             win.switchDraft()
-            Qt.callLater(assistantChoice.sync)
-            Qt.callLater(modelChoice.sync)
+            Qt.callLater(composer.assistantChoice.sync)
+            Qt.callLater(composer.modelChoice.sync)
         }
         function onJumpToLatest() {
             win.highlightedSequence = -1
@@ -101,7 +104,10 @@ ApplicationWindow {
             highlightTimer.restart()
         }
         function onAcceptedTurn(consumedDraft) {
-            if (consumedDraft) win.clearDraft()
+            if (consumedDraft) {
+                win.clearDraft()
+                composer.focusEditor()
+            }
         }
     }
     Timer { id: highlightTimer; interval: 2000; onTriggered: win.highlightedSequence = -1 }
@@ -121,56 +127,43 @@ ApplicationWindow {
             implicitWidth: 1
             color: Theme.line
         }
-        Sidebar {
-            SplitView.preferredWidth: 242
-            SplitView.minimumWidth: 190
-            SplitView.maximumWidth: 340
-            currentId: win.chat.id || ""
-            hideCurrent: win.blankChat && !composer.text && !win.attachments.length
-            onCreateRequested: win.createConversation()
-            onSelectRequested: id => backend.selectChat(id)
-            onSettingsRequested: settings.open()
-            onSearchRequested: searchDialog.open()
-            onRenameRequested: (id, title) => win.renameConversation(id, title)
-            onDeleteRequested: id => win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat(id))
+        Item {
+            id: sidebarSlot
+            visible: !win.compact && win.sidebarExpanded
+            SplitView.preferredWidth: Theme.sidebarWidth
+            SplitView.minimumWidth: 202
+            SplitView.maximumWidth: 320
         }
         Item {
             id: workspace
             SplitView.fillWidth: true
-            readonly property real readingWidth: Math.min(760, width - (width > 670 ? 80 : 36))
+            readonly property real readingWidth: Math.min(Theme.readingWidth, width - (width > 670 ? 80 : 36))
             Rectangle {
                 id: header
                 z: 1
                 anchors { left: parent.left; right: parent.right; top: parent.top }
-                visible: !win.blankChat || backend.providers.length > 0 || backend.assistants.length > 0
-                height: visible ? 54 : 0
+                height: 52
                 color: Theme.canvas
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 24
+                    anchors.leftMargin: 16
                     anchors.rightMargin: 16
                     spacing: 10
+                    WorkspaceButton {
+                        glyph: "sidebar"
+                        hint: qsTr("Toggle sidebar")
+                        onClicked: {
+                            if (win.compact) navigation.open()
+                            else win.sidebarExpanded = !win.sidebarExpanded
+                        }
+                    }
                     Label {
                         Layout.fillWidth: true
-                        text: win.chat.title || ""
+                        text: win.chat.title || (win.blankChat ? "" : qsTr("New conversation"))
                         textFormat: Text.PlainText
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
-                    }
-                    AssistantSelector {
-                        id: assistantChoice
-                        chat: win.chat
-                        Layout.preferredWidth: Math.min(implicitWidth, header.width < 620 ? 112 : 172)
-                        visible: modelChoice.visible || backend.assistants.length > 0
-                    }
-                    ModelSelector {
-                        id: modelChoice
-                        labelWidth: header.width < 620 ? 104 : 220
-                        chat: win.chat
-                        onForkRequested: (provider, model) => backend.forkChat(-1,
-                            qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")), provider, model)
-                        visible: backend.providers.length > 0 || !!win.chat.is_configured
                     }
                     WorkspaceButton {
                         objectName: "conversationActionsButton"
@@ -238,7 +231,12 @@ ApplicationWindow {
                 id: dock
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: win.blankChat ? Math.max(20, (workspace.height - height) * 0.54) : 20
+                property real centered: win.blankChat ? 1 : 0
+                Behavior on centered {
+                    enabled: !win.blankChat && backend.generating && DesktopStyle.animationsEnabled()
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+                anchors.bottomMargin: 20 + centered * Math.max(0, (workspace.height - height) * 0.54 - 20)
                 width: workspace.readingWidth
                 spacing: 8
                 Label {
@@ -251,9 +249,12 @@ ApplicationWindow {
                 Composer {
                     id: composer
                     Layout.fillWidth: true
+                    chat: win.chat
+                    onForkRequested: (provider, model) => backend.forkChat(-1,
+                        qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")), provider, model)
                     editing: win.editing >= 0
                     files: win.attachments
-                    ready: !backend.busy && modelChoice.providerId.length > 0 && modelChoice.modelId.length > 0 && (text.trim().length > 0 || files.length > 0)
+                    ready: !backend.busy && composer.modelChoice.providerId.length > 0 && composer.modelChoice.modelId.length > 0 && (text.trim().length > 0 || files.length > 0)
                     onSendRequested: win.submit()
                     onConnectRequested: providerForm.edit(true, {})
                     onAttachRequested: fileDialog.open()
@@ -263,6 +264,25 @@ ApplicationWindow {
                 }
             }
         }
+    }
+    Drawer {
+        id: navigation
+        width: Theme.sidebarWidth
+        height: win.height
+        interactive: win.compact
+        padding: 0
+    }
+    Sidebar {
+        parent: win.compact ? navigation.contentItem : sidebarSlot
+        anchors.fill: parent
+        currentId: win.chat.id || ""
+        hideCurrent: win.blankChat && !composer.text && !win.attachments.length
+        onCreateRequested: { navigation.close(); win.createConversation() }
+        onSelectRequested: id => { navigation.close(); backend.selectChat(id) }
+        onSettingsRequested: { navigation.close(); settings.open() }
+        onSearchRequested: { navigation.close(); searchDialog.open() }
+        onRenameRequested: (id, title) => win.renameConversation(id, title)
+        onDeleteRequested: id => win.confirmAction(qsTr("Delete this conversation?"), () => backend.deleteChat(id))
     }
     ProfileDialog {
         id: providerForm
