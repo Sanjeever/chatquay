@@ -17,10 +17,11 @@ WorkspaceButton {
     function indexOfId(list, key) { return list.findIndex(item => item.id === key) }
     function sync() {
         const s = backend.settings
-        assistant.currentIndex = Math.max(0, indexOfId(assistant.model, chat.is_configured ? chat.assistant_id : s.current_assistant_id))
+        const snapshot = chat.is_configured || !!chat.provider_id
+        assistant.currentIndex = Math.max(0, indexOfId(assistant.model, snapshot ? chat.assistant_id : s.current_assistant_id))
         const a = assistant.model[assistant.currentIndex] || {}
-        provider.currentIndex = Math.max(0, indexOfId(provider.model, chat.is_configured ? chat.provider_id : a.provider_id || s.current_provider_id))
-        updateModels(chat.is_configured ? chat.model_id : a.model || s.current_model)
+        provider.currentIndex = Math.max(0, indexOfId(provider.model, snapshot ? chat.provider_id : a.provider_id || s.current_provider_id))
+        updateModels(snapshot ? chat.model_id : a.model || s.current_model)
     }
     function updateModels(preferred) {
         const p = provider.model[provider.currentIndex] || {}

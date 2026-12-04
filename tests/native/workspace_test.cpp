@@ -29,6 +29,18 @@ private slots:
             {"type", "image"}, {"MediaType", "image/png"}, {"DataUri", "data:image/png;base64,AQ=="}}};
         w.prepareTurn(imageChat, provider, "m", {}, image, -1);
         QCOMPARE(w.db.page(imageChat, 10, 1).size(), 1);
+        auto source = w.db.createChat();
+        w.prepareTurn(source, provider, "first", a, image, -1);
+        w.db.append(source, 2, compose("original", {}), "first");
+        const auto fork = w.forkChat(source, 0, "Alternative");
+        w.saveAssistant({{"id", a}, {"name", "Changed"}, {"system_prompt", "new prompt"}});
+        const auto snapshot = w.prepareTurn(fork, provider, "second", a, {}, -1);
+        QCOMPARE(snapshot.value("system_prompt"), "be precise");
+        QCOMPARE(snapshot.value("model_id"), "second");
+        QCOMPARE(w.db.page(fork, 10, 10).size(), 1);
+        QCOMPARE(w.db.page(fork, 10, 1).first().value("content_json").toString(), compact(image));
+        QVERIFY(w.db.page(source, 10, 1).first().value("content_json").toString().contains("original"));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, w.forkChat(source, 999, "Missing"));
     }
 };
 QTEST_GUILESS_MAIN(WorkspaceTest)

@@ -267,6 +267,12 @@ void Controller::truncate(qint64 seq) {
         refresh(w, id);
     });
 }
+void Controller::forkChat(qint64 sequence, QString title) {
+    if (busy())
+        return;
+    const auto source = selected.value("id").toString();
+    run([=, this](Workspace &w) { refresh(w, w.forkChat(source, sequence, title)); });
+}
 void Controller::send(QString text, QList<QUrl> files, QString provider, QString modelId, QString assistant,
                       qint64 replaceFrom, bool regenerate) {
     if (busy())

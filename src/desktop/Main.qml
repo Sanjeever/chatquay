@@ -225,8 +225,12 @@ ApplicationWindow {
                         }
                     }
                     delegate: MessageView {
+                        required property int index
                         width: thread.width
                         highlighted: sequence === win.highlightedSequence
+                        canAnswer: author === 1 && !backend.hasNewer && index === thread.count - 1 && !backend.generating
+                        onForkRequested: seq => backend.forkChat(seq, qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")))
+                        onAnswerRequested: win.submit(true, -1)
                         onEditRequested: (seq, value) => {
                             win.confirmAction(qsTr("Edit and replace subsequent messages?"), () => {
                                 win.editing = seq

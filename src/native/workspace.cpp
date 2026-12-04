@@ -24,6 +24,36 @@ void Workspace::deleteChat(const QString &id) { db.query("delete from conversati
 void Workspace::truncate(const QString &id, qint64 sequence) {
     db.query("delete from messages where conversation_id=? and sequence>=?", {id, sequence});
 }
+QString Workspace::forkChat(const QString &source, qint64 sequence, const QString &title) {
+    const auto fork = newId();
+    db.transaction([&] {
+        if (db.query("select id from messages where conversation_id=? and sequence=?", {source, sequence})
+                .isEmpty())
+            throw std::runtime_error("Message no longer exists");
+        const auto now = ticks();
+        db.query("insert into conversations(id,title,created_at,updated_at,provider_id,model_id,assistant_id,"
+                 "system_prompt,temperature,top_p,max_output_tokens,context_token_limit) "
+                 "select ?,?,?,?,provider_id,model_id,assistant_id,system_prompt,temperature,top_p,"
+                 "max_output_tokens,context_token_limit from conversations where id=?",
+                 {fork, title, now, now, source});
+        qint64 cursor = -1;
+        do {
+            const auto batch = db.query("select id,sequence from messages where conversation_id=? and "
+                                        "sequence>? and sequence<=? order by sequence limit 64",
+                                        {source, cursor, sequence});
+            for (const auto &row : batch) {
+                db.query(
+                    "insert into messages(id,conversation_id,sequence,role,content_json,created_at,model_id,"
+                    "prompt_tokens,completion_tokens,total_tokens) select ?,?,sequence,role,content_json,"
+                    "created_at,model_id,prompt_tokens,completion_tokens,total_tokens from messages where "
+                    "id=?",
+                    {newId(), fork, row.value("id")});
+            }
+            cursor = batch.last().value("sequence").toLongLong();
+        } while (cursor < sequence);
+    });
+    return fork;
+}
 void Workspace::reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
                       const std::atomic_bool &stop, const Delta &delta) {
     auto providers = db.query("select * from providers where id=?", {chat.value("provider_id")});
@@ -157,6 +187,11 @@ Row Workspace::prepareTurn(const QString &chatId, const QString &provider, const
                 throw std::runtime_error("Select a provider and model");
             auto assistants = db.query("select * from assistants where id=?", {assistant});
             Row a = assistants.value(0);
+            if (!chat.value("provider_id").toString().isEmpty() &&
+                assistant == chat.value("assistant_id").toString()) {
+                a = chat;
+                a["id"] = chat.value("assistant_id");
+            }
             db.query("update conversations set "
                      "provider_id=?,model_id=?,assistant_id=?,system_prompt=?,temperature=?,top_p=?,"
                      "max_output_tokens=?,context_token_limit=?,is_configured=1 where id=?",
@@ -185,6 +220,11 @@ Row Workspace::prepareTurn(const QString &chatId, const QString &provider, const
                 }
             }
             truncate(chatId, replaceFrom);
+        } else if (parts.isEmpty()) {
+            const auto last = db.query(
+                "select role from messages where conversation_id=? order by sequence desc limit 1", {chatId});
+            if (last.isEmpty() || last.first().value("role").toInt() != 1)
+                throw std::runtime_error("Message no longer exists");
         }
         if (!parts.isEmpty()) {
             db.append(chatId, 1, parts);

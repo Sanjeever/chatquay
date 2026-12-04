@@ -200,6 +200,10 @@
         <source>Jump to latest</source>
         <translation>回到最新消息</translation>
     </message>
+    <message>
+        <source>Branch of %1</source>
+        <translation>%1 的分支</translation>
+    </message>
 </context>
 <context>
     <name>MessageView</name>
@@ -254,6 +258,14 @@
     <message>
         <source>Generating…</source>
         <translation>正在生成…</translation>
+    </message>
+    <message>
+        <source>New conversation from here</source>
+        <translation>从这里新建对话</translation>
+    </message>
+    <message>
+        <source>Answer with selected model</source>
+        <translation>用所选模型回答</translation>
     </message>
 </context>
 <context>

@@ -14,9 +14,12 @@ Item {
     required property bool streaming
     required property int tokens
     property bool highlighted
+    property bool canAnswer
     signal editRequested(int seq, string value)
     signal regenerateRequested(int seq)
     signal deleteRequested(int seq)
+    signal forkRequested(int seq)
+    signal answerRequested()
     readonly property bool outgoing: author === 1
     implicitHeight: column.implicitHeight + (outgoing ? 22 : 0)
     TextMetrics {
@@ -103,6 +106,10 @@ Item {
                         visible: row.author === 2
                         height: visible ? implicitHeight : 0
                         onTriggered: row.regenerateRequested(row.sequence)
+                    }
+                    MenuItem {
+                        text: qsTr("New conversation from here")
+                        onTriggered: row.forkRequested(row.sequence)
                     }
                     MenuItem {
                         text: qsTr("Delete from here")
@@ -204,6 +211,12 @@ Item {
                 Layout.preferredWidth: Math.min(320, row.width)
                 Layout.preferredHeight: Math.min(240, implicitHeight)
             }
+        }
+        WorkspaceButton {
+            visible: row.canAnswer
+            text: qsTr("Answer with selected model")
+            enabled: !backend.busy
+            onClicked: row.answerRequested()
         }
         WorkspaceButton {
             id: tools
