@@ -9,7 +9,7 @@ ChatQuay 是一款支持 macOS 和 Windows 的原生 LLM 桌面客户端，采�
 需要 C++20 编译器、CMake 3.24+、Ninja 和 Qt 6.8+ 桌面动态库，包含 Qt Quick Controls、SQLite 驱动和 Linguist Tools。在安装了 Homebrew 的 macOS 上运行以下命令。
 
 ```sh
-brew install cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats
+brew install cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -27,7 +27,7 @@ cmake --install build --prefix dist
 .\dist\bin\ChatQuay.exe
 ```
 
-安装目录包含 Qt 运行库、平台插件、SQLite 驱动和 QML 模块。移动程序时应保留整个目录。
+首次配置会下载已锁定版本的 JKQTMathText、MD4C 和 Dagre。离线构建时，可将 `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`、`FETCHCONTENT_SOURCE_DIR_MD4C` 和 `FETCHCONTENT_SOURCE_DIR_DAGRE` 指向解压后的对应源码目录。移动程序时应保留整个安装目录。
 
 ## 对话
 
@@ -35,7 +35,9 @@ cmake --install build --prefix dist
 2. 点击新对话右上角的模型选择器，可指定助手、服务商和模型。也可以在「设置 → 助手」中保存系统提示词、首选模型、生成参数和上下文预算。首次发送时，对话会保存一份配置快照。
 3. 发送文字、UTF-8 文档或 PNG、JPEG、WebP、GIF 图片。回复以流式显示，停止后保留已收到的部分。消息菜单支持复制、编辑重发、重新生成和从当前位置删除。
 
-思考内容、工具记录和词元用量随回复保存。原生 Markdown 支持列表、表格、标题、链接和围栏代码高亮。数学公式和 Mermaid 图表保留源文本。打开长对话时读取最近 32 条消息，可按需向前翻页。
+思考内容、工具记录和词元用量随回复保存。原生 Markdown 支持列表、表格、标题、链接和围栏代码高亮。打开长对话时读取最近 32 条消息，可按需向前翻页。
+
+助手回复支持离线排版 `$…$` 行内公式和 `$$…$$` 独立公式，包括分数、根式、求和与矩阵。标记为 `mermaid` 的代码块支持 `flowchart` 和 `graph`，可使用矩形、圆角节点、判断节点和带标签的箭头。其他图表类型保留为代码块。右键公式或流程图可复制源码。复制整条回复或导出 Markdown 也会保留原始写法。
 
 - 按 `Ctrl+K`（macOS 为 `⌘K`）搜索对话标题和消息正文。用方向键选中结果，回车跳到原文。侧栏行菜单可置顶、重命名或删除对话。
 - 一次可生成一条回复。等待时可以切换对话、搜索或准备带附件的草稿。点击输入框中的「查看回复」按钮即可回到正在生成的对话，查看或停止回复。

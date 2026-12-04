@@ -1,6 +1,6 @@
 # Development
 
-Use a shared Qt 6.8+ desktop SDK, CMake 3.24+ and a C++20 compiler. Qt Base, Declarative, Shader Tools and Linguist Tools provide the runtime modules and host tools. Install Qt Translations for the Chinese platform catalogs and Qt Image Formats for WebP. The GUI needs the Qt Quick Controls Fusion style. Use a Qt kit built for the compiler and architecture in the active shell.
+Use a shared Qt 6.8+ desktop SDK, CMake 3.24+ and a C++20 compiler. Install Qt Base, Declarative, Shader Tools, SVG and Linguist Tools for the desktop build. Install Qt Translations for the Chinese platform catalogs and Qt Image Formats for WebP. The GUI needs the Qt Quick Controls Fusion style. Use a Qt kit built for the compiler and architecture in the active shell.
 
 ## Native builds
 

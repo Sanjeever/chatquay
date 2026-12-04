@@ -9,7 +9,7 @@ ChatQuay is an MIT-licensed desktop LLM client for macOS and Windows, written in
 Install a C++20 compiler, CMake 3.24+, Ninja and a shared Qt 6.8+ desktop SDK with Qt Quick Controls, Qt SQL's SQLite driver and Linguist Tools. On macOS with Homebrew:
 
 ```sh
-brew install cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats
+brew install cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -27,7 +27,7 @@ cmake --install build --prefix dist
 .\dist\bin\ChatQuay.exe
 ```
 
-Keep the installed directory together. It includes the Qt libraries, platform plugins, SQLite driver and QML modules.
+The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. For an offline build, set `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`, `FETCHCONTENT_SOURCE_DIR_MD4C` and `FETCHCONTENT_SOURCE_DIR_DAGRE` to the corresponding unpacked source directories. Keep the installed directory together when moving the app.
 
 ## Chat
 
@@ -35,7 +35,9 @@ Keep the installed directory together. It includes the Qt libraries, platform pl
 2. Open the model selector at the top right of a new conversation to choose its assistant, provider and model. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
 3. Send text, UTF-8 documents or PNG, JPEG, WebP and GIF attachments. Replies stream incrementally. Stop keeps the partial answer. The message menu supports copying, editing, regeneration and truncation.
 
-Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. Math and Mermaid source remain readable as text. The history list loads the newest 32 messages and fetches older pages on demand.
+Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. The history list loads the newest 32 messages and fetches older pages on demand.
+
+Assistant replies render `$…$` inline math and `$$…$$` display math offline, including fractions, roots, sums and matrices. A fenced `mermaid` block can display a `flowchart` or `graph` with rectangles, rounded nodes, decisions and labeled arrows. Other diagram types stay in code blocks. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
 
 - Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text. Use the arrow keys and Enter to jump to a result. Use the sidebar row menu to pin, rename or delete a conversation.
 - One reply can run at a time. Browse history, search or prepare another draft with attachments while waiting. Use the active reply button in the composer to return to the conversation and stop generation.
