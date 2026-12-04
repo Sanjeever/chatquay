@@ -104,6 +104,7 @@ void Markdown::pause() {
 void Markdown::appendLive(QQuickTextDocument *view, const QString &source) {
     if (!view) return;
     auto *doc = document(view);
+    if (doc->live && doc->liveText == source) return;
     if (!doc->live || !source.startsWith(doc->liveText)) {
         pause();
         doc->clear();

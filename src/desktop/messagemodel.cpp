@@ -120,11 +120,18 @@ void MessageModel::startReply(const QString &modelId) {
     endInsertRows();
 }
 void MessageModel::delta(const QString &text, const QString &thought) {
-    if (entries.isEmpty() || !entries.last().live)
+    if ((text.isEmpty() && thought.isEmpty()) || entries.isEmpty() || !entries.last().live)
         return;
     auto &e = entries.last();
-    e.body += text;
-    e.thought += thought;
+    QList<int> roles;
+    if (!text.isEmpty()) {
+        e.body += text;
+        roles.append(Body);
+    }
+    if (!thought.isEmpty()) {
+        e.thought += thought;
+        roles.append(Thought);
+    }
     auto idx = index(entries.size() - 1);
-    emit dataChanged(idx, idx, {Body, Thought});
+    emit dataChanged(idx, idx, roles);
 }

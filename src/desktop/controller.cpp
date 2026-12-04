@@ -397,7 +397,8 @@ void Controller::stream(Row chat) {
             Workspace w(path);
             QTimer frame;
             frame.setSingleShot(true);
-            frame.setInterval(40);
+            frame.setTimerType(Qt::PreciseTimer);
+            frame.setInterval(16);
             QString pendingText, pendingThought;
             auto flush = [&] {
                 if (!pendingText.isEmpty() || !pendingThought.isEmpty())

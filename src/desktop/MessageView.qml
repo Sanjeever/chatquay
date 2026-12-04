@@ -187,7 +187,7 @@ FocusScope {
                     readonly property real readingWidth: row.width - rightPadding
                     property bool initialized: false
                     property bool layoutComplete: false
-                    readonly property bool ready: layoutComplete && !settle.running
+                    readonly property bool ready: layoutComplete && !settle.running && !streamFrame.running
                     property int seen: 0
                     function paintReply() {
                         layoutComplete = false
@@ -202,6 +202,13 @@ FocusScope {
                             if (row.following && !settle.running && (/[$\x60~]/.test(delta) || delta.includes("\\]"))) settle.start()
                         } else paintReply()
                         seen = markdown.length
+                    }
+                    FrameAnimation {
+                        id: streamFrame
+                        onTriggered: {
+                            stop()
+                            formattedText.updateReply()
+                        }
                     }
                     Timer {
                         id: settle
@@ -268,8 +275,14 @@ FocusScope {
                         }
                     }
                     Component.onCompleted: { initialized = true; updateReply() }
-                    onMarkdownChanged: updateReply()
-                    onLiveChanged: updateReply()
+                    onMarkdownChanged: {
+                        if (initialized && live) streamFrame.start()
+                        else updateReply()
+                    }
+                    onLiveChanged: {
+                        streamFrame.stop()
+                        updateReply()
+                    }
                     onDarkChanged: if (initialized) settle.restart()
                     onReadingWidthChanged: {
                         if (!initialized || readingWidth <= 0) return
