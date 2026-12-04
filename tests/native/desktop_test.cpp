@@ -35,6 +35,49 @@ static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
 class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
+    void streamedFormulaLayout() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            Window {
+                width: 440; height: 480; visible: true; color: "white"
+                TextEdit {
+                    objectName: "reply"; width: parent.width; readOnly: true
+                    wrapMode: TextEdit.Wrap; font.pixelSize: 15; color: "black"
+                }
+            })", {});
+        std::unique_ptr<QObject> scene(component.create());
+        auto *window = qobject_cast<QQuickWindow *>(scene.get());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *reply = window->findChild<QQuickItem *>("reply");
+        auto *view = reply->property("textDocument").value<QQuickTextDocument *>();
+        const QString source = QStringLiteral("下面是一些常见公式。\n\n## 数学公式\n\n"
+            "1. **加法交换律**\n\n   \\[ a + b = b + a \\]\n\n"
+            "2. **乘法交换律**\n\n   \\[ ab = ba \\]\n\n"
+            "## 物理公式\n\n1. **速度公式**\n\n   \\[ v = s/t \\]\n");
+        Markdown renderer;
+        for (int end = 12; end < source.size(); end += 12) {
+            renderer.appendLive(view, source.left(end));
+            window->grabWindow();
+        }
+        renderer.appendLive(view, source);
+        window->grabWindow();
+        renderer.render(view, source, false, 440, 1);
+        QTest::qWait(60);
+        const auto finished = window->grabWindow();
+        std::unique_ptr<QObject> fresh(component.create());
+        auto *reference = qobject_cast<QQuickWindow *>(fresh.get());
+        QVERIFY(reference && QTest::qWaitForWindowExposed(reference));
+        auto *freshView = reference->findChild<QQuickItem *>("reply")->property("textDocument").value<QQuickTextDocument *>();
+        Markdown reopened;
+        reopened.render(freshView, source, false, 440, 1);
+        QTest::qWait(60);
+        const auto expected = reference->grabWindow();
+        QVERIFY(!finished.isNull() && !expected.isNull());
+        QVERIFY2(finished == expected, "Finalizing a streamed reply must paint the same pixels as reopening it");
+    }
     void renderEquations() {
         const auto prices = richBlocks(QStringLiteral("费用 $100 和 $200，结果 $2 x$").toUtf8());
         QCOMPARE(prices.size(), 1);
