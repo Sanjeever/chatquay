@@ -136,20 +136,18 @@ Flickable {
                     rows.forceLayout()
                     positioned = true
                 })
-                function measure() {
-                    if (!item || !item.layoutReady || item.width !== width || item.implicitHeight <= 0) return
-                    measuredHeight = item.measureHeight()
-                    measuredWidth = width
-                    if (index === history.measureIndex) Qt.callLater(history.advanceMeasurement)
-                }
-                onLoaded: Qt.callLater(measure)
-                Connections {
-                    target: slot.item
-                    function onImplicitHeightChanged() { Qt.callLater(slot.measure) }
-                    function onLayoutReadyChanged() { Qt.callLater(slot.measure) }
-                    function onWidthChanged() { Qt.callLater(slot.measure) }
-                }
                 sourceComponent: MessageView {
+                    id: view
+                    function reportHeight() {
+                        if (!slot || slot.item !== view || !layoutReady || width !== slot.width || implicitHeight <= 0) return
+                        slot.measuredHeight = measureHeight()
+                        slot.measuredWidth = width
+                        if (slot.index === history.measureIndex) Qt.callLater(history.advanceMeasurement)
+                    }
+                    Component.onCompleted: Qt.callLater(reportHeight)
+                    onImplicitHeightChanged: Qt.callLater(reportHeight)
+                    onLayoutReadyChanged: Qt.callLater(reportHeight)
+                    onWidthChanged: Qt.callLater(reportHeight)
                     width: slot.width
                     author: slot.model.author
                     body: slot.model.body
