@@ -13,6 +13,7 @@ Choice {
     textRole: "name"
     currentIndex: model.findIndex(a => a.id === assistantId)
     displayText: compact ? "" : assistantName
+    popup.width: Math.max(width, 200)
     Image {
         visible: compact
         anchors.left: parent.left

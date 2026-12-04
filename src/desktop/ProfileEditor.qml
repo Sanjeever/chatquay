@@ -187,14 +187,15 @@ FocusScope {
             color: Theme.danger
         }
         DialogButtonBox {
-            id: buttons
             Layout.fillWidth: true
-            standardButtons: DialogButtonBox.Cancel | DialogButtonBox.Save
-            Binding {
-                target: buttons.standardButton(DialogButtonBox.Save)
-                property: "enabled"
-                value: !backend.busy && name.text.trim().length > 0
-                       && (!form.isProvider || (model.editText.trim().length > 0 && endpoint.text.trim().length > 0))
+            standardButtons: DialogButtonBox.Cancel
+            Button {
+                objectName: "saveProfileButton"
+                text: qsTr("Save")
+                highlighted: true
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                enabled: !backend.busy && name.text.trim().length > 0
+                         && (!form.isProvider || (model.editText.trim().length > 0 && endpoint.text.trim().length > 0))
             }
             onRejected: form.cancelled()
             onAccepted: {

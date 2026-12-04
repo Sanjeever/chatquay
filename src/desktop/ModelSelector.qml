@@ -15,7 +15,8 @@ WorkspaceButton {
     readonly property bool locked: !!chat.is_configured
     signal forkRequested(string provider, string model)
     enabled: !backend.navigating && (!locked || !backend.busy)
-    text: modelId ? metrics.elidedText(modelId, Qt.ElideMiddle, labelWidth) : qsTr("Choose model")
+    text: modelId ? metrics.elidedText(labelWidth >= 180 && providerName ? providerName + " · " + modelId : modelId,
+                                      Qt.ElideMiddle, labelWidth) : qsTr("Choose model")
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
     framed: true
@@ -141,9 +142,12 @@ WorkspaceButton {
                         bottomPadding: 3
                     }
                     ItemDelegate {
+                        topPadding: 6
+                        hoverEnabled: !down
                         width: parent.width
                         text: modelData.id
                         checked: modelData.id === button.modelId && modelData.provider.id === button.providerId
+                        icon.source: checked ? "icons/check.svg" : ""
                         highlighted: options.currentIndex === index
                         onHoveredChanged: if (hovered) options.currentIndex = index
                         onClicked: button.selectModel(modelData.provider, modelData.id)

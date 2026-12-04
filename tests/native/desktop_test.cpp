@@ -476,14 +476,11 @@ private slots:
                                    {"default_model", "local-model"}};
         QVERIFY(QMetaObject::invokeMethod(settings, "editProfile", Q_ARG(QVariant, true), Q_ARG(QVariant, provider)));
         QTRY_VERIFY(settings->property("editing").toBool());
-        QQuickItem *save = nullptr;
-        for (auto *item : items(window->contentItem(), {})) {
-            if (item->isVisible() && item->inherits("QQuickAbstractButton") && item->property("text") == "Save")
-                save = item;
-        }
-        QVERIFY(save && save->isEnabled());
+        QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem()->property("text") == "Local");
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_PROFILE_SCREENSHOT"); !output.isEmpty())
             QVERIFY(window->grabWindow().save(output));
+        auto *save = window->findChild<QQuickItem *>("saveProfileButton");
+        QVERIFY(save && save->isEnabled());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, save->mapToScene(save->boundingRect().center()).toPoint());
         QTRY_COMPARE(controller.providers().size(), 1);
         QTRY_VERIFY(!settings->property("editing").toBool());

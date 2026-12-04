@@ -95,10 +95,12 @@ Rectangle {
                 ItemDelegate {
                     id: conversation
                     width: parent.width
-                    highlighted: entry.modelData.id === rail.currentId
+                    topPadding: 6
+                    hoverEnabled: !down
+                    highlighted: enabled && entry.modelData.id === rail.currentId
                     enabled: !backend.navigating
                     text: entry.modelData.title || qsTr("New conversation")
-                    rightPadding: more.width + 8
+                    rightPadding: more.width + 8 + (generating.visible ? generating.width + 4 : 0)
                     onClicked: rail.selectRequested(entry.modelData.id)
                     ToolTip.visible: hovered && implicitContentWidth > availableWidth
                     ToolTip.text: text
@@ -125,9 +127,11 @@ Rectangle {
                         }
                     }
                     BusyIndicator {
-                        visible: entry.modelData.id === backend.generatingChat && more.opacity === 0
+                        id: generating
+                        visible: entry.modelData.id === backend.generatingChat
                         running: visible
-                        anchors.centerIn: more
+                        anchors.right: more.left
+                        anchors.verticalCenter: parent.verticalCenter
                         width: 16; height: 16
                         Accessible.name: qsTr("Generating…")
                     }

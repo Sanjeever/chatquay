@@ -150,7 +150,7 @@ Rectangle {
                 onClicked: backend.selectChat(backend.generatingChat)
             }
             Text {
-                text: Qt.platform.os === "osx" ? "⌘ ↵" : "Ctrl ↵"
+                text: Qt.platform.os === "osx" ? "⌘ Return" : "Ctrl+Enter"
                 color: Theme.muted
                 font.pixelSize: 12
                 visible: box.width > 600 && backend.providers.length > 0 && !backend.generating && !box.backgroundReply

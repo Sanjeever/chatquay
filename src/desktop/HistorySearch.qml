@@ -70,6 +70,8 @@ Sheet {
                 required property var modelData
                 required property int index
                 width: results.width
+                topPadding: 6
+                hoverEnabled: !down
                 highlighted: ListView.isCurrentItem
                 onClicked: dialog.choose(index)
                 contentItem: ColumnLayout {

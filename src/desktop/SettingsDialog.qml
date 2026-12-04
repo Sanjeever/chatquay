@@ -220,7 +220,7 @@ Sheet {
             }
         }
     }
-    Dialog {
+    Sheet {
         id: remove
         property string profileId
         modal: true

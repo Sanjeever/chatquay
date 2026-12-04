@@ -12,8 +12,6 @@ QtObject {
     readonly property color canvas: dark ? "#191c1d" : "#faf9f6"
     readonly property color sidebar: dark ? "#141717" : "#efefea"
     readonly property color surface: dark ? "#232728" : "#ffffff"
-    readonly property color hover: dark ? "#283236" : "#e5eae4"
-    readonly property color selected: dark ? "#263c38" : "#dbe9df"
     readonly property color line: dark ? "#364144" : "#d9dfd9"
     readonly property color ink: dark ? "#edf1ed" : "#202c28"
     readonly property color muted: dark ? "#acb9b5" : "#586861"

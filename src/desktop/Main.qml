@@ -278,7 +278,10 @@ ApplicationWindow {
         currentId: win.chat.id || ""
         hideCurrent: win.blankChat && !composer.text && !win.attachments.length
         onCreateRequested: { navigation.close(); win.createConversation() }
-        onSelectRequested: id => { navigation.close(); backend.selectChat(id) }
+        onSelectRequested: id => {
+            navigation.close()
+            if (id !== win.chat.id) backend.selectChat(id)
+        }
         onSettingsRequested: { navigation.close(); settings.open() }
         onSearchRequested: { navigation.close(); searchDialog.open() }
         onRenameRequested: (id, title) => win.renameConversation(id, title)
@@ -296,7 +299,7 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFiles
         onAccepted: win.attachments = win.attachments.concat(Array.from(selectedFiles))
     }
-    Dialog {
+    Sheet {
         id: confirm
         anchors.centerIn: parent
         modal: true
@@ -304,7 +307,7 @@ ApplicationWindow {
         onAccepted: if (win.pendingAction)
             win.pendingAction()
     }
-    Dialog {
+    Sheet {
         id: rename
         anchors.centerIn: parent
         modal: true
