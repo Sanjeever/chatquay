@@ -10,7 +10,7 @@ Sheet {
     property string selectedProfile
     closePolicy: Popup.CloseOnEscape
     title: editing ? editor.title : qsTr("Settings")
-    standardButtons: editing || section === 2 ? Dialog.NoButton : Dialog.Close
+    actions.visible: !editing && section !== 2
     function editProfile(provider, record) {
         editing = true
         editor.edit(provider, record)
@@ -58,12 +58,15 @@ Sheet {
                 spacing: 4
                 Repeater {
                     model: panel.names
-                    WorkspaceButton {
+                    ChatButton {
                         required property string modelData
                         required property int index
+                        objectName: "settingsTab" + index
                         text: modelData
                         glyph: ["plug", "person", "settings"][index]
                         selected: panel.section === index
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selected: selected
                         onClicked: { panel.section = index; panel.selectedProfile = "" }
                     }
                 }
@@ -79,7 +82,7 @@ Sheet {
                     visible: profiles.count > 0
                     Layout.fillWidth: true
                     Label { text: panel.names[panel.section]; font.pixelSize: 17; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                    WorkspaceButton {
+                    ChatButton {
                         enabled: !backend.busy
                         glyph: "plus"
                         framed: true
@@ -100,7 +103,7 @@ Sheet {
                             font.weight: Font.DemiBold
                             text: panel.providerTab ? qsTr("No providers yet") : qsTr("No assistants yet")
                         }
-                        WorkspaceButton {
+                        ChatButton {
                             Layout.alignment: Qt.AlignHCenter
                             glyph: "plus"
                             primary: true
@@ -117,7 +120,7 @@ Sheet {
                         clip: true
                         spacing: 7
                         ScrollBar.vertical: ScrollBar {}
-                        delegate: ItemDelegate {
+                        delegate: ChatRow {
                             id: profile
                             required property var modelData
                             width: profiles.width
@@ -140,7 +143,7 @@ Sheet {
                                 elide: Text.ElideMiddle
                                 color: Theme.muted
                             }
-                            WorkspaceButton {
+                            ChatButton {
                                 id: deleteButton
                                 anchors.right: parent.right
                                 anchors.rightMargin: 4
@@ -182,10 +185,11 @@ Sheet {
                 }
             }
             Label { visible: backend.error.length > 0; text: Errors.message(backend.error); color: Theme.danger; wrapMode: Text.Wrap; Layout.fillWidth: true }
-            DialogButtonBox {
+            DialogActions {
+                objectName: "preferencesActions"
                 Layout.fillWidth: true
                 visible: panel.section === 2
-                standardButtons: DialogButtonBox.Save | DialogButtonBox.Cancel
+                acceptText: qsTr("Save")
                 enabled: !backend.busy
                 onRejected: panel.close()
                 onAccepted: backend.preferences({
@@ -226,7 +230,7 @@ Sheet {
         modal: true
         anchors.centerIn: parent
         title: panel.providerTab ? qsTr("Delete this provider?") : qsTr("Delete this assistant?")
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        actions.acceptText: qsTr("Delete")
         onAccepted: backend.removeProfile(panel.providerTab, profileId)
     }
 }

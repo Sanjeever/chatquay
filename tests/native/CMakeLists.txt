@@ -13,6 +13,8 @@ target_compile_definitions(localization_test PRIVATE CQ_UI_SOURCE="${PROJECT_SOU
 add_executable(provider_probe EXCLUDE_FROM_ALL provider_probe.cpp)
 target_link_libraries(provider_probe PRIVATE chatquay_core)
 qt_add_executable(desktop_test desktop_test.cpp)
+add_dependencies(desktop_test ChatQuay_lrelease)
+target_compile_definitions(desktop_test PRIVATE CQ_ZH_CATALOG="${PROJECT_BINARY_DIR}/src/desktop/zh_CN.qm")
 chatquay_stage_mermaid(desktop_test)
 # Both executables may share a configured runtime output directory.
 add_dependencies(desktop_test_mermaid ChatQuay_mermaid)

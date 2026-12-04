@@ -315,7 +315,7 @@ ApplicationWindow {
         id: confirm
         anchors.centerIn: parent
         modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        actions.acceptText: qsTr("Confirm")
         onAccepted: if (win.pendingAction)
             win.pendingAction()
     }
@@ -326,7 +326,8 @@ ApplicationWindow {
         width: Math.min(400, win.width - 40)
         modal: true
         title: qsTr("Rename conversation")
-        standardButtons: Dialog.Save | Dialog.Cancel
+        actions.acceptText: qsTr("Save")
+        actions.acceptButton.enabled: titleInput.text.trim().length > 0 && !backend.navigating
         property int requestId: 0
         property bool generatingTitle: false
         property string titleError: ""
@@ -379,11 +380,6 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
             }
         }
-        Binding {
-            target: rename.standardButton(Dialog.Save)
-            property: "enabled"
-            value: titleInput.text.trim().length > 0 && !backend.navigating
-        }
         onAccepted: backend.renameChat(titleInput.text, win.renameId)
     }
     HistorySearch {
@@ -394,7 +390,6 @@ ApplicationWindow {
     }
     SettingsDialog {
         id: settings
-        font.family: Qt.application.font.family
         onClosed: composer.focusEditor()
         anchors.centerIn: parent
         width: Math.min(700, win.width - 48)

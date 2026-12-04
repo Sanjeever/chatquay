@@ -18,7 +18,7 @@ Button {
     spacing: 6
     font.family: Theme.sans
     font.pixelSize: 13
-    font.weight: primary ? Font.Medium : Font.Normal
+    font.weight: primary || selected ? Font.DemiBold : Font.Normal
     palette.buttonText: foreground
     palette.brightText: foreground
     icon.source: glyph ? Qt.resolvedUrl("icons/" + glyph + ".svg") : ""
@@ -33,10 +33,14 @@ Button {
     background: Rectangle {
         radius: 7
         color: control.primary ? (!control.enabled ? Theme.hover : control.down || control.hovered ? Theme.primaryHover : Theme.ink)
-             : control.down || control.checked ? Theme.pressed
-             : control.hovered || control.selected ? Theme.hover
+             : control.down || control.checked || control.selected ? Theme.pressed
+             : control.hovered ? Theme.hover
              : control.framed ? Theme.canvas : "transparent"
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
         border.color: control.visualFocus ? Theme.accent : Theme.line
+        Behavior on color {
+            enabled: DesktopStyle.animationsEnabled()
+            ColorAnimation { duration: 90 }
+        }
     }
 }

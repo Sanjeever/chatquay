@@ -128,7 +128,7 @@ FocusScope {
                         Accessible.name: qsTr("Default model")
                     }
                     Item { visible: form.isProvider; implicitHeight: 1 }
-                    WorkspaceButton {
+                    ChatButton {
                         visible: form.isProvider
                         enabled: !backend.busy && endpoint.text.trim().length > 0
                         text: qsTr("Discover models")
@@ -147,7 +147,7 @@ FocusScope {
                 Label { visible: !form.isProvider; text: qsTr("System prompt") }
                 NotesField { id: prompt; visible: !form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("System prompt") }
                 Rectangle { implicitHeight: 1; color: Theme.line; Layout.fillWidth: true; Layout.topMargin: 4 }
-                WorkspaceButton {
+                ChatButton {
                     id: advanced
                     checkable: true
                     glyph: checked ? "chevron" : "right"
@@ -186,17 +186,12 @@ FocusScope {
             wrapMode: Text.Wrap
             color: Theme.danger
         }
-        DialogButtonBox {
+        DialogActions {
             Layout.fillWidth: true
-            standardButtons: DialogButtonBox.Cancel
-            Button {
-                objectName: "saveProfileButton"
-                text: qsTr("Save")
-                highlighted: true
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-                enabled: !backend.busy && name.text.trim().length > 0
+            acceptText: qsTr("Save")
+            acceptButton.objectName: "saveProfileButton"
+            acceptButton.enabled: !backend.busy && name.text.trim().length > 0
                          && (!form.isProvider || (model.editText.trim().length > 0 && endpoint.text.trim().length > 0))
-            }
             onRejected: form.cancelled()
             onAccepted: {
                 form.discovering = false

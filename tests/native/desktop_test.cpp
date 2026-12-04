@@ -15,6 +15,7 @@
 #include <QTextBlock>
 #include <QJsonDocument>
 #include <QTimer>
+#include <QTranslator>
 #include <QClipboard>
 #include <QFontDatabase>
 #include <QDropEvent>
@@ -512,6 +513,46 @@ private slots:
         controller.selectChat(first);
         QTRY_VERIFY(!controller.busy());
         QCOMPARE(composer->property("text").toString(), "An unfinished thought");
+    }
+    void settingsNavigationAndLanguage() {
+        QTemporaryDir dir;
+        Controller controller(dir.filePath("chatquay.db"));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        controller.open();
+        QTRY_VERIFY(!controller.busy());
+        auto *panel = win->findChild<QObject *>("settingsDialog");
+        QVERIFY(panel && QMetaObject::invokeMethod(panel, "open"));
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QTranslator chinese;
+        QVERIFY(chinese.load(QStringLiteral(CQ_ZH_CATALOG)));
+        QVERIFY(QCoreApplication::installTranslator(&chinese));
+        engine.retranslate();
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        win->grabWindow();
+        for (int selected : {1, 0, 2}) {
+            auto tab = [&](int index) { return items(win->contentItem(), "settingsTab" + QString::number(index)).value(0); };
+            auto *target = tab(selected);
+            QVERIFY(target);
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, target->mapToScene(target->boundingRect().center()).toPoint());
+            QCOMPARE(panel->property("section").toInt(), selected);
+            for (int i = 0; i < 3; ++i)
+                QCOMPARE(tab(i)->property("selected").toBool(), i == selected);
+        }
+        auto *actions = win->findChild<QQuickItem *>("preferencesActions");
+        QVERIFY(actions && actions->isVisible());
+        auto *save = actions->property("acceptButton").value<QQuickItem *>();
+        auto *cancel = actions->property("cancelButton").value<QQuickItem *>();
+        QVERIFY(save && cancel);
+        QCOMPARE(save->property("text").toString(), QStringLiteral("保存"));
+        QCOMPARE(cancel->property("text").toString(), QStringLiteral("取消"));
+        if (auto output = qEnvironmentVariable("CHATQUAY_TEST_SETTINGS_SCREENSHOT"); !output.isEmpty())
+            QVERIFY(win->grabWindow().save(output));
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cancel->mapToScene(cancel->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!panel->property("visible").toBool());
     }
     void inlineProfileEditor() {
         QTemporaryDir dir;
