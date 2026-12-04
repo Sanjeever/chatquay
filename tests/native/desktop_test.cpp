@@ -551,6 +551,47 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         QCOMPARE(composer->property("text").toString(), "An unfinished thought");
     }
+    void commandPaletteActions() {
+        QTemporaryDir dir;
+        Controller controller(dir.filePath("chatquay.db"));
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        auto *query = win->findChild<QQuickItem *>("historyQuery");
+        auto *composer = win->findChild<QQuickItem *>("composer");
+        auto *settings = win->findChild<QObject *>("settingsDialog");
+        QVERIFY(query && composer && settings);
+        controller.open();
+        QTRY_VERIFY(!controller.busy());
+        const auto first = controller.current().value("id");
+        QVERIFY(composer->setProperty("text", "Keep this draft"));
+        composer->forceActiveFocus(Qt::TabFocusReason);
+
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_Down);
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_VERIFY(settings->property("opened").toBool());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(composer->hasActiveFocus());
+        QCOMPARE(composer->property("text").toString(), "Keep this draft");
+
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(composer->hasActiveFocus());
+        QCOMPARE(controller.current().value("id"), first);
+
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QVERIFY(query->setProperty("text", "new conv"));
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_VERIFY(controller.current().value("id") != first);
+        QTRY_VERIFY(composer->hasActiveFocus());
+        QCOMPARE(composer->property("text").toString(), QString{});
+    }
     void settingsNavigationAndLanguage() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));

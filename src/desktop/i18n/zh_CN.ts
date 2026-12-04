@@ -165,20 +165,36 @@
 <context>
     <name>HistorySearch</name>
     <message>
-        <source>Search conversations</source>
-        <translation>搜索对话</translation>
+        <source>Search and commands</source>
+        <translation>搜索和命令</translation>
     </message>
     <message>
         <source>No results</source>
         <translation>没有找到结果</translation>
     </message>
     <message>
-        <source>Search titles and messages</source>
-        <translation>搜索标题和消息</translation>
+        <source>Search conversations or type a command…</source>
+        <translation>搜索对话或输入命令…</translation>
     </message>
     <message>
         <source>New conversation</source>
         <translation>新对话</translation>
+    </message>
+    <message>
+        <source>Open settings</source>
+        <translation>打开设置</translation>
+    </message>
+    <message>
+        <source>Actions</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Recent</source>
+        <translation>最近</translation>
+    </message>
+    <message>
+        <source>Conversations</source>
+        <translation>对话记录</translation>
     </message>
     <message>
         <source>More results</source>
@@ -629,8 +645,8 @@
         <translation>设置</translation>
     </message>
     <message>
-        <source>Search conversations</source>
-        <translation>搜索对话</translation>
+        <source>Search and commands (%1)</source>
+        <translation>搜索和命令（%1）</translation>
     </message>
     <message>
         <source>Conversation actions</source>

@@ -124,7 +124,7 @@ ApplicationWindow {
     Timer { id: highlightTimer; interval: 2000; onTriggered: win.highlightedSequence = -1 }
     Shortcut {
         sequence: "Ctrl+K"
-        enabled: !backend.navigating && !searchDialog.visible
+        enabled: !backend.navigating && !searchDialog.visible && !settings.visible && !rename.visible && !confirm.visible
         onActivated: searchDialog.open()
     }
     Shortcut {
@@ -402,9 +402,12 @@ ApplicationWindow {
     }
     HistorySearch {
         id: searchDialog
-        anchors.centerIn: parent
-        width: Math.min(620, win.width - 60)
-        height: Math.min(520, win.height - 60)
+        width: Math.min(560, win.width - 48)
+        x: Math.round((win.width - width) / 2)
+        y: Math.round(Math.min(128, win.height * 0.16))
+        height: Math.min(400, win.height - y - 24, preferredHeight)
+        onNewConversationRequested: win.createConversation()
+        onSettingsRequested: settings.open()
     }
     SettingsDialog {
         id: settings

@@ -65,7 +65,7 @@ Rectangle {
             }
             ChatButton {
                 glyph: "search"
-                hint: qsTr("Search conversations")
+                hint: qsTr("Search and commands (%1)").arg(Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K")
                 enabled: !backend.navigating
                 onClicked: rail.searchRequested()
             }
