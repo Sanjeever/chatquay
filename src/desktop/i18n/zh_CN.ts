@@ -538,5 +538,9 @@
         <source>More conversations</source>
         <translation>更多对话</translation>
     </message>
+    <message>
+        <source>Generating…</source>
+        <translation>正在生成…</translation>
+    </message>
 </context>
 </TS>

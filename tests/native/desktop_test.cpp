@@ -72,7 +72,8 @@ private slots:
                     w.db.append(id, i % 2 + 1,
                                 compose(i % 2
                                             ? "### Incremental output\n\n```cpp\nconst int tokens = 42;\n```"
-                                            : i == 20 ? "检查 history_id" : "How does streaming work?",
+                                        : i == 20 ? "检查 history_id"
+                                                  : "How does streaming work?",
                                         {}));
             });
         }
@@ -207,11 +208,30 @@ private slots:
         c.send("Again", {}, id, "example", {}, -1, false);
         QTRY_COMPARE(c.messages()->data(c.messages()->index(3, 0), MessageModel::Body).toString(),
                      "partial answer");
+        const QString source = c.generatingChat();
+        c.newChat();
+        QTRY_VERIFY(!c.navigating());
+        const auto draftChat = c.current().value("id").toString();
+        QVERIFY(draftChat != source && !c.generating());
+        composer->setProperty("text", "A separate draft");
+        QSignalSpy found(&c, &Controller::searchFinished);
+        c.search("Again", 0);
+        QTRY_COMPARE(found.size(), 1);
+        QCOMPARE(found.first().at(2).toList().first().toMap().value("id"), source);
+        c.selectChat(source);
+        QTRY_VERIFY(!c.navigating());
+        QCOMPARE(c.messages()->data(c.messages()->index(3, 0), MessageModel::Body).toString(),
+                 "partial answer");
+        c.selectChat(draftChat);
+        QTRY_VERIFY(!c.navigating());
         c.stop();
         QTRY_VERIFY(!c.busy());
         QVERIFY(c.error().isEmpty());
         Store reopened(file);
-        auto rows = reopened.page(c.current().value("id").toString(), 100, 10);
+        QCOMPARE(c.current().value("id"), draftChat);
+        QCOMPARE(composer->property("text").toString(), "A separate draft");
+        QCOMPARE(c.messages()->rowCount(), 0);
+        auto rows = reopened.page(source, 100, 10);
         QCOMPARE(rows.size(), 4);
         QVERIFY(rows.first().value("content_json").toString().contains("partial answer"));
         QVERIFY(rows.at(2).value("content_json").toString().contains("tool_result"));

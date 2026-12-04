@@ -14,6 +14,8 @@ class Controller : public QObject {
     Q_PROPERTY(QVariantMap current READ current NOTIFY stateChanged)
     Q_PROPERTY(QAbstractItemModel *messages READ messages CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY activityChanged)
+    Q_PROPERTY(bool navigating READ navigating NOTIFY activityChanged)
+    Q_PROPERTY(QString generatingChat READ generatingChat NOTIFY activityChanged)
     Q_PROPERTY(bool generating READ generating NOTIFY activityChanged)
     Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY pageChanged)
     Q_PROPERTY(bool hasNewer READ hasNewer NOTIFY pageChanged)
@@ -29,12 +31,16 @@ public:
     QVariantMap settings() const { return state.settings; }
     QVariantMap current() const { return selected; }
     QAbstractItemModel *messages() { return &model; }
-    bool busy() const { return working; }
-    bool generating() const { return running; }
+    bool busy() const { return working || !activeReply.isEmpty(); }
+    bool navigating() const { return working; }
+    QString generatingChat() const { return activeReply; }
+    bool generating() const { return !activeReply.isEmpty() && activeReply == selected.value("id"); }
     bool hasOlder() const { return more; }
     bool hasNewer() const { return newerAvailable; }
     bool hasMoreChats() const { return moreChats; }
-    QString error() const { return issue; }
+    QString error() const {
+        return issue.isEmpty() ? replyErrors.value(selected.value("id").toString()) : issue;
+    }
     void open();
     Q_INVOKABLE void selectChat(QString id);
     Q_INVOKABLE void newChat();
@@ -72,7 +78,10 @@ signals:
 
 private:
     using Task = std::function<void(cq::Workspace &)>;
-    void run(Task task, bool generation = false);
+    void run(Task task, bool preparingReply = false);
+    void stream(cq::Row chat);
+    void restoreReply();
+    void finishReply();
     void refresh(cq::Workspace &w, QString id, bool reload = true);
     void page(cq::Workspace &w, const QString &id, qint64 boundary, MessageModel::LoadMode mode);
     void post(std::function<void()> fn);
@@ -80,13 +89,17 @@ private:
     QString path;
     SecretReader readSecret;
     QThreadPool worker;
+    QThreadPool replyWorker;
     std::unique_ptr<cq::Workspace> workspace;
     std::atomic_bool cancelled = false;
     cq::WorkspaceState state;
     cq::Row selected;
     MessageModel model;
     QString issue;
-    bool working = false, running = false, more = false;
+    QString activeReply, liveText, liveThought;
+    QHash<QString, QString> replyErrors;
+    bool replyStarted = false, replyFinished = false;
+    bool working = false, more = false;
     bool newerAvailable = false, moreChats = false;
     std::atomic_uint searchSerial = 0;
 };

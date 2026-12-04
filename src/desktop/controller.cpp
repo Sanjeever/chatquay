@@ -41,22 +41,21 @@ Controller::Controller(QString path, SecretReader readSecret)
 }
 Controller::~Controller() {
     cancelled = true;
+    replyWorker.waitForDone();
     worker.start([this] { workspace.reset(); });
     worker.waitForDone();
 }
 void Controller::post(std::function<void()> fn) {
     QMetaObject::invokeMethod(this, std::move(fn), Qt::QueuedConnection);
 }
-void Controller::run(Task task, bool generation) {
+void Controller::run(Task task, bool preparingReply) {
     if (working)
         return;
     working = true;
-    running = generation;
-    cancelled = false;
     issue.clear();
     emit errorChanged();
     emit activityChanged();
-    worker.start([this, task = std::move(task)] {
+    worker.start([this, preparingReply, task = std::move(task)] {
         QString error;
         try {
             if (!workspace) {
@@ -70,11 +69,14 @@ void Controller::run(Task task, bool generation) {
             error = QString::fromUtf8(e.what());
             recordFailure(path, error);
         }
-        post([this, error] {
-            working = running = false;
+        post([this, preparingReply, error] {
+            working = false;
+            if (preparingReply && !error.isEmpty())
+                activeReply.clear();
             issue = error;
             emit errorChanged();
             emit activityChanged();
+            finishReply();
         });
     });
 }
@@ -84,7 +86,7 @@ static void unpack(Rows &rows) {
 }
 void Controller::page(Workspace &w, const QString &id, qint64 boundary, MessageModel::LoadMode mode) {
     auto rows = mode == MessageModel::Append ? w.db.after(id, boundary, pageSize + 1)
-                                            : w.db.page(id, boundary, pageSize + 1);
+                                             : w.db.page(id, boundary, pageSize + 1);
     bool extra = rows.size() > pageSize;
     if (extra)
         rows.removeLast();
@@ -97,6 +99,8 @@ void Controller::page(Workspace &w, const QString &id, qint64 boundary, MessageM
             more = extra;
         if (mode != MessageModel::Prepend)
             newerAvailable = mode == MessageModel::Append && extra;
+        if (mode != MessageModel::Prepend && !newerAvailable)
+            restoreReply();
         emit pageChanged();
         if (mode == MessageModel::Replace)
             emit jumpToLatest();
@@ -116,13 +120,30 @@ void Controller::refresh(Workspace &w, QString id, bool reload) {
         state = snapshot;
         selected = current;
         emit stateChanged();
+        emit activityChanged();
+        emit errorChanged();
     });
     if (reload)
         page(w, current.value("id").toString(), newest, MessageModel::Replace);
 }
 void Controller::open() { selectChat({}); }
 void Controller::selectChat(QString id) {
-    run([this, id](Workspace &w) { refresh(w, id); });
+    run([this, id](Workspace &w) {
+        if (id.isEmpty()) {
+            refresh(w, {});
+            return;
+        }
+        const auto rows = w.db.query("select * from conversations where id=?", {id});
+        if (rows.isEmpty())
+            throw std::runtime_error("Conversation no longer exists");
+        post([this, row = rows.first()] {
+            selected = row;
+            emit stateChanged();
+            emit activityChanged();
+            emit errorChanged();
+        });
+        page(w, id, newest, MessageModel::Replace);
+    });
 }
 void Controller::newChat() {
     run([this](Workspace &w) { refresh(w, w.db.createChat()); });
@@ -152,8 +173,10 @@ void Controller::locate(QString id, qint64 sequence) {
         if (right.isEmpty() || right.first().value("sequence").toLongLong() != sequence)
             throw std::runtime_error("Message no longer exists");
         const bool before = left.size() > pageSize / 2, after = right.size() > pageSize / 2;
-        if (before) left.removeLast();
-        if (after) right.removeLast();
+        if (before)
+            left.removeLast();
+        if (after)
+            right.removeLast();
         const int index = left.size();
         std::reverse(right.begin(), right.end());
         right.append(std::move(left));
@@ -163,6 +186,8 @@ void Controller::locate(QString id, qint64 sequence) {
             model.load(right, MessageModel::Replace);
             more = before;
             newerAvailable = after;
+            if (!after)
+                restoreReply();
             emit pageChanged();
             emit located(index, sequence);
         });
@@ -171,30 +196,36 @@ void Controller::locate(QString id, qint64 sequence) {
 void Controller::search(QString term, int offset) {
     const unsigned serial = ++searchSerial;
     worker.start([this, term, offset, serial] {
-        if (serial != searchSerial) return;
+        if (serial != searchSerial)
+            return;
         Rows rows;
         QString error;
         try {
-            if (!workspace) throw std::runtime_error("Cannot open database");
+            if (!workspace)
+                throw std::runtime_error("Cannot open database");
             rows = workspace->db.search(term, pageSize + 1, offset);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
         }
         const bool extra = rows.size() > pageSize;
-        if (extra) rows.removeLast();
+        if (extra)
+            rows.removeLast();
         post([this, term, offset, rows = std::move(rows), extra, error, serial] {
-            if (serial == searchSerial) emit searchFinished(term, offset, variants(rows), extra, error);
+            if (serial == searchSerial)
+                emit searchFinished(term, offset, variants(rows), extra, error);
         });
     });
 }
 void Controller::loadMoreChats() {
-    if (!moreChats || state.chats.isEmpty()) return;
+    if (!moreChats || state.chats.isEmpty())
+        return;
     const Row cursor = state.chats.last();
     run([this, cursor](Workspace &w) {
         auto rows = w.db.chatSummaries(65, cursor);
         post([this, rows = std::move(rows)]() mutable {
             moreChats = rows.size() > 64;
-            if (moreChats) rows.removeLast();
+            if (moreChats)
+                rows.removeLast();
             state.chats.append(std::move(rows));
             emit stateChanged();
         });
@@ -209,7 +240,8 @@ void Controller::pinChat(QString id, bool pinned) {
 }
 void Controller::renameChat(QString title, QString id) {
     const auto current = selected.value("id").toString();
-    if (id.isEmpty()) id = current;
+    if (id.isEmpty())
+        id = current;
     run([=, this](Workspace &w) {
         w.renameChat(id, title);
         refresh(w, current, false);
@@ -217,7 +249,10 @@ void Controller::renameChat(QString title, QString id) {
 }
 void Controller::deleteChat(QString id) {
     const auto current = selected.value("id").toString();
-    if (id.isEmpty()) id = current;
+    if (id.isEmpty())
+        id = current;
+    if (id == activeReply)
+        return;
     run([=, this](Workspace &w) {
         w.deleteChat(id);
         refresh(w, current, current == id);
@@ -225,6 +260,8 @@ void Controller::deleteChat(QString id) {
 }
 void Controller::truncate(qint64 seq) {
     auto id = selected.value("id").toString();
+    if (id == activeReply)
+        return;
     run([=, this](Workspace &w) {
         w.truncate(id, seq);
         refresh(w, id);
@@ -232,7 +269,14 @@ void Controller::truncate(qint64 seq) {
 }
 void Controller::send(QString text, QList<QUrl> files, QString provider, QString modelId, QString assistant,
                       qint64 replaceFrom, bool regenerate) {
+    if (busy())
+        return;
     auto id = selected.value("id").toString();
+    if (id.isEmpty())
+        return;
+    activeReply = id;
+    replyErrors.remove(id);
+    cancelled = false;
     run(
         [=, this](Workspace &w) {
             auto parts = compose(text, files);
@@ -240,37 +284,79 @@ void Controller::send(QString text, QList<QUrl> files, QString provider, QString
                 throw std::runtime_error("Message is empty");
             auto chat = w.prepareTurn(id, provider, modelId, assistant, parts, replaceFrom);
             refresh(w, id);
-            post([this] {
-                model.startReply();
+            post([this, chat] {
+                replyStarted = true;
+                restoreReply();
                 emit acceptedTurn();
                 emit jumpToLatest();
+                stream(chat);
             });
-            try {
-                QTimer frame;
-                frame.setSingleShot(true);
-                frame.setInterval(40);
-                QString pendingText, pendingThought;
-                auto flush = [&] {
-                    if (!pendingText.isEmpty() || !pendingThought.isEmpty())
-                        post([this, t = std::exchange(pendingText, {}),
-                              r = std::exchange(pendingThought, {})] { model.delta(t, r); });
-                };
-                QObject::connect(&frame, &QTimer::timeout, &frame, flush);
-                w.reply(chat, readSecret, cancelled, [&](auto &t, auto &r) {
-                    pendingText += t;
-                    pendingThought += r;
-                    if (!frame.isActive())
-                        frame.start();
-                });
-            } catch (...) {
-                refresh(w, id);
-                throw;
-            }
-            refresh(w, id);
         },
         true);
 }
+void Controller::restoreReply() {
+    if (replyStarted && generating() && !replyFinished) {
+        model.startReply();
+        model.delta(liveText, liveThought);
+    }
+}
+void Controller::stream(Row chat) {
+    const QString id = chat.value("id").toString();
+    replyWorker.start([this, chat, id] {
+        QString error;
+        try {
+            Workspace w(path);
+            QTimer frame;
+            frame.setSingleShot(true);
+            frame.setInterval(40);
+            QString pendingText, pendingThought;
+            auto flush = [&] {
+                if (!pendingText.isEmpty() || !pendingThought.isEmpty())
+                    post([this, id, t = std::exchange(pendingText, {}),
+                          r = std::exchange(pendingThought, {})] {
+                        if (activeReply != id)
+                            return;
+                        liveText += t;
+                        liveThought += r;
+                        if (generating() && !newerAvailable)
+                            model.delta(t, r);
+                    });
+            };
+            QObject::connect(&frame, &QTimer::timeout, &frame, flush);
+            w.reply(chat, readSecret, cancelled, [&](auto &t, auto &r) {
+                pendingText += t;
+                pendingThought += r;
+                if (!frame.isActive())
+                    frame.start();
+            });
+            flush();
+        } catch (const Stopped &) {
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+            recordFailure(path, error);
+        }
+        post([this, id, error] {
+            if (!error.isEmpty())
+                replyErrors.insert(id, error);
+            replyFinished = true;
+            finishReply();
+        });
+    });
+}
+void Controller::finishReply() {
+    if (!replyFinished || working)
+        return;
+    const QString current = selected.value("id").toString();
+    const bool reload = current == activeReply && !newerAvailable;
+    replyStarted = replyFinished = false;
+    activeReply.clear();
+    liveText.clear();
+    liveThought.clear();
+    run([this, current, reload](Workspace &w) { refresh(w, current, reload); });
+}
 void Controller::edit(Task task) {
+    if (busy())
+        return;
     auto id = selected.value("id").toString();
     run([=, this](Workspace &w) {
         task(w);
@@ -291,6 +377,9 @@ void Controller::removeProfile(bool provider, QString id) {
     edit([=](Workspace &w) { w.removeProfile(provider, id); });
 }
 void Controller::discover(Row d, QString key) {
+    if (busy())
+        return;
+    cancelled = false;
     run([=, this](Workspace &) mutable {
         auto api = apiFor(d.value("provider_type").toString());
         auto url = endpoint(d.value("base_url").toString(), api, true);

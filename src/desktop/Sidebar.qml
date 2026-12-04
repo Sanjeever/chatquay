@@ -39,7 +39,7 @@ Rectangle {
             glyph: "compose"
             text: qsTr("New conversation")
             hint: Qt.platform.os === "osx" ? "⌘N" : "Ctrl+N"
-            enabled: !backend.busy
+            enabled: !backend.navigating
             onClicked: rail.createRequested()
         }
         WorkspaceButton {
@@ -48,7 +48,7 @@ Rectangle {
             glyph: "search"
             text: qsTr("Search conversations")
             hint: Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K"
-            enabled: !backend.busy
+            enabled: !backend.navigating
             onClicked: rail.searchRequested()
         }
         Text {
@@ -76,7 +76,7 @@ Rectangle {
                 width: history.width
                 height: 36
                 hoverEnabled: true
-                enabled: !backend.busy
+                enabled: !backend.navigating
                 text: modelData.title || qsTr("New conversation")
                 onClicked: if (!current) rail.selectRequested(modelData.id)
                 background: Rectangle {
@@ -104,6 +104,13 @@ Rectangle {
                         hint: qsTr("Conversation actions")
                         onClicked: actions.popup()
                     }
+                    BusyIndicator {
+                        visible: entry.modelData.id === backend.generatingChat
+                        running: visible
+                        implicitWidth: 18
+                        implicitHeight: 18
+                        Accessible.name: qsTr("Generating…")
+                    }
                 }
                 Menu {
                     id: actions
@@ -112,13 +119,13 @@ Rectangle {
                         onTriggered: backend.pinChat(entry.modelData.id, !entry.modelData.pinned)
                     }
                     MenuItem { text: qsTr("Rename"); onTriggered: rail.renameRequested(entry.modelData.id, entry.modelData.title) }
-                    MenuItem { text: qsTr("Delete conversation"); onTriggered: rail.deleteRequested(entry.modelData.id) }
+                    MenuItem { text: qsTr("Delete conversation"); enabled: entry.modelData.id !== backend.generatingChat; onTriggered: rail.deleteRequested(entry.modelData.id) }
                 }
                 TapHandler { acceptedButtons: Qt.RightButton; onTapped: actions.popup() }
             }
             footer: WorkspaceButton {
                 visible: backend.hasMoreChats
-                enabled: !backend.busy
+                enabled: !backend.navigating
                 text: qsTr("More conversations")
                 onClicked: backend.loadMoreChats()
             }

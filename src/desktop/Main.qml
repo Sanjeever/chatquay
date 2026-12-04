@@ -88,12 +88,12 @@ ApplicationWindow {
     Timer { id: highlightTimer; interval: 2000; onTriggered: win.highlightedSequence = -1 }
     Shortcut {
         sequence: "Ctrl+K"
-        enabled: !backend.busy && !searchDialog.visible
+        enabled: !backend.navigating && !searchDialog.visible
         onActivated: searchDialog.open()
     }
     Shortcut {
         sequences: [StandardKey.New]
-        enabled: !backend.busy
+        enabled: !backend.navigating
         onActivated: {
             backend.newChat();
         }
@@ -168,7 +168,7 @@ ApplicationWindow {
                 anchors { top: header.bottom; bottom: dock.top; left: parent.left; right: parent.right }
                 ColumnLayout {
                     anchors.centerIn: parent
-                    visible: thread.count === 0 && !backend.busy
+                    visible: thread.count === 0 && !backend.navigating
                     spacing: 12
                     Harbor { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 3 }
                     Label {
@@ -220,7 +220,7 @@ ApplicationWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: backend.hasOlder
                             text: qsTr("Load earlier messages")
-                            enabled: !backend.busy
+                            enabled: !backend.navigating
                             onClicked: { win.following = false; backend.older() }
                         }
                     }
@@ -240,7 +240,7 @@ ApplicationWindow {
                     footer: WorkspaceButton {
                         visible: backend.hasNewer
                         height: visible ? implicitHeight : 0
-                        enabled: !backend.busy
+                        enabled: !backend.navigating
                         text: qsTr("Load later messages")
                         onClicked: backend.newer()
                     }
@@ -256,7 +256,7 @@ ApplicationWindow {
                 WorkspaceButton {
                     Layout.alignment: Qt.AlignHCenter
                     visible: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
-                    enabled: !backend.busy
+                    enabled: !backend.navigating
                     text: qsTr("Jump to latest")
                     onClicked: backend.latest()
                 }
