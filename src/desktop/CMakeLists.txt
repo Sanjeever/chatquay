@@ -46,7 +46,8 @@ elseif(WIN32)
     qt_add_resources(ChatQuay window_icon PREFIX / FILES assets/chatquay.ico)
 endif()
 target_link_libraries(ChatQuay PRIVATE chatquay_ui chatquay_uiplugin)
-qt_add_translations(ChatQuay TS_FILES i18n/zh_CN.ts RESOURCE_PREFIX /i18n)
+qt_add_translations(ChatQuay SOURCE_TARGETS ChatQuay chatquay_ui chatquay_core
+    TS_FILES i18n/zh_CN.ts RESOURCE_PREFIX /i18n)
 get_filename_component(qt_target_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
 find_path(qt_catalogs qtbase_zh_CN.qm HINTS "${qt_target_prefix}/translations"
     "${qt_target_prefix}/share/qt/translations" "${qt_target_prefix}/share/qt6/translations"
