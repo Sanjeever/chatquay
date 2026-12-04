@@ -321,14 +321,23 @@ ApplicationWindow {
     }
     Sheet {
         id: rename
+        objectName: "renameDialog"
         anchors.centerIn: parent
+        width: Math.min(400, win.width - 40)
         modal: true
         title: qsTr("Rename conversation")
         standardButtons: Dialog.Save | Dialog.Cancel
-        TextField {
+        contentItem: TextField {
             id: titleInput
-            width: 310
+            objectName: "renameInput"
+            Accessible.name: rename.title
             maximumLength: 200
+            onAccepted: if (text.trim().length && !backend.navigating) rename.accept()
+        }
+        Binding {
+            target: rename.standardButton(Dialog.Save)
+            property: "enabled"
+            value: titleInput.text.trim().length > 0 && !backend.navigating
         }
         onAccepted: backend.renameChat(titleInput.text, win.renameId)
     }

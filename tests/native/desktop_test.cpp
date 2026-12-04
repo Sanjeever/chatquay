@@ -442,6 +442,36 @@ private slots:
             QCOMPARE(renderer.codeAt(view, cursor.selectionStart()), entry.second);
         }
     }
+    void renameConversation() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        Workspace w(path);
+        const auto id = w.db.createChat();
+        w.renameChat(id, "Original");
+        Controller c(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        c.open();
+        QTRY_COMPARE(c.current().value("id").toString(), id);
+        QVERIFY(QMetaObject::invokeMethod(win, "renameConversation", Q_ARG(QVariant, id),
+                                          Q_ARG(QVariant, QStringLiteral("Original"))));
+        auto *dialog = win->findChild<QObject *>("renameDialog");
+        auto *field = win->findChild<QQuickItem *>("renameInput");
+        QVERIFY(dialog && field);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(field->hasActiveFocus());
+        QCOMPARE(field->property("selectedText").toString(), "Original");
+        QCOMPARE(field->width(), dialog->property("availableWidth").toReal());
+        field->setProperty("text", "  ");
+        QTest::keyClick(win, Qt::Key_Return);
+        QVERIFY(dialog->property("opened").toBool());
+        field->setProperty("text", "  会议纪要  ");
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_COMPARE(c.current().value("title").toString(), QStringLiteral("会议纪要"));
+    }
     void onboardingAndConversationDrafts() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));
