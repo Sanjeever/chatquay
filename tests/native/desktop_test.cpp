@@ -1,5 +1,6 @@
 #include "controller.h"
 #include "markdown.h"
+#include "richblocks.h"
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExtensionPlugin>
@@ -33,6 +34,46 @@ static QList<QQuickItem *> items(QQuickItem *root, const QString &name) {
 class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
+    void renderEquations() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit { width: 480; font.pixelSize: 16 }", {});
+        std::unique_ptr<QObject> edit(component.create());
+        QVERIFY(edit);
+        auto *view = edit->property("textDocument").value<QQuickTextDocument *>();
+        Markdown renderer;
+        const QString matrix = R"($$\begin{pmatrix}a & b \\ c & d\end{pmatrix}$$)";
+        const QString source = R"(中文 $x^2$ and $\frac{1}{\sqrt{2}}$. Price $100 and $200. )"
+                               R"(\$5 and `$code$`.)" "\n\n" + matrix +
+                               "\n\n" + R"($$\sum_{i=1}^{n} i$$)" "\n\n" "```cpp\n\"$literal$\"\n```";
+        auto parsed = richBlocks(source.toUtf8());
+        QCOMPARE(parsed.size(), 4);
+        drawRichBlocks(parsed, view->textDocument()->defaultFont(), false, 2);
+        for (const auto &part : parsed)
+            QVERIFY2(!part.image.isNull(), qPrintable(part.expression));
+        renderer.render(view, source, false, 480, 2);
+        auto *doc = view->textDocument();
+        QTRY_VERIFY2_WITH_TIMEOUT(doc->toPlainText().count(QChar::ObjectReplacementCharacter) == 4,
+                                  qPrintable(doc->toPlainText()), 4000);
+        QVERIFY(doc->toPlainText().contains("Price $100 and $200."));
+        QVERIFY(doc->toPlainText().contains("$code$"));
+        QVERIFY(doc->toPlainText().contains("$literal$"));
+        QStringList originals;
+        for (auto b = doc->begin(); b.isValid(); b = b.next()) {
+            for (auto it = b.begin(); !it.atEnd(); ++it) {
+                const auto f = it.fragment();
+                if (!f.charFormat().isImageFormat()) continue;
+                const auto format = f.charFormat().toImageFormat();
+                originals.append(renderer.renderedSourceAt(view, f.position()));
+                const auto image = doc->resource(QTextDocument::ImageResource, QUrl(format.name())).value<QImage>();
+                QCOMPARE(image.devicePixelRatio(), 2.);
+                QVERIFY(format.width() > 5 && format.height() > 8);
+                QVERIFY(!image.isNull());
+            }
+        }
+        QVERIFY(originals.contains(matrix));
+        QVERIFY(originals.contains("$x^2$"));
+    }
     void copyCodeBlocks() {
         QQmlEngine engine;
         QQmlComponent component(&engine);

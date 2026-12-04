@@ -10,4 +10,6 @@ For binary redistribution using open-source Qt, retain the applicable notices an
 
 macOS Keychain and Windows Credential Manager are operating-system services. Compiler runtimes retain the terms of their respective toolchains.
 
+ChatQuay uses [MD4C 0.5.2](https://github.com/mity/md4c/tree/release-0.5.2) by Martin Mitáš (MIT) to locate math in Markdown source. Its MIT notice is included in the distribution. Background rendering uses Qt Concurrent under the same Qt licensing terms described above.
+
 Formula rendering dynamically links JKQTMathText and JKQTCommon by Jan W. Krieger, under LGPL-2.1-or-later. The embedded XITS fonts are distributed under the SIL Open Font License 1.1. Their license texts and copyright notices are installed alongside this file. [Corresponding library and font sources](https://github.com/jkriege2/JKQtPlotter/tree/b8cc2909f2498f7bb3ee1830151b3dc71bcf6375). These libraries also use Qt Widgets and Qt XML.

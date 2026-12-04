@@ -228,6 +228,10 @@
 <context>
     <name>MessageView</name>
     <message>
+        <source>Copy source</source>
+        <translation>复制源码</translation>
+    </message>
+    <message>
         <source>Assistant</source>
         <translation>助手</translation>
     </message>

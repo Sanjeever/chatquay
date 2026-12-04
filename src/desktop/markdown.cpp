@@ -1,4 +1,9 @@
 #include "markdown.h"
+#include "richblocks.h"
+#include <QtConcurrentRun>
+#include <QFutureWatcher>
+#include <QPointer>
+#include <QThreadPool>
 #include <QFontDatabase>
 #include <QImage>
 #include <QRegularExpression>
@@ -38,14 +43,16 @@ public:
     explicit MessageDocument(QObject *parent) : QTextDocument(parent), colors(this) {}
     CodeColors colors;
     QString source;
+    QString liveText;
+    QHash<QUrl, QImage> images;
 
 protected:
-    QVariant loadResource(int, const QUrl &) override { return QImage(); }
+    QVariant loadResource(int type, const QUrl &url) override {
+        return type == ImageResource ? images.value(url) : QImage();
+    }
 };
 
-void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark) {
-    if (!view)
-        return;
+static MessageDocument *document(QQuickTextDocument *view) {
     auto doc = dynamic_cast<MessageDocument *>(view->textDocument());
     if (!doc) {
         doc = new MessageDocument(view);
@@ -54,6 +61,10 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
         doc->setDocumentMargin(0);
         view->setTextDocument(doc);
     }
+    return doc;
+}
+
+static void formatDocument(MessageDocument *doc, const QString &source, bool dark) {
     doc->colors.dark = dark;
     doc->source = source;
     doc->setLayoutEnabled(false);
@@ -83,6 +94,117 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
     }
     cursor.endEditBlock();
     doc->setLayoutEnabled(true);
+}
+void Markdown::pause() {
+    ++revision;
+    pending = {};
+}
+
+void Markdown::appendLive(QQuickTextDocument *view, const QString &source) {
+    if (!view) return;
+    auto *doc = document(view);
+    if (!source.startsWith(doc->liveText)) {
+        pause();
+        doc->clear();
+        doc->liveText.clear();
+    }
+    QTextCursor cursor(doc);
+    cursor.movePosition(QTextCursor::End);
+    cursor.insertText(source.mid(doc->liveText.size()), QTextCharFormat());
+    doc->liveText = source;
+}
+
+void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark, qreal width, qreal dpr, bool live) {
+    if (!view) return;
+    auto *doc = document(view);
+    const auto utf8 = source.toUtf8();
+    auto blocks = richBlocks(utf8);
+    if (live && blocks.isEmpty()) return;
+    const auto version = ++revision;
+    pending = {};
+    if (!live) {
+        doc->liveText.clear();
+        doc->images.clear();
+        formatDocument(doc, source, dark);
+    }
+    if (blocks.isEmpty()) return;
+    auto start = [this, version, doc = QPointer<MessageDocument>(doc), utf8, blocks = std::move(blocks),
+                  dark, width, dpr, live]() mutable {
+        if (!doc) return;
+        working = true;
+        auto *watch = new QFutureWatcher<QList<RichBlock>>(this);
+        connect(watch, &QFutureWatcherBase::finished, this, [=, this] {
+            if (doc && version == revision) {
+                const auto ready = watch->result();
+                const auto prefix = QUuid::createUuid().toString(QUuid::Id128);
+                QByteArray markdown;
+                qsizetype end = 0;
+                QHash<QString, QString> originals;
+                doc->images.clear();
+                for (const auto &block : ready) {
+                    if (block.image.isNull()) continue;
+                    const auto url = "chatquay-render:" + prefix + QString::number(block.start);
+                    originals.insert(url, QString::fromUtf8(utf8.sliced(block.start, block.end - block.start)));
+                    doc->images.insert(QUrl(url), block.image);
+                    markdown += QByteArrayView(utf8).sliced(end, block.start - end);
+                    if (block.kind != RichBlock::InlineMath) markdown += "\n\n";
+                    markdown += "![rendered](" + url.toLatin1() + ")";
+                    if (block.kind != RichBlock::InlineMath) markdown += "\n\n";
+                    end = block.end;
+                }
+                if (!live) markdown += QByteArrayView(utf8).sliced(end);
+                if (!originals.isEmpty()) {
+                    formatDocument(doc, QString::fromUtf8(markdown), dark);
+                    doc->setLayoutEnabled(false);
+                    for (auto b = doc->begin(); b.isValid(); b = b.next()) {
+                        for (auto it = b.begin(); !it.atEnd(); ++it) {
+                            const auto fragment = it.fragment();
+                            if (!fragment.charFormat().isImageFormat()) continue;
+                            auto image = fragment.charFormat().toImageFormat();
+                            if (!originals.contains(image.name())) continue;
+                            const auto size = doc->images.value(QUrl(image.name())).deviceIndependentSize();
+                            const qreal scale = qMin(1., qMax(1., width) / size.width());
+                            image.setWidth(size.width() * scale);
+                            image.setHeight(size.height() * scale);
+                            image.setVerticalAlignment(QTextCharFormat::AlignMiddle);
+                            image.setProperty(QTextFormat::ImageAltText, originals.value(image.name()));
+                            QTextCursor c(doc);
+                            c.setPosition(fragment.position());
+                            c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+                            c.setCharFormat(image);
+                        }
+                    }
+                    if (live) {
+                        QTextCursor tail(doc);
+                        tail.movePosition(QTextCursor::End);
+                        tail.insertText(doc->liveText.mid(QString::fromUtf8(utf8.first(end)).size()), QTextCharFormat());
+                    }
+                    doc->setLayoutEnabled(true);
+                }
+            }
+            watch->deleteLater();
+            working = false;
+            if (auto next = std::exchange(pending, {})) next();
+        });
+        static QThreadPool pool;
+        pool.setMaxThreadCount(1);
+        watch->setFuture(QtConcurrent::run(&pool, [blocks = std::move(blocks), font = doc->defaultFont(), dark, dpr]() mutable {
+            drawRichBlocks(blocks, font, dark, qBound(1., dpr, 3.));
+            return blocks;
+        }));
+    };
+    if (working) pending = std::move(start);
+    else start();
+}
+
+QString Markdown::renderedSourceAt(QQuickTextDocument *view, int position) const {
+    auto *doc = view ? dynamic_cast<MessageDocument *>(view->textDocument()) : nullptr;
+    if (!doc || doc->images.isEmpty() || position < 0 || position >= doc->characterCount()) return {};
+    QTextCursor c(doc);
+    if (doc->characterAt(position) == QChar::ObjectReplacementCharacter) ++position;
+    c.setPosition(position);
+    const auto format = c.charFormat().toImageFormat();
+    return doc->images.contains(QUrl(format.name())) ? format.property(QTextFormat::ImageAltText).toString() : QString{};
 }
 bool Markdown::isCodePosition(QQuickTextDocument *view, int position) const {
     return view && position >= 0 && codeBlock(view->textDocument()->findBlock(position));

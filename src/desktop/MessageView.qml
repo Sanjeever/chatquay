@@ -129,7 +129,7 @@ FocusScope {
         Loader {
             visible: row.body.length > 0
             Layout.fillWidth: true
-            sourceComponent: row.streaming || row.keepPlain || row.author !== 2 ? plain : formatted
+            sourceComponent: row.author === 2 ? formatted : plain
             Component {
                 id: plain
                 TextEdit {
@@ -166,6 +166,34 @@ FocusScope {
                     font.pixelSize: 15
                     property string markdown: row.body
                     property bool dark: Theme.dark
+                    readonly property bool live: row.streaming || row.keepPlain
+                    readonly property real renderScale: Screen.devicePixelRatio
+                    property bool initialized: false
+                    property int seen: 0
+                    function paintReply() {
+                        renderer.render(textDocument, markdown, dark, width - rightPadding, renderScale, live)
+                    }
+                    function updateReply() {
+                        if (!initialized) return
+                        if (live) {
+                            renderer.appendLive(textDocument, markdown)
+                            const delta = markdown.slice(Math.max(0, seen - 2))
+                            if (row.following && /[$\x60~]/.test(delta) && !settle.running) settle.start()
+                        } else paintReply()
+                        seen = markdown.length
+                    }
+                    Timer {
+                        id: settle
+                        interval: 120
+                        onTriggered: if (!formattedText.live || row.following) formattedText.paintReply()
+                    }
+                    Connections {
+                        target: row
+                        function onFollowingChanged() {
+                            if (row.following && formattedText.live) settle.restart()
+                            else if (formattedText.live) renderer.pause()
+                        }
+                    }
                     Markdown {
                         id: renderer
                     }
@@ -173,24 +201,27 @@ FocusScope {
                     readonly property int codePosition: codeHover.hovered
                         ? positionAt(codeHover.point.position.x, codeHover.point.position.y)
                         : cursorPosition
+                    readonly property string objectSource: renderer.renderedSourceAt(textDocument, codePosition)
                     WorkspaceButton {
                         id: copyCode
                         objectName: "copyCodeButton"
                         anchors.right: parent.right
                         readonly property int position: formattedText.codePosition
                         visible: (codeHover.hovered || formattedText.activeFocus || activeFocus || hovered)
-                                 && renderer.isCodePosition(formattedText.textDocument, position)
+                                 && (formattedText.objectSource.length > 0 || renderer.isCodePosition(formattedText.textDocument, position))
                         y: visible ? Math.min(Math.max(0, formattedText.height - height),
                                               formattedText.positionToRectangle(position).y) : 0
                         implicitHeight: 24
                         glyphSize: 14
                         glyph: "copy"
-                        hint: qsTr("Copy code block")
+                        hint: formattedText.objectSource ? qsTr("Copy source") : qsTr("Copy code block")
                         foreground: Theme.muted
-                        onClicked: backend.copyText(renderer.codeAt(formattedText.textDocument, position))
+                        onClicked: backend.copyText(formattedText.objectSource || renderer.codeAt(formattedText.textDocument, position))
                     }
                     function openCodeMenu(position) {
-                        codeMenu.code = renderer.codeAt(textDocument, position)
+                        const original = renderer.renderedSourceAt(textDocument, position)
+                        codeMenu.rendered = !!original
+                        codeMenu.code = original || renderer.codeAt(textDocument, position)
                         if (codeMenu.code.length > 0) codeMenu.popup()
                     }
                     TapHandler {
@@ -201,13 +232,15 @@ FocusScope {
                     Menu {
                         id: codeMenu
                         property string code
-                        MenuItem { text: qsTr("Copy code block"); onTriggered: backend.copyText(codeMenu.code) }
+                        property bool rendered
+                        MenuItem { text: codeMenu.rendered ? qsTr("Copy source") : qsTr("Copy code block"); onTriggered: backend.copyText(codeMenu.code) }
                     }
-                    Component.onCompleted: renderer.render(textDocument, markdown, dark)
-                    onMarkdownChanged: if (renderer)
-                        renderer.render(textDocument, markdown, dark)
-                    onDarkChanged: if (renderer)
-                        renderer.render(textDocument, markdown, dark)
+                    Component.onCompleted: { initialized = true; updateReply() }
+                    onMarkdownChanged: updateReply()
+                    onLiveChanged: updateReply()
+                    onDarkChanged: if (initialized) settle.restart()
+                    onWidthChanged: if (initialized && /[$]|mermaid/i.test(markdown)) settle.restart()
+                    onRenderScaleChanged: if (initialized) settle.restart()
                     onLinkActivated: link => backend.openLink(link)
                 }
             }

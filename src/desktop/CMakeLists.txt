@@ -1,4 +1,13 @@
-qt_add_library(chatquay_ui STATIC controller.cpp messagemodel.cpp)
+include(FetchContent)
+FetchContent_Declare(md4c
+    URL https://codeload.github.com/mity/md4c/tar.gz/729e6b8b320caa96328968ab27d7db2235e4fb47
+    URL_HASH SHA256=bec8b1e6006873c23a06693be41399628f811bc084ed3dde35fe40957a97fa26
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE SOURCE_SUBDIR disabled)
+FetchContent_MakeAvailable(md4c)
+qt_add_library(chatquay_ui STATIC controller.cpp messagemodel.cpp richblocks.cpp "${md4c_SOURCE_DIR}/src/md4c.c")
+target_include_directories(chatquay_ui PRIVATE "${md4c_SOURCE_DIR}/src")
+find_package(Qt6 REQUIRED COMPONENTS Concurrent)
+target_link_libraries(chatquay_ui PRIVATE Qt6::Concurrent)
 set_source_files_properties(Errors.qml Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(chatquay_ui URI ChatQuay VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ChatQuay
@@ -39,6 +48,7 @@ else()
 endif()
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.md DESTINATION ${notice_dir})
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/licenses DESTINATION ${notice_dir})
+install(FILES "${md4c_SOURCE_DIR}/LICENSE.md" DESTINATION "${notice_dir}/licenses" RENAME MD4C-MIT.md)
 include(${PROJECT_SOURCE_DIR}/cmake/MathText.cmake)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Xml)
 chatquay_add_mathtext()
