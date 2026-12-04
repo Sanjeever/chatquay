@@ -8,7 +8,7 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 - QML calls the controller. Keep database, file and network access off the GUI thread. Queue bounded pages and incremental text updates. Preserve cancellation and partial answers.
 - Preserve historical SQLite migration IDs, foreign keys, sequence ordering, UTC ticks, content JSON and settings keys. Follow existing migration conventions and verify against older data.
 - Store secrets in macOS Keychain or Windows Credential Manager using the established targets and encodings. Keep keys, request bodies, tool output and conversations out of diagnostics.
-- Require HTTPS for remote endpoints. Use local-only HTTP for loopback. Refuse credential-bearing redirects. Keep native Markdown resource loading restricted. Open HTTP(S) links through explicit user actions.
+- Accept HTTP and HTTPS for user-configured provider endpoints on any host. Refuse credential-bearing redirects. Keep native Markdown resource loading restricted. Open HTTP(S) links through explicit user actions.
 - Launch only the configured MCP executable and arguments for a user-initiated generation. Keep tool calls bounded and execute them in the core.
 - English is the initial UI language. Use qsTr and maintain the zh_CN.ts catalog. Write English identifiers, comments and commit messages. Keep bilingual user documentation aligned.
 

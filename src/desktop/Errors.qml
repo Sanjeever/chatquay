@@ -15,7 +15,7 @@ QtObject {
         case "Network request failed":
             return qsTr("Network request failed.");
         case "Invalid provider URL":
-            return qsTr("Use an HTTPS endpoint, or HTTP on localhost.");
+            return qsTr("Enter a valid HTTP or HTTPS endpoint.");
         case "Invalid generation parameter":
             return qsTr("Check the numeric generation settings.");
         case "Unsupported database migration history":

@@ -16,8 +16,12 @@ private slots:
     void endpoints() {
         QCOMPARE(endpoint("https://example.org/v1/responses", Api::Responses, true).path(), "/v1/models");
         QCOMPARE(endpoint("http://[::1]:8080/v1", Api::Chat).path(), "/v1/chat/completions");
+        const QString lan = "http://192.168.10.165:8080/v1/chat/completions";
+        QCOMPARE(endpoint(lan, Api::Chat), QUrl(lan));
+        QCOMPARE(endpoint(lan, Api::Chat, true), QUrl("http://192.168.10.165:8080/v1/models"));
+        QCOMPARE(endpoint("http://example.org/v1", Api::Responses), QUrl("http://example.org/v1/responses"));
         for (auto u :
-             {"http://example.org", "https://a@host", "file:///etc", "https://ok/?k=v", "https://ok/#x"})
+             {"http:///v1", "http://a@host", "ftp://example.org/v1", "file:///etc", "https://ok/?k=v", "https://ok/#x"})
             QVERIFY_THROWS_EXCEPTION(std::runtime_error, endpoint(u, Api::Chat));
         QVERIFY(!Transport::request(Api::Chat, QUrl(), {}).hasRawHeader("Authorization"));
     }

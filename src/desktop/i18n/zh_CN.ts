@@ -71,8 +71,8 @@
         <translation>网络请求失败。</translation>
     </message>
     <message>
-        <source>Use an HTTPS endpoint, or HTTP on localhost.</source>
-        <translation>请使用 HTTPS 端点，本机服务可使用 HTTP。</translation>
+        <source>Enter a valid HTTP or HTTPS endpoint.</source>
+        <translation>请输入有效的 HTTP 或 HTTPS 端点。</translation>
     </message>
     <message>
         <source>Check the numeric generation settings.</source>

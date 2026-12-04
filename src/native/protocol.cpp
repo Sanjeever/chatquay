@@ -1,5 +1,4 @@
 #include "protocol.h"
-#include <QHostAddress>
 #include <QJsonDocument>
 #include <limits>
 namespace cq {
@@ -16,11 +15,8 @@ Api apiFor(const QString &type) {
 }
 QUrl endpoint(const QString &base, Api api, bool models) {
     QUrl url(base.trimmed(), QUrl::StrictMode);
-    auto host = url.host();
-    if (!url.isValid() || host.isEmpty() || url.authority().contains('@') || url.hasQuery() ||
-        url.hasFragment() ||
-        (url.scheme() != "https" &&
-         !(url.scheme() == "http" && (host == "localhost" || QHostAddress(host).isLoopback()))))
+    if (!url.isValid() || url.host().isEmpty() || url.authority().contains('@') || url.hasQuery() ||
+        url.hasFragment() || (url.scheme() != "https" && url.scheme() != "http"))
         throw std::runtime_error("Invalid provider URL");
     auto path = url.path();
     while (path.endsWith('/'))
