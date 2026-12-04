@@ -42,10 +42,14 @@ Controller::Controller(QString path, SecretReader readSecret)
     : path(std::move(path)), readSecret(std::move(readSecret)) {
     worker.setMaxThreadCount(1);
     worker.setExpiryTimeout(-1);
+    titleWorker.setMaxThreadCount(1);
 }
 Controller::~Controller() {
     cancelled = true;
+    closing = true;
     replyWorker.waitForDone();
+    titleWorker.clear();
+    titleWorker.waitForDone();
     worker.start([this] { workspace.reset(); });
     worker.waitForDone();
 }
@@ -261,6 +265,7 @@ void Controller::renameChat(QString title, QString id) {
         id = current;
     run([=, this](Workspace &w) {
         w.renameChat(id, title);
+        pendingTitles.remove(id);
         refresh(w, current, false);
     });
 }
@@ -371,14 +376,16 @@ void Controller::send(QString text, QVariantList files, QString provider, QStrin
             auto parts = composeDraft(text, files);
             if (parts.isEmpty() && !regenerate && (!retainedParts || retainedParts->isEmpty()))
                 throw std::runtime_error("Message is empty");
-            auto chat = w.prepareTurn(id, provider, modelId, assistant, parts, replaceFrom, retainedParts);
+            ConversationTitle title;
+            auto chat = w.prepareTurn(id, provider, modelId, assistant, parts, replaceFrom, retainedParts, &title);
+            if (!title.messageId.isEmpty()) pendingTitles.insert(id, title.messageId);
             refresh(w, id);
-            post([this, chat, regenerate] {
+            post([this, chat, regenerate, title = std::move(title)]() mutable {
                 replyStarted = true;
                 restoreReply();
                 emit acceptedTurn(!regenerate);
                 emit jumpToLatest();
-                stream(chat);
+                stream(chat, std::move(title));
             });
         },
         true);
@@ -389,10 +396,11 @@ void Controller::restoreReply() {
         model.delta(liveText, liveThought);
     }
 }
-void Controller::stream(Row chat) {
+void Controller::stream(Row chat, ConversationTitle title) {
     const QString id = chat.value("id").toString();
-    replyWorker.start([this, chat, id] {
+    replyWorker.start([this, chat, id, title = std::move(title)]() mutable {
         QString error;
+        bool completed = false;
         try {
             Workspace w(path);
             QTimer frame;
@@ -418,8 +426,9 @@ void Controller::stream(Row chat) {
                 pendingThought += r;
                 if (!frame.isActive())
                     frame.start();
-            });
+            }, title);
             flush();
+            completed = true;
         } catch (const Stopped &) {
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
@@ -430,6 +439,40 @@ void Controller::stream(Row chat) {
                 replyErrors.insert(id, error);
             replyFinished = true;
             finishReply();
+        });
+        if (title.messageId.isEmpty()) return;
+        if (!completed || cancelled || closing || !titleSlots.tryAcquire()) {
+            finishTitle(id, std::move(title), {});
+            return;
+        }
+        titleWorker.start([this, id, request = std::move(title)]() mutable {
+            QSemaphoreReleaser slot(titleSlots);
+            QString result;
+            try {
+                result = request.generate(closing);
+            } catch (const Stopped &) {
+            } catch (const std::exception &e) {
+                recordFailure(path, QStringLiteral("Conversation title: ") + QString::fromUtf8(e.what()));
+            }
+            finishTitle(id, std::move(request), std::move(result));
+        });
+    });
+}
+void Controller::finishTitle(QString id, ConversationTitle request, QString title) {
+    worker.start([this, id, request = std::move(request), title = std::move(title)] {
+        if (pendingTitles.value(id) != request.messageId) return;
+        pendingTitles.remove(id);
+        try {
+            if (!workspace->applyTitle(id, request, title)) return;
+        } catch (const std::exception &e) {
+            recordFailure(path, QString::fromUtf8(e.what()));
+            return;
+        }
+        post([this, id, title] {
+            if (selected.value("id") == id) selected["title"] = title;
+            for (auto &row : state.chats)
+                if (row.value("id") == id) row["title"] = title;
+            emit stateChanged();
         });
     });
 }

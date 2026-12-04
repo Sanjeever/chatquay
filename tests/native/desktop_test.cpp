@@ -465,6 +465,8 @@ private slots:
         QTRY_VERIFY(field->hasActiveFocus());
         QCOMPARE(field->property("selectedText").toString(), "Original");
         QCOMPARE(field->width(), dialog->property("availableWidth").toReal());
+        const auto screenshot = qEnvironmentVariable("CHATQUAY_TEST_RENAME_SCREENSHOT");
+        if (!screenshot.isEmpty()) QVERIFY(win->grabWindow().save(screenshot));
         field->setProperty("text", "  ");
         QTest::keyClick(win, Qt::Key_Return);
         QVERIFY(dialog->property("opened").toBool());
@@ -868,6 +870,8 @@ private slots:
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         QList<QJsonObject> requests;
+        QJsonObject titleRequest;
+        QPointer<QTcpSocket> titleSocket;
         QPointer<QTcpSocket> pending;
         connect(&server, &QTcpServer::newConnection, this, [&] {
             auto *socket = server.nextPendingConnection();
@@ -879,9 +883,15 @@ private slots:
                 auto body = QJsonDocument::fromJson(buffer.sliced(boundary + 4));
                 if (!body.isObject())
                     return;
-                requests.append(body.object());
                 socket->write(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+                if (!body.object().contains("tools") && body.object().value("messages").toArray().first()
+                        .toObject().value("role") == "system") {
+                    titleRequest = body.object();
+                    titleSocket = socket;
+                    return;
+                }
+                requests.append(body.object());
                 if (requests.size() == 1)
                     socket->write(
                         "data: "
@@ -955,6 +965,14 @@ private slots:
         QTRY_VERIFY(!c.busy());
         QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
         QCOMPARE(requests.size(), 2);
+        QTRY_VERIFY(titleSocket);
+        QCOMPARE(c.current().value("title").toString(), QStringLiteral("What time is it?"));
+        titleSocket->write("data: {\"choices\":[{\"delta\":{\"content\":\"Current time\"}}]}\n\ndata: [DONE]\n\n");
+        titleSocket->disconnectFromHost();
+        QTRY_COMPARE(c.current().value("title").toString(), QStringLiteral("Current time"));
+        const auto titleInput = titleRequest.value("messages").toArray().last().toObject().value("content").toString();
+        QVERIFY(titleInput.contains("What time is it?") && titleInput.contains("partial"));
+        QVERIFY(!titleInput.contains("dropped document") && !titleInput.contains("data:image"));
         const auto sentParts = compact(requests.first().value("messages").toArray());
         QVERIFY(sentParts.contains("data:image/png;base64,"));
         QVERIFY(sentParts.contains("dropped document"));

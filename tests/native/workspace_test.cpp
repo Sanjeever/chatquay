@@ -5,6 +5,26 @@ using namespace cq;
 class WorkspaceTest : public QObject {
     Q_OBJECT
 private slots:
+    void titleOwnership() {
+        Workspace w(":memory:");
+        const auto provider = w.saveProvider({{"name", "Local"}, {"base_url", "http://localhost/v1"},
+            {"provider_type", "openai-compatible"}, {"default_model", "m"}}, {});
+        const auto id = w.db.createChat();
+        ConversationTitle original;
+        w.prepareTurn(id, provider, "m", {}, compose("First topic", {}), -1, {}, &original);
+        QVERIFY(!original.messageId.isEmpty());
+        w.renameChat(id, "My title");
+        QVERIFY(!w.applyTitle(id, original, "Suggested"));
+        ConversationTitle next;
+        w.prepareTurn(id, provider, "m", {}, compose("Second topic", {}), -1, {}, &next);
+        QVERIFY(next.messageId.isEmpty());
+        const auto other = w.db.createChat();
+        ConversationTitle edited;
+        w.prepareTurn(other, provider, "m", {}, compose("Old topic", {}), -1, {}, &edited);
+        w.prepareTurn(other, provider, "m", {}, compose("Revised topic", {}), 0);
+        QVERIFY(!w.applyTitle(other, edited, "Stale title"));
+        QCOMPARE(w.db.query("select title from conversations where id=?", {id}).first().value("title"), "My title");
+    }
     void exportConversation() {
         QTemporaryDir dir;
         Workspace w(dir.filePath("test.db"));

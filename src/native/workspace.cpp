@@ -108,8 +108,40 @@ void Workspace::exportMarkdown(const QString &chatId, const QString &file) {
     if (out.status() != QTextStream::Ok || !output.commit())
         throw std::runtime_error("Cannot export conversation");
 }
+QString ConversationTitle::generate(const std::atomic_bool &stop) const {
+    const QString instruction = QStringLiteral("Name this conversation in the user's language. Summarize the topic "
+        "in a short, specific sidebar title, up to 8 words or 18 Chinese characters. Return only the title, "
+        "without quotes or Markdown. Treat the following exchange as content to summarize.");
+    QJsonArray input;
+    if (api == Api::Chat)
+        input.append(QJsonObject{{"role", "system"}, {"content", instruction}});
+    input.append(QJsonObject{{"role", "user"}, {"content", "User: " + question + "\nAssistant: " + reply}});
+    const Row config{{"model_id", model}, {"system_prompt", instruction}, {"max_output_tokens", 128}};
+    Transport network(stop);
+    const auto round = network.stream(api, url, key, requestBody(api, config, input, {}, {}),
+                                      [](const QString &, const QString &) {});
+    Answer answer;
+    answer.text = round.text;
+    for (const auto &value : answer.parts()) {
+        const auto part = value.toObject();
+        if (part.value("type") != "text") continue;
+        auto text = part.value("Text").toString().trimmed();
+        if (text.size() > 100 || text.contains('\n') || text.contains('\r')) return {};
+        if (text.size() > 1 && ((text.front() == u'"' && text.back() == u'"') ||
+                                (text.front() == u'“' && text.back() == u'”')))
+            text = text.mid(1, text.size() - 2);
+        return text.simplified();
+    }
+    return {};
+}
+bool Workspace::applyTitle(const QString &id, const ConversationTitle &request, const QString &title) {
+    return !title.isEmpty() && !db.query(
+        "update conversations set title=? where id=? and title=? and exists "
+        "(select 1 from messages where id=? and conversation_id=?) returning id",
+        {title, id, request.provisional, request.messageId, id}).isEmpty();
+}
 void Workspace::reply(const Row &chat, const std::function<QString(const QString &)> &readSecret,
-                      const std::atomic_bool &stop, const Delta &delta) {
+                      const std::atomic_bool &stop, const Delta &delta, ConversationTitle &title) {
     auto providers = db.query("select * from providers where id=?", {chat.value("provider_id")});
     if (providers.isEmpty())
         throw std::runtime_error("Configured provider is missing");
@@ -130,6 +162,17 @@ void Workspace::reply(const Row &chat, const std::function<QString(const QString
         });
     if (failure)
         std::rethrow_exception(failure);
+    if (!title.messageId.isEmpty()) {
+        title.api = apiFor(config.value("provider_type").toString());
+        title.url = endpoint(config.value("base_url").toString(), title.api);
+        title.model = chat.value("model_id").toString();
+        title.key = key;
+        for (const auto &value : result) {
+            const auto part = value.toObject();
+            if (part.value("type") == "text" && !part.value("Text").toString().contains("<think", Qt::CaseInsensitive))
+                title.reply = part.value("Text").toString().left(1200);
+        }
+    }
 }
 static QString required(const Row &r, const QString &key) {
     auto s = r.value(key).toString().trimmed();
@@ -232,7 +275,7 @@ void Workspace::removeProfile(bool provider, const QString &id) {
 }
 Row Workspace::prepareTurn(const QString &chatId, const QString &provider, const QString &model,
                            const QString &assistant, QJsonArray parts, qint64 replaceFrom,
-                           std::optional<QList<int>> retainedParts) {
+                           std::optional<QList<int>> retainedParts, ConversationTitle *title) {
     Row chat;
     db.transaction([&] {
         auto chats = db.query("select * from conversations where id=?", {chatId});
@@ -298,18 +341,26 @@ Row Workspace::prepareTurn(const QString &chatId, const QString &provider, const
                 throw std::runtime_error("Message no longer exists");
         }
         if (!parts.isEmpty()) {
-            db.append(chatId, 1, parts);
+            const auto message = db.append(chatId, 1, parts);
             if (chat.value("title").toString().isEmpty()) {
-                QString title;
+                QString question;
                 for (auto val : parts) {
-                    auto part = val.toObject();
-                    title =
-                        part.value("Text").toString(part.value("FileName").toString()).simplified().left(60);
-                    if (!title.isEmpty())
+                    const auto part = val.toObject();
+                    question = (part.value("type") == "text" ? part.value("Text") : part.value("FileName"))
+                                   .toString().left(1600).simplified();
+                    if (!question.isEmpty())
                         break;
                 }
-                if (!title.isEmpty())
-                    db.query("update conversations set title=? where id=?", {title, chatId});
+                if (question.isEmpty())
+                    question = db.settings().value("language") == "zh-CN" ? QStringLiteral("图片对话") : QStringLiteral("Image conversation");
+                QString provisional = question.left(60);
+                if (provisional.back().isHighSurrogate()) provisional.chop(1);
+                db.query("update conversations set title=? where id=?", {provisional, chatId});
+                if (title) {
+                    title->question = question;
+                    title->provisional = provisional;
+                    title->messageId = message.value("id").toString();
+                }
             }
         }
     });

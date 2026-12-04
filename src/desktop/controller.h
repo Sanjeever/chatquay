@@ -3,6 +3,7 @@
 #include "workspace.h"
 #include "secrets.h"
 #include <QThreadPool>
+#include <QSemaphore>
 #include <memory>
 
 class Controller : public QObject {
@@ -83,7 +84,8 @@ signals:
 private:
     using Task = std::function<void(cq::Workspace &)>;
     void run(Task task, bool preparingReply = false);
-    void stream(cq::Row chat);
+    void stream(cq::Row chat, cq::ConversationTitle title);
+    void finishTitle(QString id, cq::ConversationTitle request, QString title);
     void restoreReply();
     void finishReply();
     void refresh(cq::Workspace &w, QString id, bool reload = true);
@@ -94,6 +96,11 @@ private:
     SecretReader readSecret;
     QThreadPool worker;
     QThreadPool replyWorker;
+    QThreadPool titleWorker;
+    QSemaphore titleSlots{8};
+    std::atomic_bool closing = false;
+    // Accessed only by the workspace worker. A manual rename revokes the pending title.
+    QHash<QString, QString> pendingTitles;
     std::unique_ptr<cq::Workspace> workspace;
     std::atomic_bool cancelled = false;
     cq::WorkspaceState state;
