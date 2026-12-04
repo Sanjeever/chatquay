@@ -47,7 +47,7 @@ elseif(WIN32)
 endif()
 target_link_libraries(ChatQuay PRIVATE chatquay_ui chatquay_uiplugin)
 qt_add_translations(ChatQuay SOURCE_TARGETS ChatQuay chatquay_ui chatquay_core
-    TS_FILES i18n/zh_CN.ts RESOURCE_PREFIX /i18n)
+    TS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/i18n/zh_CN.ts" RESOURCE_PREFIX /i18n)
 get_filename_component(qt_target_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
 find_path(qt_catalogs qtbase_zh_CN.qm HINTS "${qt_target_prefix}/translations"
     "${qt_target_prefix}/share/qt/translations" "${qt_target_prefix}/share/qt6/translations"
@@ -93,7 +93,8 @@ if(NOT CMAKE_CROSSCOMPILING)
         set(deploy_options DEPLOY_TOOL_OPTIONS -no-plugins -codesign=-)
         foreach(plugin IN LISTS mac_plugins)
             get_filename_component(group "${plugin}" DIRECTORY)
-            install(FILES "${qt_data_root}/plugins/${plugin}" DESTINATION "ChatQuay.app/Contents/PlugIns/${group}")
+            file(REAL_PATH "${qt_data_root}/plugins/${plugin}" plugin_file)
+            install(FILES "${plugin_file}" DESTINATION "ChatQuay.app/Contents/PlugIns/${group}")
             list(APPEND deploy_options "-executable=ChatQuay.app/Contents/PlugIns/${plugin}")
         endforeach()
     endif()
