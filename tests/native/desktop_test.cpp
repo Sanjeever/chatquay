@@ -19,6 +19,7 @@
 #include <QFontDatabase>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QPropertyAnimation>
 #include <QtTest>
 Q_IMPORT_QML_PLUGIN(ChatQuayPlugin)
 using namespace cq;
@@ -242,6 +243,116 @@ private slots:
         renderer.render(view, "old reply", false);
         renderer.appendLive(view, "new reply");
         QCOMPARE(view->textDocument()->toPlainText(), "new reply");
+    }
+    void scrollDiagramHistory() {
+        QFile fixture(QFINDTESTDATA("mermaid-gallery.md"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly | QIODevice::Text));
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        {
+            Workspace w(path);
+            const auto id = w.db.createChat();
+            w.db.append(id, 1, compose("Show equations", {}));
+            w.db.append(id, 2, compose(QStringLiteral("### Equation\n\nA formula $x^2 + y^2$.\n\n").repeated(32), {}));
+            w.db.append(id, 1, compose("Show diagrams", {}));
+            w.db.append(id, 2, compose(QString::fromUtf8(fixture.readAll()), {}));
+        }
+        Controller c(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        c.open();
+        auto *list = win->findChild<QQuickItem *>("messageList");
+        auto *bar = win->findChild<QQuickItem *>("messageScrollBar");
+        QVERIFY(list && bar);
+        const auto galleryReady = [&] {
+            for (auto *item : items(list, "formattedMessage")) {
+                auto *doc = item->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+                if (doc->toPlainText().count(QChar::ObjectReplacementCharacter) == 12
+                    && item->height() > 3 * list->height() && item->mapToItem(list, QPointF{}).y() < -list->height())
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(galleryReady(), 15000);
+        QPointer<QQuickItem> gallery;
+        for (auto *item : items(list, "formattedMessage")) {
+            auto *doc = item->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+            if (doc->toPlainText().count(QChar::ObjectReplacementCharacter) == 12) gallery = item;
+        }
+        QVERIFY(gallery);
+        QTRY_COMPARE(list->property("measureIndex").toInt(), 4);
+        QTRY_VERIFY(list->property("atYEnd").toBool());
+        const auto extent = list->property("contentHeight").toReal();
+        const auto thumbSize = bar->property("visualSize").toReal();
+        const auto bottom = list->property("contentY").toReal();
+        const auto center = list->mapToScene(list->boundingRect().center());
+        for (int i = 0; i < 6; ++i) {
+            QTest::wheelEvent(win, center, QPoint(0, 120));
+            QTest::qWait(40);
+            const auto current = list->property("contentHeight").toReal();
+            QVERIFY2(qAbs(current - extent) < 2, qPrintable(QString("Wheel changed extent from %1 to %2").arg(extent).arg(current)));
+        }
+        QTRY_VERIFY(list->property("contentY").toReal() < bottom - 50);
+        const auto thumbCenter = [&] {
+            return bar->mapToScene({bar->width() / 2, bar->height() *
+                (bar->property("visualPosition").toReal() + bar->property("visualSize").toReal() / 2)}).toPoint();
+        };
+        const auto start = thumbCenter();
+        QTest::mouseMove(win, start);
+        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, start);
+        QVERIFY2(bar->property("pressed").toBool(), qPrintable(QString("thumb %1,%2 height %3 position %4 size %5")
+            .arg(start.x()).arg(start.y()).arg(bar->height()).arg(bar->property("visualPosition").toReal()).arg(bar->property("visualSize").toReal())));
+        for (const qreal fraction : {0.70, 0.40, 0.03, 0.30, 0.65, 0.97}) {
+            const auto p = bar->mapToScene({bar->width() / 2, bar->height() * fraction}).toPoint();
+            QTest::mouseMove(win, p);
+            QTest::qWait(120);
+            const auto actual = list->property("contentHeight").toReal();
+            QVERIFY(qAbs(bar->property("visualSize").toReal() - thumbSize) < 0.001);
+            QVERIFY2(qAbs(actual - extent) < 2, qPrintable(QString("At %1, extent changed from %2 to %3")
+                .arg(fraction).arg(extent).arg(actual)));
+            const auto position = list->property("contentY").toReal() / (actual - list->height());
+            QVERIFY2(qAbs(position - fraction) < 0.1, qPrintable(QString("Dragged to %1, reached %2").arg(fraction).arg(position)));
+            const auto screen = win->grabWindow().convertToFormat(QImage::Format_RGB32);
+            const QRect area = list->mapRectToScene(list->boundingRect()).adjusted(4, 4, -20, -48).toRect();
+            const qreal scale = screen.devicePixelRatio();
+            int ink = 0;
+            for (int y = area.top() * scale; y < area.bottom() * scale; y += 2)
+                for (int x = area.left() * scale; x < area.right() * scale; x += 2)
+                    if (qGray(screen.pixel(x, y)) < 160) ++ink;
+            QVERIFY2(ink > 20, qPrintable(QString("Blank viewport at %1").arg(position)));
+        }
+        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, thumbCenter());
+        QVERIFY2(gallery, "Scrolling back across the preceding reply rebuilt the diagram gallery");
+        if (qEnvironmentVariableIsSet("CHATQUAY_TEST_FRAME_TIMING")) {
+            win->setProperty("following", false);
+            QElapsedTimer clock;
+            clock.start();
+            QList<qint64> intervals;
+            qint64 previous = 0;
+            const auto connection = connect(win, &QQuickWindow::frameSwapped, win, [&] {
+                const auto now = clock.nsecsElapsed();
+                if (previous) intervals.append(now - previous);
+                previous = now;
+            }, Qt::QueuedConnection);
+            QPropertyAnimation scroll(list, "contentY");
+            scroll.setStartValue(bottom);
+            scroll.setKeyValueAt(0.5, 0.);
+            scroll.setEndValue(bottom);
+            scroll.setDuration(2000);
+            QEventLoop loop;
+            connect(&scroll, &QPropertyAnimation::finished, &loop, &QEventLoop::quit);
+            scroll.start();
+            loop.exec();
+            disconnect(connection);
+            QVERIFY(intervals.size() >= 2);
+            std::sort(intervals.begin(), intervals.end());
+            qInfo() << "scroll frames" << intervals.size() << "p50/p95/max ms"
+                    << intervals[intervals.size()/2] / 1e6 << intervals[intervals.size()*95/100] / 1e6
+                    << intervals.last() / 1e6;
+        }
     }
     void richReplyScene() {
         QTemporaryDir dir;
@@ -483,6 +594,7 @@ private slots:
         QVERIFY(!c.hasNewer());
         auto thread = win->findChild<QQuickItem *>("messageList");
         QVERIFY(thread);
+        QTRY_COMPARE(thread->property("measureIndex").toInt(), thread->property("count").toInt());
         QTRY_VERIFY2_WITH_TIMEOUT(thread->property("atYEnd").toBool(),
             qPrintable(QString("following=%1 y=%2 origin=%3 height=%4 content=%5")
                 .arg(win->property("following").toBool()).arg(thread->property("contentY").toDouble())
@@ -520,7 +632,10 @@ private slots:
         QTRY_VERIFY(copy->isVisible());
         QGuiApplication::clipboard()->clear();
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, buttonCenter);
-        QCOMPARE(QGuiApplication::clipboard()->text(), "const int tokens = 42;");
+        QVERIFY2(QGuiApplication::clipboard()->text() == "const int tokens = 42;",
+                 qPrintable(QString("Copy button at %1,%2 moved to y=%3, visible=%4, code position=%5, expected=%6")
+                    .arg(buttonCenter.x()).arg(buttonCenter.y()).arg(copy->mapToScene(copy->boundingRect().center()).y())
+                    .arg(copy->isVisible()).arg(copy->property("position").toInt()).arg(codePosition)));
         auto settings = win->findChild<QObject *>("settingsDialog");
         QVERIFY(settings);
         QVERIFY(QMetaObject::invokeMethod(settings, "open"));
@@ -705,11 +820,11 @@ private slots:
         auto *list = root->findChild<QQuickItem *>("messageList");
         QTRY_VERIFY(list->property("atYEnd").toBool());
         root->setProperty("following", false);
-        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, 0), Q_ARG(int, 0)));
-        QVERIFY(QMetaObject::invokeMethod(list, "forceLayout"));
+        QVERIFY(QMetaObject::invokeMethod(list, "showMessage", Q_ARG(int, 0), Q_ARG(bool, false)));
         QTRY_VERIFY(!list->property("atYEnd").toBool());
         QQuickItem *firstRow = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, firstRow), Q_ARG(int, 0)));
+        for (auto *slot : items(list, "messageSlot"))
+            if (slot->property("index").toInt() == 0) firstRow = slot;
         QVERIFY(firstRow);
         const auto anchor = firstRow->mapToItem(list, QPointF{}).y();
         QSignalSpy resets(c.messages(), &QAbstractItemModel::modelReset);

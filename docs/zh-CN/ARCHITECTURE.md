@@ -26,6 +26,6 @@ ChatQuay 由两个库和一个桌面入口组成。两个平台使用同一套 C
 
 ## 消息渲染
 
-QML ListView 复用可见区域的消息委托。每页展示最多 32 条，额外读取一条用于判断能否继续翻页。数据持续到达时约每 40 毫秒刷新一次，流式委托追加纯文本。助手回复结束后使用 QTextDocument 的 GitHub Markdown 排版，禁用原始 HTML，资源加载器拦截外部资源。QSyntaxHighlighter 处理围栏代码。用户附加的图片使用限定的光栅格式 data URI，点击 HTTP(S) 链接会打开系统浏览器。
+消息离开视口后释放编辑器，保留实测行高。消息再次进入视口时，编辑器按当前阅读区宽度恢复图文排版，已渲染的图片使用有容量上限的缓存。每页展示最多 32 条，额外读取一条用于判断能否继续翻页。数据持续到达时约每 40 毫秒刷新一次，流式委托追加纯文本。助手回复结束后使用 QTextDocument 的 GitHub Markdown 排版，禁用原始 HTML，资源加载器拦截外部资源。QSyntaxHighlighter 处理围栏代码。用户附加的图片使用限定的光栅格式 data URI，点击 HTTP(S) 链接会打开系统浏览器。
 
 MD4C 从原始 Markdown 中定位已闭合的公式和 Mermaid 围栏。跟随流式回复时，委托可在回复结束前显示已闭合的内容。单个后台线程使用 JKQTMathText 和 XITS 排版公式，使用 Dagre 和 QPainter 绘制基础流程图。其他 Mermaid 图通过标准输入交给随应用打包的 mermaid-rs-renderer 解析和布局。Qt SVG 在单条回复的图片预算内将自包含的 SVG 绘制为位图。文档从内存加载图片，并保留可复制的原始 Markdown。

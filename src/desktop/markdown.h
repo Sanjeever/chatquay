@@ -16,6 +16,7 @@ public:
     Q_INVOKABLE QString renderedSourceAt(QQuickTextDocument *view, int position) const;
 signals:
     void formatted();
+    void layoutReady();
 private:
     quint64 revision = 0;
     std::shared_ptr<int> ticket;

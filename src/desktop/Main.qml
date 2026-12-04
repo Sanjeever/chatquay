@@ -27,15 +27,6 @@ ApplicationWindow {
     property var savedDraft: null
     property var attachments: []
     property bool following: true
-    function scrollToLatest() {
-        if (following && !backend.hasNewer && thread.count) {
-            thread.forceLayout()
-            if (thread.contentHeight + thread.topMargin <= thread.height)
-                thread.positionViewAtBeginning()
-            else
-                thread.positionViewAtEnd()
-        }
-    }
     property var pendingAction
     property int highlightedSequence: -1
     property string renameId
@@ -106,15 +97,14 @@ ApplicationWindow {
         function onJumpToLatest() {
             win.highlightedSequence = -1
             win.following = true;
-            Qt.callLater(win.scrollToLatest)
+            Qt.callLater(thread.scrollToLatest)
         }
         function onLocated(index, sequence) {
             win.following = false
             win.highlightedSequence = sequence
             Qt.callLater(() => {
                 if (win.highlightedSequence === sequence) {
-                    thread.forceLayout()
-                    thread.positionViewAtIndex(index, ListView.Center)
+                    thread.showMessage(index, true)
                 }
             })
             highlightTimer.restart()
@@ -211,56 +201,31 @@ ApplicationWindow {
             }
             Item {
                 anchors { top: header.bottom; bottom: dock.top; left: parent.left; right: parent.right }
-                ListView {
+                MessageHistory {
                     id: thread
-                    objectName: "messageList"
                     anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
                     width: workspace.readingWidth
-                    visible: count > 0
-                    clip: true
-                    layer.enabled: GraphicsInfo.api === GraphicsInfo.Software && contentHeight + topMargin > height
-                    reuseItems: true
-                    spacing: 22
-                    topMargin: 20
-                    model: backend.messages
-                    ScrollBar.vertical: ScrollBar {}
-                    onMovementEnded: win.following = atYEnd
-                    onMovementStarted: win.following = false
-                    onContentHeightChanged: if (win.following) Qt.callLater(win.scrollToLatest)
-                    onHeightChanged: if (win.following) Qt.callLater(win.scrollToLatest)
-                    header: Item {
-                        width: thread.width
-                        height: backend.hasOlder ? 42 : 0
-                        WorkspaceButton {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            visible: backend.hasOlder
-                            text: qsTr("Load earlier messages")
-                            enabled: !backend.navigating
-                            onClicked: { win.following = false; backend.older() }
-                        }
-                    }
-                    delegate: MessageView {
-                        required property int index
-                        width: thread.width
-                        following: win.following
-                        highlighted: sequence === win.highlightedSequence
-                        canAnswer: author === 1 && !backend.hasNewer && index === thread.count - 1 && !backend.generating
-                        onForkRequested: seq => backend.forkChat(seq, qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")))
-                        onAnswerRequested: win.submit(true, -1)
-                        onEditRequested: (seq, value, files) => win.beginEdit(seq, value, files)
-                        onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
-                        onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
-                    }
-                    footer: Item {
-                        width: thread.width
-                        height: later.visible ? later.implicitHeight + 18 : 18
-                        WorkspaceButton {
-                            id: later
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            visible: backend.hasNewer
-                            enabled: !backend.navigating
-                            text: qsTr("Load later messages")
-                            onClicked: backend.newer()
+                    following: win.following
+                    highlightedSequence: win.highlightedSequence
+                    onFollowRequested: enabled => win.following = enabled
+                    onForkRequested: seq => backend.forkChat(seq, qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")))
+                    onAnswerRequested: win.submit(true, -1)
+                    onEditRequested: (seq, value, files) => win.beginEdit(seq, value, files)
+                    onRegenerateRequested: seq => win.confirmAction(qsTr("Regenerate and replace subsequent messages?"), () => win.submit(true, seq))
+                    onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), () => backend.truncate(seq))
+                }
+                WorkspaceButton {
+                    anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }
+                    visible: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
+                    enabled: !backend.navigating
+                    framed: true
+                    text: qsTr("Jump to latest")
+                    onClicked: {
+                        if (backend.hasNewer) backend.latest()
+                        else {
+                            win.highlightedSequence = -1
+                            win.following = true
+                            thread.scrollToLatest()
                         }
                     }
                 }
@@ -272,13 +237,6 @@ ApplicationWindow {
                 anchors.bottomMargin: win.blankChat ? Math.max(20, (workspace.height - height) * 0.54) : 20
                 width: workspace.readingWidth
                 spacing: 8
-                WorkspaceButton {
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
-                    enabled: !backend.navigating
-                    text: qsTr("Jump to latest")
-                    onClicked: backend.latest()
-                }
                 Label {
                     visible: backend.error.length > 0
                     text: Errors.message(backend.error)

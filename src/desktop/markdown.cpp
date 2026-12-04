@@ -6,6 +6,7 @@
 #include <QThreadPool>
 #include <QFontDatabase>
 #include <QImage>
+#include <QCache>
 #include <QRegularExpression>
 #include <QSyntaxHighlighter>
 #include <QTextBlock>
@@ -119,6 +120,55 @@ void Markdown::appendLive(QQuickTextDocument *view, const QString &source) {
     doc->liveText = source;
 }
 
+static bool formatRichDocument(MessageDocument *doc, const QByteArray &utf8, const QList<RichBlock> &ready,
+                               bool dark, qreal width, bool live) {
+    const auto prefix = QUuid::createUuid().toString(QUuid::Id128);
+    QByteArray markdown;
+    qsizetype end = 0;
+    QHash<QString, QString> originals;
+    doc->images.clear();
+    for (const auto &block : ready) {
+        if (block.image.isNull()) continue;
+        const auto url = "chatquay-render:" + prefix + QString::number(block.start);
+        originals.insert(url, QString::fromUtf8(utf8.sliced(block.start, block.end - block.start)));
+        doc->images.insert(QUrl(url), block.image);
+        markdown += QByteArrayView(utf8).sliced(end, block.start - end);
+        if (block.kind != RichBlock::InlineMath) markdown += "\n\n";
+        markdown += "![rendered](" + url.toLatin1() + ")";
+        if (block.kind != RichBlock::InlineMath) markdown += "\n\n";
+        end = block.end;
+    }
+    if (!live) markdown += QByteArrayView(utf8).sliced(end);
+    if (!originals.isEmpty()) {
+        formatDocument(doc, QString::fromUtf8(markdown), dark);
+        for (auto b = doc->begin(); b.isValid(); b = b.next()) {
+            for (auto it = b.begin(); !it.atEnd(); ++it) {
+                const auto fragment = it.fragment();
+                if (!fragment.charFormat().isImageFormat()) continue;
+                auto image = fragment.charFormat().toImageFormat();
+                if (!originals.contains(image.name())) continue;
+                const auto size = doc->images.value(QUrl(image.name())).deviceIndependentSize();
+                const qreal scale = qMin(1., qMax(1., width) / size.width());
+                image.setWidth(size.width() * scale);
+                image.setHeight(size.height() * scale);
+                image.setVerticalAlignment(QTextCharFormat::AlignMiddle);
+                image.setProperty(QTextFormat::ImageAltText, originals.value(image.name()));
+                QTextCursor c(doc);
+                c.setPosition(fragment.position());
+                c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+                c.setCharFormat(image);
+            }
+        }
+        if (live) {
+            QTextCursor tail(doc);
+            tail.movePosition(QTextCursor::End);
+            tail.insertText(doc->liveText.mid(QString::fromUtf8(utf8.first(end)).size()), QTextCharFormat());
+        }
+        return true;
+    }
+    return false;
+}
+
 void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark, qreal width, qreal dpr, bool live) {
     if (!view) return;
     auto *doc = document(view);
@@ -127,71 +177,52 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
     if (live && blocks.isEmpty()) return;
     pause();
     const auto version = revision;
+    // Recreate visible editors from finished blocks without waiting for the worker.
+    static QCache<QString, QList<RichBlock>> finishedReplies(24 * 1024);
+    QString cacheKey;
     if (!live) {
         const bool retain = !doc->live && !doc->images.isEmpty() && doc->requestedText == source;
         doc->live = false;
         doc->liveText.clear();
         doc->requestedText = source;
+        if (!blocks.isEmpty()) {
+            cacheKey = QString::number(dpr) + '/' + QString::number(dark) + '/' + doc->defaultFont().key() + '/' + source;
+            if (const auto hit = finishedReplies.object(cacheKey)) {
+                formatRichDocument(doc, utf8, *hit, dark, width, false);
+                emit formatted();
+                emit layoutReady();
+                return;
+            }
+        }
         if (!retain) {
             doc->images.clear();
             formatDocument(doc, source, dark);
             emit formatted();
         }
     }
-    if (blocks.isEmpty()) return;
+    if (blocks.isEmpty()) {
+        emit layoutReady();
+        return;
+    }
     ticket = std::make_shared<int>(0);
     auto start = [this, version, doc = QPointer<MessageDocument>(doc), utf8, blocks = std::move(blocks),
-                  dark, width, dpr, live]() mutable {
+                  dark, width, dpr, live, cacheKey]() mutable {
         if (!doc) return;
         working = true;
         auto *watch = new QFutureWatcher<QList<RichBlock>>(this);
         connect(watch, &QFutureWatcherBase::finished, this, [=, this] {
             if (doc && version == revision) {
                 const auto ready = watch->result();
-                const auto prefix = QUuid::createUuid().toString(QUuid::Id128);
-                QByteArray markdown;
-                qsizetype end = 0;
-                QHash<QString, QString> originals;
-                doc->images.clear();
-                for (const auto &block : ready) {
-                    if (block.image.isNull()) continue;
-                    const auto url = "chatquay-render:" + prefix + QString::number(block.start);
-                    originals.insert(url, QString::fromUtf8(utf8.sliced(block.start, block.end - block.start)));
-                    doc->images.insert(QUrl(url), block.image);
-                    markdown += QByteArrayView(utf8).sliced(end, block.start - end);
-                    if (block.kind != RichBlock::InlineMath) markdown += "\n\n";
-                    markdown += "![rendered](" + url.toLatin1() + ")";
-                    if (block.kind != RichBlock::InlineMath) markdown += "\n\n";
-                    end = block.end;
-                }
-                if (!live) markdown += QByteArrayView(utf8).sliced(end);
-                if (!originals.isEmpty()) {
-                    formatDocument(doc, QString::fromUtf8(markdown), dark);
-                    for (auto b = doc->begin(); b.isValid(); b = b.next()) {
-                        for (auto it = b.begin(); !it.atEnd(); ++it) {
-                            const auto fragment = it.fragment();
-                            if (!fragment.charFormat().isImageFormat()) continue;
-                            auto image = fragment.charFormat().toImageFormat();
-                            if (!originals.contains(image.name())) continue;
-                            const auto size = doc->images.value(QUrl(image.name())).deviceIndependentSize();
-                            const qreal scale = qMin(1., qMax(1., width) / size.width());
-                            image.setWidth(size.width() * scale);
-                            image.setHeight(size.height() * scale);
-                            image.setVerticalAlignment(QTextCharFormat::AlignMiddle);
-                            image.setProperty(QTextFormat::ImageAltText, originals.value(image.name()));
-                            QTextCursor c(doc);
-                            c.setPosition(fragment.position());
-                            c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
-                            c.setCharFormat(image);
-                        }
-                    }
-                    if (live) {
-                        QTextCursor tail(doc);
-                        tail.movePosition(QTextCursor::End);
-                        tail.insertText(doc->liveText.mid(QString::fromUtf8(utf8.first(end)).size()), QTextCharFormat());
+                if (formatRichDocument(doc, utf8, ready, dark, width, live)) {
+                    if (!live) {
+                        qsizetype bytes = cacheKey.size() * 2;
+                        for (const auto &block : ready)
+                            bytes += block.image.sizeInBytes() + block.expression.size() * 2 + sizeof(RichBlock);
+                        finishedReplies.insert(cacheKey, new QList<RichBlock>(ready), 1 + bytes / 1024);
                     }
                     emit formatted();
                 }
+                emit layoutReady();
             }
             watch->deleteLater();
             working = false;

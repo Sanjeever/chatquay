@@ -25,6 +25,10 @@ FocusScope {
     }
     onStreamingChanged: keepPlain = streaming && !following
     property bool canAnswer
+    readonly property bool layoutReady: author !== 2 || !body || streaming || keepPlain
+                                        || (bodyLoader.item && bodyLoader.item.ready)
+    property alias reasoningExpanded: reasoning.checked
+    property alias toolsExpanded: tools.checked
     signal editRequested(int seq, string value, var files)
     signal regenerateRequested(int seq)
     signal deleteRequested(int seq)
@@ -32,15 +36,15 @@ FocusScope {
     signal answerRequested()
     readonly property bool outgoing: author === 1
     implicitHeight: column.implicitHeight + (outgoing ? 16 : 0)
+    function measureHeight() {
+        if (bodyLoader.item) bodyLoader.item.ensurePolished()
+        column.ensurePolished()
+        return Math.ceil(implicitHeight)
+    }
     TextMetrics {
         id: measure
         text: row.outgoing && row.body.length < 100 ? row.body : ""
         font.pixelSize: 15
-    }
-    ListView.onPooled: {
-        keepPlain = false;
-        reasoning.checked = false;
-        tools.checked = false;
     }
     Rectangle {
         anchors.fill: parent
@@ -127,6 +131,7 @@ FocusScope {
             color: Theme.muted
         }
         Loader {
+            id: bodyLoader
             visible: row.body.length > 0
             Layout.fillWidth: true
             sourceComponent: row.author === 2 ? formatted : plain
@@ -158,10 +163,15 @@ FocusScope {
                     property bool dark: Theme.dark
                     readonly property bool live: row.streaming || row.keepPlain
                     readonly property real renderScale: Screen.devicePixelRatio
+                    readonly property real readingWidth: row.width - rightPadding
                     property bool initialized: false
+                    property bool layoutComplete: false
+                    readonly property bool ready: layoutComplete && !settle.running
                     property int seen: 0
                     function paintReply() {
-                        renderer.render(textDocument, markdown, dark, width - rightPadding, renderScale, live)
+                        layoutComplete = false
+                        if (readingWidth > 0)
+                            renderer.render(textDocument, markdown, dark, readingWidth, renderScale, live)
                     }
                     function updateReply() {
                         if (!initialized) return
@@ -187,6 +197,7 @@ FocusScope {
                     Markdown {
                         id: renderer
                         onFormatted: formattedText.refreshCopyTarget()
+                        onLayoutReady: formattedText.layoutComplete = true
                     }
                     HoverHandler { id: codeHover }
                     readonly property int codePosition: codeHover.hovered
@@ -232,7 +243,11 @@ FocusScope {
                     onMarkdownChanged: updateReply()
                     onLiveChanged: updateReply()
                     onDarkChanged: if (initialized) settle.restart()
-                    onWidthChanged: if (initialized && /[$]|mermaid|\\\[/i.test(markdown)) settle.restart()
+                    onReadingWidthChanged: {
+                        if (!initialized || readingWidth <= 0) return
+                        if (!layoutComplete && !live) paintReply()
+                        else if (/[$]|mermaid|\\\[/i.test(markdown)) settle.restart()
+                    }
                     onRenderScaleChanged: if (initialized) settle.restart()
                     onLinkActivated: link => backend.openLink(link)
                 }

@@ -185,10 +185,6 @@
         <translation>删除此对话？</translation>
     </message>
     <message>
-        <source>Load earlier messages</source>
-        <translation>加载更早的消息</translation>
-    </message>
-    <message>
         <source>Edit and replace subsequent messages?</source>
         <translation>编辑并替换后续消息？</translation>
     </message>
@@ -205,10 +201,6 @@
         <translation>重命名对话</translation>
     </message>
     <message>
-        <source>Load later messages</source>
-        <translation>加载后续消息</translation>
-    </message>
-    <message>
         <source>Jump to latest</source>
         <translation>回到最新消息</translation>
     </message>
@@ -223,6 +215,17 @@
     <message>
         <source>Markdown files (*.md)</source>
         <translation>Markdown 文件 (*.md)</translation>
+    </message>
+</context>
+<context>
+    <name>MessageHistory</name>
+    <message>
+        <source>Load earlier messages</source>
+        <translation>加载更早的消息</translation>
+    </message>
+    <message>
+        <source>Load later messages</source>
+        <translation>加载后续消息</translation>
     </message>
 </context>
 <context>
