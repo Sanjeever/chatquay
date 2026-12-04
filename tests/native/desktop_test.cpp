@@ -833,6 +833,63 @@ private slots:
         QTRY_VERIFY(!popup->property("visible").toBool());
         QCOMPARE(choice->property("currentIndex").toInt(), 1);
     }
+    void longCodeBlockCopy() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        const QString code = "    value = \"" + QString(180, 'x') + "\"\n    print(value)";
+        Workspace workspace(path);
+        const auto id = workspace.db.createChat();
+        workspace.db.append(id, 2, compose(QStringLiteral("Earlier paragraph.\n\n").repeated(35)
+                                           + "```python\n" + code + "\n```\n\nDone.", {}));
+        Controller controller(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        controller.open();
+        auto *history = win->findChild<QQuickItem *>("messageList");
+        auto *bar = win->findChild<QQuickItem *>("messageScrollBar");
+        QVERIFY(history && bar);
+        for (const int width : {980, 560}) {
+            win->resize(width, 640);
+            if (width == 560) QTRY_COMPARE(history->width(), width - 36);
+            QTRY_COMPARE(history->property("measureIndex").toInt(), 1);
+            QTRY_VERIFY(history->property("atYEnd").toBool());
+            auto *reply = items(history, "formattedMessage").value(0);
+            QVERIFY(reply);
+            auto *doc = reply->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+            auto block = doc->find("value =").block();
+            QVERIFY(block.isValid());
+            QTRY_VERIFY(block.layout()->lineCount() > 1);
+            for (int i = 0; i < block.layout()->lineCount(); ++i) {
+                const auto line = block.layout()->lineAt(i);
+                QVERIFY(line.x() + line.naturalTextWidth() <= reply->width() - reply->property("rightPadding").toReal() + 1);
+            }
+            QRectF line;
+            QVERIFY(QMetaObject::invokeMethod(reply, "positionToRectangle", Q_RETURN_ARG(QRectF, line),
+                                              Q_ARG(int, doc->find("print(value)").selectionStart())));
+            const auto pointer = reply->mapToScene(line.center()).toPoint();
+            QTest::mouseMove(win, pointer);
+            auto *copy = reply->findChild<QQuickItem *>("copyCodeButton");
+            QTRY_VERIFY(copy && copy->isVisible());
+            const auto hit = copy->mapRectToScene(copy->boundingRect());
+            QVERIFY(!bar->mapRectToScene(bar->boundingRect()).intersects(hit));
+            const auto center = hit.center().toPoint();
+            for (int step = 1; step <= 8; ++step)
+                QTest::mouseMove(win, pointer + (center - pointer) * (step / 8.0));
+            QVERIFY2(copy->isVisible() && copy->mapRectToScene(copy->boundingRect()).contains(center),
+                     qPrintable(QString("width=%1 target=(%2,%3), actual=(%4,%5), pointer=(%6,%7), position=%8, visible=%9")
+                         .arg(width).arg(center.x()).arg(center.y()).arg(copy->mapToScene({0, 0}).x())
+                         .arg(copy->mapToScene({0, 0}).y()).arg(pointer.x()).arg(pointer.y())
+                         .arg(copy->property("position").toInt()).arg(copy->isVisible())));
+            QGuiApplication::clipboard()->clear();
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, center);
+            QCOMPARE(QGuiApplication::clipboard()->text(), code);
+            if (auto output = qEnvironmentVariable("CHATQUAY_TEST_CODE_SCREENSHOT"); !output.isEmpty())
+                QVERIFY(win->grabWindow().save(output));
+        }
+    }
     void historyScene() {
         QTemporaryDir dir;
         auto path = dir.filePath("chatquay.db");

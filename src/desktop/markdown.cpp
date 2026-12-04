@@ -82,6 +82,7 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
         format.setTopMargin(block == doc->begin() ? 0 : code || block.textList() ? 2 : 8);
         format.setBottomMargin(format.headingLevel() ? 5 : 0);
         if (code) {
+            format.setNonBreakableLines(false);
             format.setLeftMargin(10);
             format.setBackground(QColor(dark ? "#171717" : "#f5f5f5"));
         }

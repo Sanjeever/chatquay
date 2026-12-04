@@ -66,6 +66,9 @@ Flickable {
     ScrollBar.vertical: ScrollBar {
         id: bar
         objectName: "messageScrollBar"
+        parent: history.parent
+        anchors { top: history.top; bottom: history.bottom; right: parent.right }
+        visible: history.visible && size < 1
         onPressedChanged: {
             history.followRequested(!pressed && history.atYEnd && !backend.hasNewer)
             history.rememberAnchor()

@@ -152,6 +152,8 @@ FocusScope {
             id: bodyLoader
             visible: row.body.length > 0
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: column.width
             sourceComponent: row.author === 2 ? formatted : plain
             Component {
                 id: plain
@@ -173,7 +175,7 @@ FocusScope {
                     objectName: "formattedMessage"
                     palette.link: Theme.accent
                     activeFocusOnTab: true
-                    rightPadding: 34
+                    rightPadding: 38
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
@@ -228,11 +230,22 @@ FocusScope {
                         onLayoutReady: formattedText.layoutComplete = true
                     }
                     HoverHandler { id: codeHover }
-                    readonly property int codePosition: codeHover.hovered
-                        ? positionAt(codeHover.point.position.x, codeHover.point.position.y)
-                        : cursorPosition
+                    property int hoverTarget: -1
+                    readonly property point pointer: codeHover.point.position
+                    function trackPointer() {
+                        // Keep the source under the pointer when crossing into the action gutter.
+                        if (copyCode.visible && pointer.x >= width - rightPadding
+                                && pointer.y >= copyCode.y && pointer.y < copyCode.y + copyCode.height) return
+                        hoverTarget = positionAt(pointer.x, pointer.y)
+                    }
+                    onPointerChanged: trackPointer()
+                    readonly property int codePosition: codeHover.hovered || copyCode.hovered ? hoverTarget : cursorPosition
                     property string objectSource
-                    function refreshCopyTarget() { objectSource = renderer.renderedSourceAt(textDocument, codePosition) }
+                    property bool overCode
+                    function refreshCopyTarget() {
+                        objectSource = renderer.renderedSourceAt(textDocument, codePosition)
+                        overCode = renderer.isCodePosition(textDocument, codePosition)
+                    }
                     onCodePositionChanged: if (initialized) refreshCopyTarget()
                     ChatButton {
                         id: copyCode
@@ -240,10 +253,14 @@ FocusScope {
                         anchors.right: parent.right
                         readonly property int position: formattedText.codePosition
                         visible: (codeHover.hovered || formattedText.activeFocus || activeFocus || hovered)
-                                 && (formattedText.objectSource.length > 0 || renderer.isCodePosition(formattedText.textDocument, position))
-                        y: visible ? Math.min(Math.max(0, formattedText.height - height),
-                                              formattedText.positionToRectangle(position).y) : 0
-                        implicitHeight: 24
+                                 && (formattedText.objectSource.length > 0 || formattedText.overCode)
+                        y: {
+                            if (!visible || position < 0 || position > formattedText.length) return 0
+                            const line = formattedText.positionToRectangle(position)
+                            return Math.max(0, Math.min(formattedText.height - height, line.y + (line.height - height) / 2))
+                        }
+                        implicitHeight: 30
+                        framed: true
                         glyphSize: 14
                         glyph: row.copiedButton === this ? "check" : "copy"
                         hint: formattedText.objectSource ? qsTr("Copy source") : qsTr("Copy code block")
