@@ -133,17 +133,7 @@ FocusScope {
             Component {
                 id: plain
                 TextEdit {
-                    property string content: row.body
-                    property int displayed: 0
-                    function updateText() {
-                        if (row.streaming && content.length >= displayed)
-                            insert(length, content.slice(displayed));
-                        else
-                            text = content;
-                        displayed = content.length;
-                    }
-                    onContentChanged: updateText()
-                    Component.onCompleted: updateText()
+                    text: row.body
                     textFormat: TextEdit.PlainText
                     readOnly: true
                     wrapMode: TextEdit.Wrap
@@ -196,12 +186,15 @@ FocusScope {
                     }
                     Markdown {
                         id: renderer
+                        onFormatted: formattedText.refreshCopyTarget()
                     }
                     HoverHandler { id: codeHover }
                     readonly property int codePosition: codeHover.hovered
                         ? positionAt(codeHover.point.position.x, codeHover.point.position.y)
                         : cursorPosition
-                    readonly property string objectSource: renderer.renderedSourceAt(textDocument, codePosition)
+                    property string objectSource
+                    function refreshCopyTarget() { objectSource = renderer.renderedSourceAt(textDocument, codePosition) }
+                    onCodePositionChanged: if (initialized) refreshCopyTarget()
                     WorkspaceButton {
                         id: copyCode
                         objectName: "copyCodeButton"

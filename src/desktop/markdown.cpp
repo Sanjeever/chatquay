@@ -44,6 +44,8 @@ public:
     CodeColors colors;
     QString source;
     QString liveText;
+    QString requestedText;
+    bool live = false;
     QHash<QUrl, QImage> images;
 
 protected:
@@ -97,16 +99,20 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
 }
 void Markdown::pause() {
     ++revision;
+    ticket.reset();
     pending = {};
 }
 
 void Markdown::appendLive(QQuickTextDocument *view, const QString &source) {
     if (!view) return;
     auto *doc = document(view);
-    if (!source.startsWith(doc->liveText)) {
+    if (!doc->live || !source.startsWith(doc->liveText)) {
         pause();
         doc->clear();
         doc->liveText.clear();
+        doc->requestedText.clear();
+        doc->images.clear();
+        doc->live = true;
     }
     QTextCursor cursor(doc);
     cursor.movePosition(QTextCursor::End);
@@ -120,14 +126,21 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
     const auto utf8 = source.toUtf8();
     auto blocks = richBlocks(utf8);
     if (live && blocks.isEmpty()) return;
-    const auto version = ++revision;
-    pending = {};
+    pause();
+    const auto version = revision;
     if (!live) {
+        const bool retain = !doc->live && !doc->images.isEmpty() && doc->requestedText == source;
+        doc->live = false;
         doc->liveText.clear();
-        doc->images.clear();
-        formatDocument(doc, source, dark);
+        doc->requestedText = source;
+        if (!retain) {
+            doc->images.clear();
+            formatDocument(doc, source, dark);
+            emit formatted();
+        }
     }
     if (blocks.isEmpty()) return;
+    ticket = std::make_shared<int>(0);
     auto start = [this, version, doc = QPointer<MessageDocument>(doc), utf8, blocks = std::move(blocks),
                   dark, width, dpr, live]() mutable {
         if (!doc) return;
@@ -180,6 +193,7 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
                         tail.insertText(doc->liveText.mid(QString::fromUtf8(utf8.first(end)).size()), QTextCharFormat());
                     }
                     doc->setLayoutEnabled(true);
+                    emit formatted();
                 }
             }
             watch->deleteLater();
@@ -188,8 +202,9 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
         });
         static QThreadPool pool;
         pool.setMaxThreadCount(1);
-        watch->setFuture(QtConcurrent::run(&pool, [blocks = std::move(blocks), font = doc->defaultFont(), dark, dpr]() mutable {
-            drawRichBlocks(blocks, font, dark, qBound(1., dpr, 3.));
+        watch->setFuture(QtConcurrent::run(&pool, [blocks = std::move(blocks), font = doc->defaultFont(), dark, dpr,
+                                                   current = std::weak_ptr(ticket)]() mutable {
+            if (!current.expired()) drawRichBlocks(blocks, font, dark, qBound(1., dpr, 3.));
             return blocks;
         }));
     };

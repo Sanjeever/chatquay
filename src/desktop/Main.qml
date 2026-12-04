@@ -30,7 +30,10 @@ ApplicationWindow {
     function scrollToLatest() {
         if (following && !backend.hasNewer && thread.count) {
             thread.forceLayout()
-            thread.positionViewAtEnd()
+            if (thread.contentHeight + thread.topMargin <= thread.height)
+                thread.positionViewAtBeginning()
+            else
+                thread.positionViewAtEnd()
         }
     }
     property var pendingAction
@@ -215,7 +218,7 @@ ApplicationWindow {
                     width: workspace.readingWidth
                     visible: count > 0
                     clip: true
-                    layer.enabled: GraphicsInfo.api === GraphicsInfo.Software
+                    layer.enabled: GraphicsInfo.api === GraphicsInfo.Software && contentHeight + topMargin > height
                     reuseItems: true
                     spacing: 22
                     topMargin: 20
@@ -224,6 +227,7 @@ ApplicationWindow {
                     onMovementEnded: win.following = atYEnd
                     onMovementStarted: win.following = false
                     onContentHeightChanged: if (win.following) Qt.callLater(win.scrollToLatest)
+                    onHeightChanged: if (win.following) Qt.callLater(win.scrollToLatest)
                     header: Item {
                         width: thread.width
                         height: backend.hasOlder ? 42 : 0

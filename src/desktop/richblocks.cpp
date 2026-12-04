@@ -35,8 +35,8 @@ int enterSpan(MD_SPANTYPE type, void *, void *data) {
 int text(MD_TEXTTYPE type, const char *p, MD_SIZE size, void *data) {
     auto &s = *static_cast<Scan *>(data);
     if (type == MD_TEXT_CODE && s.fenceStart >= 0 && s.content.size() <= 16384) {
-        s.content.append(p, qMin<qsizetype>(size, 16385));
         const auto offset = s.offset(p);
+        s.content.append(offset < 0 ? p : s.source.constData() + offset, qMin<qsizetype>(size, 16385));
         if (offset >= 0) s.last = offset + size;
     }
     if (type == MD_TEXT_LATEXMATH && s.dollars && s.content.size() <= 4096) {
@@ -45,7 +45,7 @@ int text(MD_TEXTTYPE type, const char *p, MD_SIZE size, void *data) {
             if (s.first < 0) s.first = offset;
             s.last = offset + size;
         }
-        s.content.append(p, qMin<qsizetype>(size, 4097));
+        s.content.append(offset < 0 ? p : s.source.constData() + offset, qMin<qsizetype>(size, 4097));
     }
     return 0;
 }
@@ -100,6 +100,11 @@ int leaveBlock(MD_BLOCKTYPE type, void *, void *data) {
 }
 
 QImage formula(const RichBlock &block, const QFont &font, bool dark, qreal dpr) {
+    int depth = 0;
+    for (const auto ch : block.expression) {
+        if (ch == '{' && ++depth > 64) return {};
+        if (ch == '}') depth = qMax(0, depth - 1);
+    }
     JKQTMathText math;
     math.useXITS();
     math.setFontColor(dark ? QColor("#edf1ed") : QColor("#202c28"));
@@ -132,11 +137,9 @@ QList<RichBlock> richBlocks(const QByteArray &source) {
     // Hide standalone currency amounts from the math extension, retaining byte offsets.
     for (qsizetype i = 0; i + 1 < input.size(); ++i) {
         if (input[i] != '$' || (i && input[i-1] == '$') || input[i+1] < '0' || input[i+1] > '9') continue;
-        auto end = i + 1;
-        while (end < input.size() && ((input[end] >= '0' && input[end] <= '9') || input[end] == '.' || input[end] == ',')) ++end;
-        while (end < input.size() && (input[end] == ' ' || input[end] == '\t')) ++end;
-        if (end == input.size() || (end > i + 1 && input[end-1] == ' ' &&
-            ((input[end] >= 'A' && input[end] <= 'Z') || (input[end] >= 'a' && input[end] <= 'z') || input[end] == '$')))
+        const auto next = input.indexOf('$', i + 1);
+        if (next < 0 || input[next-1] == ' ' || input[next-1] == '\t' ||
+            QByteArrayView(input).sliced(i, next - i).contains('\n'))
             input[i] = ' ';
     }
     Scan scan{source, input};

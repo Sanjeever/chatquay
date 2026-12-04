@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QTimer>
 #include <QClipboard>
+#include <QFontDatabase>
 #include <QDropEvent>
 #include <QMimeData>
 #include <QtTest>
@@ -35,6 +36,9 @@ class DesktopTest : public QObject {
     Q_OBJECT
 private slots:
     void renderEquations() {
+        const auto prices = richBlocks(QStringLiteral("费用 $100 和 $200，结果 $2 x$").toUtf8());
+        QCOMPARE(prices.size(), 1);
+        QCOMPARE(prices.first().expression, "2 x");
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData("import QtQuick; TextEdit { width: 480; font.pixelSize: 16 }", {});
@@ -96,6 +100,70 @@ private slots:
         const auto unsupported = QStringLiteral("```mermaid\nsequenceDiagram\nAlice->>Bob: Hi\n```");
         renderer.render(view, unsupported, true);
         QVERIFY(view->textDocument()->toPlainText().contains("Alice->>Bob: Hi"));
+    }
+    void streamRichReply() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; TextEdit { width: 480 }", {});
+        std::unique_ptr<QObject> edit(component.create());
+        QVERIFY(edit);
+        auto *view = edit->property("textDocument").value<QQuickTextDocument *>();
+        Markdown renderer;
+        const QString partial = "结果 $x^";
+        renderer.appendLive(view, partial);
+        renderer.render(view, partial, false, 480, 1, true);
+        QCOMPARE(view->textDocument()->toPlainText(), partial);
+        const auto closed = partial + "2$";
+        renderer.appendLive(view, closed);
+        renderer.render(view, closed, false, 480, 1, true);
+        renderer.appendLive(view, closed + " 后续文字");
+        QTRY_COMPARE(view->textDocument()->toPlainText(), QStringLiteral("结果 \ufffc 后续文字"));
+        QCOMPARE(renderer.renderedSourceAt(view, 3), "$x^2$");
+        renderer.render(view, "old reply", false);
+        renderer.appendLive(view, "new reply");
+        QCOMPARE(view->textDocument()->toPlainText(), "new reply");
+    }
+    void richReplyScene() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        {
+            Workspace w(path);
+            const auto id = w.db.createChat();
+            w.db.append(id, 1, compose("写出平方和公式，并画出校验流程。", {}));
+            w.db.append(id, 2, compose(QStringLiteral(
+                "对正整数 $n$，前 $n$ 项平方和为\n\n"
+                R"($$\sum_{i=1}^{n} i^2 = \frac{n(n+1)(2n+1)}{6}$$)"
+                "\n\n```mermaid\nflowchart LR\nA[输入] --> B{有效?}\nB -->|是| C(完成)\nB -->|否| A\n```"), {}));
+        }
+        Controller c(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        c.open();
+        QTRY_VERIFY(!c.busy());
+        QTRY_VERIFY(!items(win->contentItem(), "formattedMessage").isEmpty());
+        auto *reply = items(win->contentItem(), "formattedMessage").first();
+        auto *doc = reply->property("textDocument").value<QQuickTextDocument *>()->textDocument();
+        QTRY_COMPARE(doc->toPlainText().count(QChar::ObjectReplacementCharacter), 4);
+        auto *list = win->findChild<QQuickItem *>("messageList");
+        QVERIFY(list);
+        QTRY_VERIFY(reply->mapToItem(list, QPointF()).y() >= 0);
+        const auto output = qEnvironmentVariable("CHATQUAY_TEST_RICH_SCREENSHOT");
+        if (!output.isEmpty()) {
+            QTest::qWait(200);
+            const auto screen = win->grabWindow();
+            QVERIFY(screen.save(output));
+        }
+        reply->forceActiveFocus(Qt::TabFocusReason);
+        reply->setProperty("cursorPosition", doc->toPlainText().lastIndexOf(QChar::ObjectReplacementCharacter));
+        auto *copy = reply->findChild<QQuickItem *>("copyCodeButton");
+        QVERIFY(copy);
+        QTRY_VERIFY(copy->isVisible());
+        copy->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QVERIFY(QGuiApplication::clipboard()->text().contains("flowchart LR\nA[输入] --> B{有效?}"));
     }
     void copyCodeBlocks() {
         QQmlEngine engine;
@@ -537,6 +605,11 @@ private slots:
 };
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
+    if (const auto font = qEnvironmentVariable("CHATQUAY_TEST_FONT"); !font.isEmpty()) {
+        const auto families = QFontDatabase::applicationFontFamilies(QFontDatabase::addApplicationFont(font));
+        if (families.isEmpty()) return 1;
+        app.setFont(QFont(families.first()));
+    }
     QQuickStyle::setStyle("Fusion");
     DesktopTest test;
     return QTest::qExec(&test, argc, argv);
