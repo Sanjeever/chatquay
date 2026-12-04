@@ -20,7 +20,7 @@ set_source_files_properties(Errors.qml Theme.qml PROPERTIES QT_QML_SINGLETON_TYP
 file(GLOB workspace_icons CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "icons/*.svg")
 qt_add_qml_module(chatquay_ui URI ChatQuay VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ChatQuay
-    RESOURCES ${workspace_icons}
+    RESOURCES ${workspace_icons} fonts/Geist.ttf fonts/GeistMono.ttf
     SOURCES markdown.h markdown.cpp desktopstyle.h desktopstyle.cpp
     QML_FILES Main.qml MessageView.qml MessageHistory.qml SettingsDialog.qml ProfileEditor.qml Errors.qml
         Theme.qml WorkspaceButton.qml Sidebar.qml AssistantSelector.qml ModelSelector.qml Composer.qml

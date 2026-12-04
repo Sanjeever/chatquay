@@ -11,6 +11,7 @@ ApplicationWindow {
     minimumHeight: 520
     visible: true
     title: "ChatQuay"
+    font.family: Theme.sans
     color: Theme.canvas
     readonly property bool compact: width < 900
     property bool sidebarExpanded: true
@@ -328,6 +329,7 @@ ApplicationWindow {
     }
     SettingsDialog {
         id: settings
+        font.family: Qt.application.font.family
         onClosed: composer.focusEditor()
         anchors.centerIn: parent
         width: Math.min(700, win.width - 48)

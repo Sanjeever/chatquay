@@ -8,13 +8,17 @@ QtObject {
     readonly property int sidebarWidth: 232
     readonly property int readingWidth: 760
     readonly property int bodySize: 16
-    readonly property color focusLine: dark ? "#728a81" : "#8caaa0"
-    readonly property color canvas: dark ? "#191c1d" : "#faf9f6"
-    readonly property color sidebar: dark ? "#141717" : "#efefea"
-    readonly property color surface: dark ? "#232728" : "#ffffff"
-    readonly property color line: dark ? "#364144" : "#d9dfd9"
-    readonly property color ink: dark ? "#edf1ed" : "#202c28"
-    readonly property color muted: dark ? "#acb9b5" : "#586861"
-    readonly property color accent: dark ? "#96d8b7" : "#246347"
-    readonly property color danger: dark ? "#ffb1a4" : "#a0392c"
+    readonly property string sans: "Geist"
+    readonly property string mono: "Geist Mono"
+    readonly property color canvas: dark ? "#0a0a0a" : "#ffffff"
+    readonly property color sidebar: dark ? "#111111" : "#fafafa"
+    readonly property color surface: dark ? "#171717" : "#ffffff"
+    readonly property color hover: dark ? "#1f1f1f" : "#f2f2f2"
+    readonly property color pressed: dark ? "#303030" : "#e9e9e9"
+    readonly property color line: dark ? "#2a2a2a" : "#e5e5e5"
+    readonly property color strongLine: dark ? "#545454" : "#a3a3a3"
+    readonly property color ink: dark ? "#ededed" : "#171717"
+    readonly property color muted: dark ? "#a1a1a1" : "#666666"
+    readonly property color accent: dark ? "#52a8ff" : "#0068d6"
+    readonly property color danger: dark ? "#ff8080" : "#c62828"
 }

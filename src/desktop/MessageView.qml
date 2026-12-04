@@ -44,6 +44,7 @@ FocusScope {
     TextMetrics {
         id: measure
         text: row.outgoing && row.body.length < 100 ? row.body : ""
+        font.family: Theme.sans
         font.pixelSize: Theme.bodySize
     }
     Rectangle {
@@ -154,6 +155,7 @@ FocusScope {
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     color: Theme.ink
+                    font.family: Theme.sans
                     font.pixelSize: Theme.bodySize
                 }
             }
@@ -168,6 +170,7 @@ FocusScope {
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
                     color: Theme.ink
+                    font.family: Theme.sans
                     font.pixelSize: Theme.bodySize
                     property string markdown: row.body
                     property bool dark: Theme.dark

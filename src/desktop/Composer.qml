@@ -23,10 +23,10 @@ Rectangle {
     signal removeRequested(int index)
     function focusEditor() { input.forceActiveFocus() }
     implicitHeight: layout.implicitHeight + 28
-    radius: 14
+    radius: 12
     color: Theme.surface
-    border.color: dropZone.containsDrag ? paletteSource.highlight : input.activeFocus ? Theme.focusLine : Theme.line
-    SystemPalette { id: paletteSource }
+    border.color: dropZone.containsDrag || (input.activeFocus && (input.focusReason === Qt.TabFocusReason
+                  || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent : input.activeFocus ? Theme.strongLine : Theme.line
     DropArea {
         id: dropZone
         anchors.fill: parent
@@ -48,7 +48,7 @@ Rectangle {
         RowLayout {
             visible: box.editing
             Layout.fillWidth: true
-            Label { text: qsTr("Editing message"); Layout.fillWidth: true; color: Theme.accent }
+            Label { text: qsTr("Editing message"); Layout.fillWidth: true; color: Theme.muted }
             WorkspaceButton { glyph: "close"; hint: qsTr("Cancel edit"); onClicked: box.clearRequested() }
         }
         Flickable {
@@ -90,6 +90,7 @@ Rectangle {
                 topPadding: 5
                 bottomPadding: 4
                 font.pixelSize: Theme.bodySize
+                font.family: Theme.sans
                 color: Theme.ink
                 placeholderTextColor: Theme.muted
                 wrapMode: TextEdit.Wrap
@@ -151,6 +152,7 @@ Rectangle {
             }
             Text {
                 text: Qt.platform.os === "osx" ? "⌘ Return" : "Ctrl+Enter"
+                font.family: Theme.mono
                 color: Theme.muted
                 font.pixelSize: 12
                 visible: box.width > 600 && backend.providers.length > 0 && !backend.generating && !box.backgroundReply

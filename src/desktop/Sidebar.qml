@@ -44,7 +44,8 @@ Rectangle {
                 implicitWidth: 33
                 implicitHeight: 33
                 radius: 10
-                color: "#274d43"
+                color: "#171717"
+                border.color: Theme.line
                 Image { anchors.centerIn: parent; width: 24; height: 24; source: "icons/brand.svg" }
             }
             Text { text: "ChatQuay"; color: Theme.ink; font.pixelSize: 21; font.weight: Font.DemiBold; font.letterSpacing: -0.8 }

@@ -10,6 +10,8 @@ For binary redistribution using open-source Qt, retain the applicable notices an
 
 macOS Keychain and Windows Credential Manager are operating-system services. Compiler runtimes retain the terms of their respective toolchains.
 
+ChatQuay embeds Geist and Geist Mono from the [Geist 1.8.0 distribution](https://github.com/vercel/geist-font/tree/1.8.0), distributed under the SIL Open Font License 1.1. The upstream copyright and license notices are included in [Geist-OFL.txt](licenses/Geist-OFL.txt) and [Geist-LICENSE.txt](licenses/Geist-LICENSE.txt).
+
 ChatQuay uses [MD4C 0.5.2](https://github.com/mity/md4c/tree/release-0.5.2) by Martin Mitáš (MIT) to locate math in Markdown source. Its MIT notice is included in the distribution. Background rendering uses Qt Concurrent under the same Qt licensing terms described above.
 
 Flowchart layout uses [Dagre 0.8.5](https://github.com/dagrejs/dagre/tree/v0.8.5) and its bundled [Graphlib](https://github.com/dagrejs/graphlib), both copyright 2012–2014 Chris Pettitt, under the MIT license included as Dagre-Graphlib-MIT.txt. The bundle also contains [Lodash](https://github.com/lodash/lodash) modules under the license in licenses/Lodash-MIT.txt.

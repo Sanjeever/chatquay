@@ -1,4 +1,5 @@
 #include "desktopstyle.h"
+#include <QFontDatabase>
 #include <QQuickStyle>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -7,6 +8,8 @@
 #endif
 
 void DesktopStyle::apply() {
+    QFontDatabase::addApplicationFont(":/qt/qml/ChatQuay/fonts/Geist.ttf");
+    QFontDatabase::addApplicationFont(":/qt/qml/ChatQuay/fonts/GeistMono.ttf");
 #ifdef Q_OS_WIN
     QQuickStyle::setStyle("FluentWinUI3");
 #elif defined(Q_OS_MACOS)

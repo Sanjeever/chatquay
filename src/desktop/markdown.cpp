@@ -4,7 +4,6 @@
 #include <QFutureWatcher>
 #include <QPointer>
 #include <QThreadPool>
-#include <QFontDatabase>
 #include <QImage>
 #include <QCache>
 #include <QRegularExpression>
@@ -73,7 +72,6 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
     doc->source = source;
     doc->setIndentWidth(22);
     doc->setMarkdown(source, {QTextDocument::MarkdownDialectGitHub, QTextDocument::MarkdownNoHTML});
-    const auto fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
     QTextCursor cursor(doc);
     cursor.beginEditBlock();
     for (auto block = doc->begin(); block.isValid(); block = block.next()) {
@@ -85,13 +83,13 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
         format.setBottomMargin(format.headingLevel() ? 5 : 0);
         if (code) {
             format.setLeftMargin(10);
-            format.setBackground(QColor(dark ? "#263034" : "#edf1ec"));
+            format.setBackground(QColor(dark ? "#171717" : "#f5f5f5"));
         }
         cursor.setBlockFormat(format);
         if (code && block.length() > 1) {
             cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
             QTextCharFormat monospace;
-            monospace.setFontFamilies({fixed});
+            monospace.setFontFamilies({QStringLiteral("Geist Mono")});
             cursor.mergeCharFormat(monospace);
         }
     }
