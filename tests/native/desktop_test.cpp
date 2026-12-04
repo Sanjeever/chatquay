@@ -591,6 +591,17 @@ private slots:
         QTRY_VERIFY(controller.current().value("id") != first);
         QTRY_VERIFY(composer->hasActiveFocus());
         QCOMPARE(composer->property("text").toString(), QString{});
+
+        win->resize(680, 640);
+        auto *drawer = win->findChild<QObject *>("navigationDrawer");
+        auto *toggle = win->findChild<QQuickItem *>("sidebarToggle");
+        QVERIFY(drawer && toggle);
+        QTRY_VERIFY(win->property("compact").toBool());
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, toggle->mapToScene(toggle->boundingRect().center()).toPoint());
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QVERIFY(!drawer->property("visible").toBool());
     }
     void settingsNavigationAndLanguage() {
         QTemporaryDir dir;

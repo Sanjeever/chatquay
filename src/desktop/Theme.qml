@@ -15,6 +15,8 @@ QtObject {
     readonly property int popupExitDuration: 120
     readonly property int dialogEnterDuration: 200
     readonly property int dialogExitDuration: 160
+    readonly property int drawerEnterDuration: 220
+    readonly property int drawerExitDuration: 175
     readonly property int floatingRadius: 12
     readonly property color canvas: dark ? "#0a0a0a" : "#ffffff"
     readonly property color sidebar: dark ? "#111111" : "#fafafa"

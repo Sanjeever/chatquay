@@ -14,6 +14,9 @@ ApplicationWindow {
     font.family: Theme.sans
     color: Theme.canvas
     readonly property bool compact: width < 900
+    readonly property string searchShortcut: "Ctrl+K"
+    readonly property bool canOpenSearch: !backend.navigating && !searchDialog.visible
+                                         && !settings.visible && !rename.visible && !confirm.visible
     property bool sidebarExpanded: true
     onCompactChanged: if (!compact) navigation.close()
     property var chat: backend.current
@@ -123,8 +126,8 @@ ApplicationWindow {
     }
     Timer { id: highlightTimer; interval: 2000; onTriggered: win.highlightedSequence = -1 }
     Shortcut {
-        sequence: "Ctrl+K"
-        enabled: !backend.navigating && !searchDialog.visible && !settings.visible && !rename.visible && !confirm.visible
+        sequence: win.searchShortcut
+        enabled: win.canOpenSearch && !navigation.visible
         onActivated: searchDialog.open()
     }
     Shortcut {
@@ -162,6 +165,7 @@ ApplicationWindow {
                     spacing: 10
                     ChatButton {
                         id: sidebarToggle
+                        objectName: "sidebarToggle"
                         glyph: "sidebar"
                         hint: qsTr("Toggle sidebar")
                         onClicked: {
@@ -285,10 +289,43 @@ ApplicationWindow {
     }
     Drawer {
         id: navigation
+        objectName: "navigationDrawer"
         width: Theme.sidebarWidth
         height: win.height
         interactive: win.compact
         padding: 0
+        property var pendingAction: null
+        function closeThen(action) {
+            if (!visible) {
+                action()
+                return
+            }
+            pendingAction = action
+            close()
+        }
+        onClosed: {
+            const action = pendingAction
+            pendingAction = null
+            if (action) action()
+        }
+        Shortcut {
+            sequence: win.searchShortcut
+            enabled: navigation.opened && win.canOpenSearch
+            onActivated: navigation.closeThen(() => searchDialog.open())
+        }
+        Overlay.modal: Rectangle { color: Theme.modalScrim }
+        enter: Transition {
+            NumberAnimation {
+                duration: DesktopStyle.animationsEnabled() ? Theme.drawerEnterDuration : 0
+                easing.type: Easing.OutCubic
+            }
+        }
+        exit: Transition {
+            NumberAnimation {
+                duration: DesktopStyle.animationsEnabled() ? Theme.drawerExitDuration : 0
+                easing.type: Easing.OutCubic
+            }
+        }
     }
     Sidebar {
         parent: win.compact ? navigation.contentItem : sidebarSlot
@@ -300,8 +337,8 @@ ApplicationWindow {
             navigation.close()
             if (id !== win.chat.id) backend.selectChat(id)
         }
-        onSettingsRequested: { navigation.close(); settings.open() }
-        onSearchRequested: { navigation.close(); searchDialog.open() }
+        onSettingsRequested: navigation.closeThen(() => settings.open())
+        onSearchRequested: navigation.closeThen(() => searchDialog.open())
         onRenameRequested: (id, title) => win.renameConversation(id, title)
         onDeleteRequested: (id, title) => win.confirmDeleteConversation(id, title)
     }
