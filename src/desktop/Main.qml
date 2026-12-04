@@ -57,7 +57,7 @@ ApplicationWindow {
     }
     function submit(regenerate = false, seq = editing) {
         const send = () => backend.send(regenerate ? "" : composer.text, regenerate ? [] : attachments,
-                                        modelChoice.providerId, modelChoice.modelId, modelChoice.assistantId, seq, regenerate)
+                                        modelChoice.providerId, modelChoice.modelId, assistantChoice.assistantId, seq, regenerate)
         if (!regenerate && seq >= 0 && backend.hasMessagesAfter(seq))
             confirmAction(qsTr("Edit and replace subsequent messages?"), send)
         else send()
@@ -92,6 +92,7 @@ ApplicationWindow {
         target: backend
         function onStateChanged() {
             win.switchDraft()
+            Qt.callLater(assistantChoice.sync)
             Qt.callLater(modelChoice.sync)
         }
         function onJumpToLatest() {
@@ -151,7 +152,7 @@ ApplicationWindow {
                 id: header
                 z: 1
                 anchors { left: parent.left; right: parent.right; top: parent.top }
-                visible: !win.blankChat || backend.providers.length > 0
+                visible: !win.blankChat || backend.providers.length > 0 || backend.assistants.length > 0
                 height: visible ? 54 : 0
                 color: Theme.canvas
                 RowLayout {
@@ -167,8 +168,15 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
+                    AssistantSelector {
+                        id: assistantChoice
+                        chat: win.chat
+                        Layout.preferredWidth: Math.min(implicitWidth, header.width < 620 ? 112 : 172)
+                        visible: modelChoice.visible || backend.assistants.length > 0
+                    }
                     ModelSelector {
                         id: modelChoice
+                        labelWidth: header.width < 620 ? 104 : 220
                         chat: win.chat
                         onForkRequested: (provider, model) => backend.forkChat(-1,
                             qsTr("Branch of %1").arg(win.chat.title || qsTr("New conversation")), provider, model)

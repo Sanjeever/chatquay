@@ -296,6 +296,21 @@
     </message>
 </context>
 <context>
+    <name>AssistantSelector</name>
+    <message>
+        <source>Assistant</source>
+        <translation>助手</translation>
+    </message>
+    <message>
+        <source>Default assistant</source>
+        <translation>默认助手</translation>
+    </message>
+    <message>
+        <source>Saved assistant</source>
+        <translation>已保存的助手</translation>
+    </message>
+</context>
+<context>
     <name>ModelSelector</name>
     <message>
         <source>Continue in a new conversation with</source>
@@ -308,14 +323,6 @@
     <message>
         <source>Conversation model</source>
         <translation>对话模型</translation>
-    </message>
-    <message>
-        <source>Assistant</source>
-        <translation>助手</translation>
-    </message>
-    <message>
-        <source>Default assistant</source>
-        <translation>默认助手</translation>
     </message>
     <message>
         <source>Provider</source>

@@ -6,7 +6,7 @@ WorkspaceButton {
     id: button
     objectName: "modelSelector"
     property var chat
-    property string assistantId: ""
+    property real labelWidth: 220
     property string providerId: ""
     property string modelId: ""
     property var selections: ({})
@@ -15,7 +15,7 @@ WorkspaceButton {
     readonly property bool locked: !!chat.is_configured
     signal forkRequested(string provider, string model)
     enabled: !backend.navigating && (!locked || !backend.busy)
-    text: modelId ? metrics.elidedText(providerName + " · " + modelId, Qt.ElideMiddle, 220) : qsTr("Choose model")
+    text: modelId ? metrics.elidedText(providerName + " · " + modelId, Qt.ElideMiddle, labelWidth) : qsTr("Choose model")
     glyph: "stack"
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
     framed: true
@@ -28,21 +28,21 @@ WorkspaceButton {
         const saved = selections[chat.id]
         const snapshot = locked || !!chat.provider_id
         const s = backend.settings
-        assistantId = snapshot ? chat.assistant_id || "" : s.current_assistant_id || ""
-        const assistant = backend.assistants.find(a => a.id === assistantId)
-        const preferred = snapshot ? chat.provider_id : assistant?.provider_id || s.current_provider_id
-        const p = backend.providers.find(p => p.id === preferred) || backend.providers[0]
+        const assistant = backend.assistants.find(a => a.id === s.current_assistant_id)
+        const preferred = snapshot ? chat.provider_id : s.current_provider_id
+        const p = backend.providers.find(p => p.id === preferred)
+            || backend.providers.find(p => p.id === assistant?.provider_id) || backend.providers[0]
         providerId = locked ? chat.provider_id || "" : p?.id || ""
-        modelId = snapshot ? chat.model_id || "" : assistant?.model || (s.current_provider_id === providerId ? s.current_model : "") || p?.default_model || ""
+        const presetModel = assistant && (!assistant.provider_id || assistant.provider_id === providerId) ? assistant.model : ""
+        modelId = snapshot ? chat.model_id || "" : (s.current_provider_id === providerId ? s.current_model : "") || presetModel || p?.default_model || ""
         if (!locked && saved && backend.providers.some(p => p.id === saved.provider)) {
-            assistantId = saved.assistant
             providerId = saved.provider
             modelId = saved.model
         }
         if (locked) delete selections[chat.id]
     }
     function remember() {
-        selections[chat.id] = { assistant: assistantId, provider: providerId, model: modelId }
+        selections[chat.id] = { provider: providerId, model: modelId }
     }
     function selectModel(p, id) {
         if (locked) {
@@ -101,23 +101,6 @@ WorkspaceButton {
                 color: Theme.ink
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
-            }
-            Label { visible: !button.locked; text: qsTr("Assistant"); color: Theme.muted }
-            Choice {
-                id: assistants
-                visible: !button.locked
-                Layout.fillWidth: true
-                model: [{id: "", name: qsTr("Default assistant")}].concat(Array.from(backend.assistants))
-                textRole: "name"
-                currentIndex: model.findIndex(a => a.id === button.assistantId)
-                onActivated: index => {
-                    const a = model[index]
-                    button.assistantId = a.id
-                    const p = backend.providers.find(p => p.id === a.provider_id)
-                    if (p) button.providerId = p.id
-                    button.modelId = a.model || button.provider?.default_model || ""
-                    button.remember()
-                }
             }
             Field {
                 id: filter

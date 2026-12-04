@@ -32,7 +32,7 @@ The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. F
 ## Chat
 
 1. Write your question and choose **Add provider** in the composer. Your draft is ready to send after saving. To manage existing connections, open **Settings → Providers**. Choose Chat Completions, Responses or Messages and enter an HTTP or HTTPS base URL, model ID and optional API key. The matching full endpoint URL also works.
-2. Open the model selector at the top right of a new conversation to choose its assistant, provider and model. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
+2. At the top right of a new conversation, choose the assistant and model independently. The model selector lists models by provider. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
 3. Send text, UTF-8 documents or PNG, JPEG, WebP and GIF attachments. Replies stream incrementally. Stop keeps the partial answer. The message menu supports copying, editing, regeneration and truncation.
 
 Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. The history list loads the newest 32 messages and fetches older pages on demand.

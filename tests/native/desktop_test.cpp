@@ -538,6 +538,68 @@ private slots:
                      .value("provider_id"),
                  original);
     }
+    void independentAssistantAndModel() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        {
+            Workspace w(path);
+            w.saveProvider({{"name", "Local"}, {"default_model", "first"}, {"models", QStringList{"second"}},
+                            {"base_url", QString("http://127.0.0.1:%1/v1").arg(server.serverPort())},
+                            {"provider_type", "openai-compatible"}}, {});
+            w.saveAssistant({{"id", "writer"}, {"name", "Writer"}, {"model", "preferred"},
+                             {"system_prompt", "Write concisely."}});
+        }
+        Controller c(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &c);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        c.open();
+        auto *assistant = win->findChild<QQuickItem *>("assistantSelector");
+        auto *model = win->findChild<QQuickItem *>("modelSelector");
+        auto *filter = win->findChild<QQuickItem *>("modelQuery");
+        QVERIFY(assistant && model && filter);
+        QTRY_COMPARE(model->property("modelId").toString(), "first");
+        const auto click = [&](QQuickItem *item) {
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        click(assistant);
+        QTest::keyClick(win, Qt::Key_Down);
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_COMPARE(assistant->property("assistantId").toString(), "writer");
+        QCOMPARE(model->property("modelId").toString(), "first");
+        click(model);
+        QTRY_VERIFY(filter->hasActiveFocus());
+        filter->setProperty("text", "second");
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_COMPARE(model->property("modelId").toString(), "second");
+        QCOMPARE(assistant->property("assistantId").toString(), "writer");
+        auto *composer = win->findChild<QQuickItem *>("composer");
+        QVERIFY(composer);
+        composer->setProperty("text", "Hello");
+        composer->forceActiveFocus();
+        QTest::keyClick(win, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *connection = server.nextPendingConnection();
+        QByteArray request;
+        QTRY_VERIFY((request += connection->readAll()).contains("Write concisely.") && request.contains("\"second\""));
+        connection->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+                          "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\ndata: [DONE]\n\n");
+        connection->disconnectFromHost();
+        QTRY_VERIFY(!c.busy());
+        QVERIFY2(c.error().isEmpty(), qPrintable(c.error()));
+        QCOMPARE(c.current().value("assistant_id").toString(), "writer");
+        QCOMPARE(c.current().value("model_id").toString(), "second");
+        QVERIFY(!assistant->isEnabled());
+        c.newChat();
+        QTRY_VERIFY(!c.busy());
+        QTRY_VERIFY(assistant->isEnabled());
+        QCOMPARE(assistant->property("assistantId").toString(), "writer");
+        QCOMPARE(model->property("modelId").toString(), "second");
+    }
     void choicePopup() {
         QQmlEngine engine;
         QQmlComponent component(&engine);
