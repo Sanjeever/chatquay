@@ -34,7 +34,7 @@ Reasoning, tool results and token usage are retained alongside the answer. The n
 
 Assistant replies render `$…$` inline math and display math enclosed in `$$…$$` or `\[…\]` offline, including fractions, roots, sums and matrices. Fenced `mermaid` blocks render flowcharts, sequence, class, state and entity relationship diagrams, Gantt and pie charts, mind maps, Git graphs, user journeys, timelines and quadrant charts. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
 
-- Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text, start a conversation or open settings. Use the arrow keys and Enter to select a result. Use the sidebar row menu to pin, rename or delete a conversation.
+- Press `Ctrl+K` (`⌘K` on macOS) to search conversation titles and message text or run commands such as starting a conversation, toggling the sidebar (`Ctrl+B` / `⌘B`), switching themes or motion preferences, choosing a model, renaming, pinning, exporting Markdown or opening settings (`Ctrl+,` / `⌘,`). Use the arrow keys and Enter to select a result. Use the sidebar row menu to pin, rename or delete a conversation.
 - New conversations initially show an excerpt of your message or the attachment name. After the first reply, a separate background request asks the same model to name the conversation using short excerpts of the exchange. If naming fails, the initial title stays in place. For an existing conversation, choose **Rename → Generate title** to preview a suggestion, edit it, and select **Save**.
 - One reply can run at a time. Browse history, search or prepare another draft with attachments while waiting. Use the active reply button in the composer to return to the conversation and stop generation.
 - Choose another model in the composer of an existing conversation to continue its full history in a new conversation. To branch at an earlier point, choose **New conversation from here** on a message. When branching from a question, click **Answer with selected model**.
@@ -44,7 +44,7 @@ Assistant replies render `$…$` inline math and display math enclosed in `$$…
 
 The time tool works locally. Web search supports Tavily and Brave. Enable a local MCP server by entering its executable and arguments, one per line. A user-initiated generation starts the configured stdio process, discovers its tools and can call them automatically for up to eight rounds. Tool results are available during that generation. Later turns use conversation text and attachments.
 
-English is the initial language. Simplified Chinese and the system, light and dark themes are available in Preferences. A saved language from an earlier installation takes precedence. **Reduce motion** turns off ChatQuay’s interface transitions. ChatQuay also follows the operating system’s motion preference.
+English is the initial language. Simplified Chinese and the system, light and dark themes are available in Preferences, and the sidebar footer includes a quick light/dark theme toggle. A saved language from an earlier installation takes precedence. **Reduce motion** turns off ChatQuay’s interface transitions. ChatQuay also follows the operating system’s motion preference.
 
 ## Existing data
 

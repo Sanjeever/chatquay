@@ -185,6 +185,62 @@
         <translation>打开设置</translation>
     </message>
     <message>
+        <source>Toggle sidebar</source>
+        <translation>展开或收起侧栏</translation>
+    </message>
+    <message>
+        <source>Switch to light theme</source>
+        <translation>切换到浅色主题</translation>
+    </message>
+    <message>
+        <source>Switch to dark theme</source>
+        <translation>切换到深色主题</translation>
+    </message>
+    <message>
+        <source>Use system theme</source>
+        <translation>跟随系统主题</translation>
+    </message>
+    <message>
+        <source>Enable animations</source>
+        <translation>开启界面动效</translation>
+    </message>
+    <message>
+        <source>Reduce motion</source>
+        <translation>减少动态效果</translation>
+    </message>
+    <message>
+        <source>Choose model</source>
+        <translation>选择模型</translation>
+    </message>
+    <message>
+        <source>Unpin conversation</source>
+        <translation>取消置顶对话</translation>
+    </message>
+    <message>
+        <source>Pin conversation</source>
+        <translation>置顶对话</translation>
+    </message>
+    <message>
+        <source>Rename conversation</source>
+        <translation>重命名对话</translation>
+    </message>
+    <message>
+        <source>Export Markdown…</source>
+        <translation>导出 Markdown…</translation>
+    </message>
+    <message>
+        <source>Navigate</source>
+        <translation>切换</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>选择</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
         <source>Actions</source>
         <translation>操作</translation>
     </message>
@@ -228,8 +284,8 @@
         <translation>生成标题</translation>
     </message>
     <message>
-        <source>Toggle sidebar</source>
-        <translation>展开或收起侧栏</translation>
+        <source>Toggle sidebar (%1)</source>
+        <translation>展开或收起侧栏（%1）</translation>
     </message>
     <message>
         <source>New conversation</source>
@@ -522,6 +578,14 @@
         <translation>设置</translation>
     </message>
     <message>
+        <source>Switch to light theme</source>
+        <translation>切换到浅色主题</translation>
+    </message>
+    <message>
+        <source>Switch to dark theme</source>
+        <translation>切换到深色主题</translation>
+    </message>
+    <message>
         <source>Providers</source>
         <translation>服务商</translation>
     </message>
@@ -647,6 +711,14 @@
     <message>
         <source>Settings</source>
         <translation>设置</translation>
+    </message>
+    <message>
+        <source>Switch to light theme</source>
+        <translation>切换到浅色主题</translation>
+    </message>
+    <message>
+        <source>Switch to dark theme</source>
+        <translation>切换到深色主题</translation>
     </message>
     <message>
         <source>Search and commands (%1)</source>

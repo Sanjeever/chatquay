@@ -41,6 +41,24 @@ ApplicationWindow {
     property var pendingAction
     property int highlightedSequence: -1
     property string renameId
+    function toggleSidebar() {
+        if (compact) {
+            if (navigation.opened) navigation.close()
+            else navigation.open()
+        } else {
+            sidebarExpanded = !sidebarExpanded
+        }
+    }
+    function setTheme(mode) {
+        if (!backend.busy) backend.preferences({ theme: mode }, "")
+    }
+    function toggleTheme() {
+        setTheme(Theme.dark ? "light" : "dark")
+    }
+    function toggleReducedMotion() {
+        if (!backend.busy)
+            backend.preferences({ reduce_motion: backend.settings.reduce_motion === "true" ? "false" : "true" }, "")
+    }
     function renameConversation(id, title) {
         renameId = id
         titleInput.text = title || ""
@@ -150,6 +168,16 @@ ApplicationWindow {
         enabled: !backend.navigating
         onActivated: win.createConversation()
     }
+    Shortcut {
+        sequence: "Ctrl+B"
+        enabled: win.canOpenSearch
+        onActivated: win.toggleSidebar()
+    }
+    Shortcut {
+        sequence: "Ctrl+,"
+        enabled: !backend.busy && win.canOpenSearch && !navigation.visible
+        onActivated: settings.open()
+    }
     SplitView {
         anchors.fill: parent
         handle: Rectangle {
@@ -189,11 +217,8 @@ ApplicationWindow {
                         id: sidebarToggle
                         objectName: "sidebarToggle"
                         glyph: "sidebar"
-                        hint: qsTr("Toggle sidebar")
-                        onClicked: {
-                            if (win.compact) navigation.open()
-                            else win.sidebarExpanded = !win.sidebarExpanded
-                        }
+                        hint: qsTr("Toggle sidebar (%1)").arg(Qt.platform.os === "osx" ? "⌘B" : "Ctrl+B")
+                        onClicked: win.toggleSidebar()
                     }
                     Label {
                         Layout.leftMargin: Math.max(0, (workspace.width - workspace.readingWidth) / 2
@@ -393,6 +418,7 @@ ApplicationWindow {
         onSearchRequested: navigation.closeThen(() => searchDialog.open())
         onRenameRequested: (id, title) => win.renameConversation(id, title)
         onDeleteRequested: (id, title) => win.confirmDeleteConversation(id, title)
+        onToggleThemeRequested: win.toggleTheme()
     }
     FileDialog {
         id: exportDialog
@@ -493,10 +519,20 @@ ApplicationWindow {
         id: searchDialog
         width: Math.min(560, win.width - 48)
         x: Math.round((win.width - width) / 2)
-        y: Math.round(Math.min(128, win.height * 0.16))
-        height: Math.min(400, win.height - y - 24, preferredHeight)
+        y: Math.round(Math.min(120, win.height * 0.14))
+        height: Math.min(440, win.height - y - 24, preferredHeight)
+        canModifyChat: !win.blankChat && !backend.busy
+        chatPinned: !!win.chat.pinned
+        canChooseModel: backend.providers.length > 0 && !backend.busy
         onNewConversationRequested: win.createConversation()
         onSettingsRequested: settings.open()
+        onToggleSidebarRequested: win.toggleSidebar()
+        onThemeRequested: mode => win.setTheme(mode)
+        onToggleReducedMotionRequested: win.toggleReducedMotion()
+        onPinCurrentRequested: backend.pinChat(win.chat.id, !win.chat.pinned)
+        onRenameCurrentRequested: win.renameConversation(win.chat.id, win.chat.title)
+        onExportCurrentRequested: exportDialog.open()
+        onChooseModelRequested: composer.modelChoice.openPicker()
     }
     SettingsDialog {
         id: settings

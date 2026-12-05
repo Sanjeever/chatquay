@@ -12,6 +12,7 @@ Rectangle {
     signal searchRequested()
     signal renameRequested(string chatId, string title)
     signal deleteRequested(string chatId, string title)
+    signal toggleThemeRequested()
     color: Theme.sidebar
 
     ActionMenu {
@@ -184,10 +185,18 @@ Rectangle {
                     Layout.alignment: Qt.AlignLeft
                     glyph: "settings"
                     text: qsTr("Settings")
+                    hint: Qt.platform.os === "osx" ? "⌘," : "Ctrl+,"
                     enabled: !backend.busy
                     onClicked: rail.settingsRequested()
                 }
                 Item { Layout.fillWidth: true }
+                ChatButton {
+                    objectName: "themeToggleButton"
+                    glyph: Theme.dark ? "sun" : "moon"
+                    hint: Theme.dark ? qsTr("Switch to light theme") : qsTr("Switch to dark theme")
+                    enabled: !backend.busy
+                    onClicked: rail.toggleThemeRequested()
+                }
             }
         }
     }

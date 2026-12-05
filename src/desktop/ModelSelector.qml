@@ -21,6 +21,7 @@ ChatButton {
     hint: providerName ? providerName + " · " + modelId : qsTr("Conversation model")
     selected: picker.visible
     onClicked: picker.open()
+    function openPicker() { picker.open() }
     FontMetrics { id: metrics; font.pixelSize: 13 }
 
     function sync() {
@@ -137,9 +138,12 @@ ChatButton {
                         text: modelData.provider.name
                         textFormat: Text.PlainText
                         color: Theme.muted
-                        font.pixelSize: 12
+                        font.family: Theme.mono
+                        font.pixelSize: 11
+                        font.capitalization: Font.AllUppercase
+                        font.letterSpacing: 0.6
                         leftPadding: 10
-                        topPadding: 6
+                        topPadding: index === 0 ? 4 : 8
                         bottomPadding: 3
                     }
                     ChatRow {
