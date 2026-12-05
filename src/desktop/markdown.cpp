@@ -30,10 +30,10 @@ public:
         auto hits = token.globalMatch(line);
         while (hits.hasNext()) {
             auto m = hits.next();
-            auto color = m.hasCaptured(1)   ? QColor(dark ? "#9fd5b4" : "#26744e")
-                         : m.hasCaptured(2) ? QColor(dark ? "#a6b2ac" : "#596962")
-                         : m.hasCaptured(3) ? QColor(dark ? "#c5a6e9" : "#74509a")
-                                            : QColor(dark ? "#e7bc90" : "#92591d");
+            auto color = m.hasCaptured(1)   ? QColor(dark ? "#62c073" : "#297a3a")
+                         : m.hasCaptured(2) ? QColor(dark ? "#878787" : "#666666")
+                         : m.hasCaptured(3) ? QColor(dark ? "#bf7af0" : "#7820bc")
+                                            : QColor(dark ? "#52a8ff" : "#0068d6");
             setFormat(m.capturedStart(), m.capturedLength(), color);
         }
     }
@@ -45,6 +45,7 @@ public:
     QString source;
     QString liveText;
     QString requestedText;
+    bool renderedDark = false;
     bool live = false;
     QHash<QUrl, QImage> images;
 
@@ -69,22 +70,27 @@ static MessageDocument *document(QQuickTextDocument *view) {
 static void formatDocument(MessageDocument *doc, const QString &source, bool dark) {
     // Keep layout notifications enabled so TextEdit invalidates the old glyphs in its viewport.
     doc->colors.dark = dark;
+    doc->renderedDark = dark;
     doc->source = source;
     doc->setIndentWidth(22);
     doc->setMarkdown(source, {QTextDocument::MarkdownDialectGitHub, QTextDocument::MarkdownNoHTML});
+    const QColor linkColor(dark ? "#52a8ff" : "#0068d6");
+    const QColor codeBackground(dark ? "#111111" : "#f5f5f5");
+    const QColor inlineCodeBackground(dark ? "#1a1a1a" : "#f2f2f2");
     QTextCursor cursor(doc);
     cursor.beginEditBlock();
     for (auto block = doc->begin(); block.isValid(); block = block.next()) {
         cursor.setPosition(block.position());
         auto format = block.blockFormat();
         const bool code = codeBlock(block);
-        format.setLineHeight(code ? 134 : 155, QTextBlockFormat::ProportionalHeight);
-        format.setTopMargin(block == doc->begin() ? 0 : code || block.textList() ? 2 : 8);
-        format.setBottomMargin(format.headingLevel() ? 5 : 0);
+        format.setLineHeight(code ? 138 : 155, QTextBlockFormat::ProportionalHeight);
+        format.setTopMargin(block == doc->begin() ? 0 : code || block.textList() ? 3 : 8);
+        format.setBottomMargin(format.headingLevel() ? 6 : 0);
         if (code) {
             format.setNonBreakableLines(false);
-            format.setLeftMargin(10);
-            format.setBackground(QColor(dark ? "#171717" : "#f5f5f5"));
+            format.setLeftMargin(12);
+            format.setRightMargin(8);
+            format.setBackground(codeBackground);
         }
         cursor.setBlockFormat(format);
         if (code && block.length() > 1) {
@@ -92,6 +98,26 @@ static void formatDocument(MessageDocument *doc, const QString &source, bool dar
             QTextCharFormat monospace;
             monospace.setFontFamilies({QStringLiteral("Geist Mono")});
             cursor.mergeCharFormat(monospace);
+        } else if (!code) {
+            for (auto it = block.begin(); !it.atEnd(); ++it) {
+                const auto fragment = it.fragment();
+                if (!fragment.isValid()) continue;
+                const auto charFormat = fragment.charFormat();
+                if (charFormat.isAnchor()) {
+                    cursor.setPosition(fragment.position());
+                    cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+                    QTextCharFormat linkFormat;
+                    linkFormat.setForeground(linkColor);
+                    cursor.mergeCharFormat(linkFormat);
+                } else if (charFormat.fontFixedPitch()) {
+                    cursor.setPosition(fragment.position());
+                    cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+                    QTextCharFormat inlineCode;
+                    inlineCode.setFontFamilies({QStringLiteral("Geist Mono")});
+                    inlineCode.setBackground(inlineCodeBackground);
+                    cursor.mergeCharFormat(inlineCode);
+                }
+            }
         }
     }
     cursor.endEditBlock();
@@ -181,7 +207,7 @@ void Markdown::render(QQuickTextDocument *view, const QString &source, bool dark
     static QCache<QString, QList<RichBlock>> finishedReplies(24 * 1024);
     QString cacheKey;
     if (!live) {
-        const bool retain = !doc->live && !doc->images.isEmpty() && doc->requestedText == source;
+        const bool retain = !doc->live && !doc->images.isEmpty() && doc->requestedText == source && doc->renderedDark == dark;
         doc->live = false;
         doc->liveText.clear();
         doc->requestedText = source;

@@ -93,7 +93,7 @@ Rectangle {
                 font.pixelSize: Theme.bodySize
                 font.family: Theme.sans
                 color: Theme.ink
-                placeholderTextColor: Theme.muted
+                placeholderTextColor: Theme.placeholder
                 wrapMode: TextEdit.Wrap
                 placeholderText: qsTr("Write a message…")
                 background: null

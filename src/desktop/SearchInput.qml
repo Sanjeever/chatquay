@@ -6,7 +6,7 @@ TextField {
     font.family: Theme.sans
     font.pixelSize: 14
     color: Theme.ink
-    placeholderTextColor: Theme.muted
+    placeholderTextColor: Theme.placeholder
     selectByMouse: true
     leftPadding: 10
     rightPadding: 10

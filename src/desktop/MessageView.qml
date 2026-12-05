@@ -173,7 +173,7 @@ FocusScope {
                 TextEdit {
                     id: formattedText
                     objectName: "formattedMessage"
-                    palette.link: Theme.accent
+                    palette.link: Theme.link
                     activeFocusOnTab: true
                     rightPadding: 38
                     readOnly: true
@@ -300,7 +300,10 @@ FocusScope {
                         streamFrame.stop()
                         updateReply()
                     }
-                    onDarkChanged: if (initialized) settle.restart()
+                    onDarkChanged: if (initialized) {
+                        if (live) settle.restart()
+                        else paintReply()
+                    }
                     onReadingWidthChanged: {
                         if (!initialized || readingWidth <= 0) return
                         if (!layoutComplete && !live) paintReply()

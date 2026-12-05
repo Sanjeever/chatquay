@@ -7,7 +7,7 @@ TextArea {
     font.family: Theme.sans
     font.pixelSize: 14
     color: Theme.ink
-    placeholderTextColor: Theme.muted
+    placeholderTextColor: Theme.placeholder
     background: FieldFrame {
         focused: field.activeFocus
         hovered: field.hovered

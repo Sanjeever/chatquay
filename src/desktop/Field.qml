@@ -7,7 +7,7 @@ TextField {
     font.family: Theme.sans
     font.pixelSize: 14
     color: Theme.ink
-    placeholderTextColor: Theme.muted
+    placeholderTextColor: Theme.placeholder
     selectByMouse: true
     background: FieldFrame {
         focused: field.activeFocus
