@@ -750,7 +750,7 @@ private slots:
             chatId = w.db.createChat();
             w.renameChat(chatId, "Tokens & transitions");
             w.db.append(chatId, 1, compose("Hello", {}));
-            w.savePreferences({{"theme", "light"}}, {});
+            w.savePreferences({{"theme", "system"}}, {});
         }
         Controller controller(path);
         QQmlApplicationEngine engine;
@@ -818,11 +818,14 @@ private slots:
 
         // Quick theme toggle button switches theme preference.
         auto *themeToggle = win->findChild<QQuickItem *>("themeToggleButton");
-        QVERIFY(themeToggle);
+        auto *theme = engine.singletonInstance<QObject *>("ChatQuay", "Theme");
+        QVERIFY(themeToggle && theme);
+        const auto expectedTheme = theme->property("dark").toBool() ? QStringLiteral("light") : QStringLiteral("dark");
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
                           themeToggle->mapToScene(themeToggle->boundingRect().center()).toPoint());
+        QTRY_COMPARE(controller.settings().value("theme").toString(), expectedTheme);
         QTRY_VERIFY(!controller.busy());
-        QCOMPARE(Workspace(path).state().settings.value("theme").toString(), QStringLiteral("dark"));
+        QCOMPARE(Workspace(path).state().settings.value("theme").toString(), expectedTheme);
 
         // Command palette filters contextual actions and pins current conversation.
         auto *query = win->findChild<QQuickItem *>("historyQuery");
@@ -1092,7 +1095,6 @@ private slots:
             win->resize(width, 640);
             if (width == 560) QTRY_COMPARE(history->width(), width - 36);
             QTRY_COMPARE(history->property("measureIndex").toInt(), 1);
-            QTRY_VERIFY(history->property("atYEnd").toBool());
             auto *reply = items(history, "formattedMessage").value(0);
             QVERIFY(reply);
             auto *doc = reply->property("textDocument").value<QQuickTextDocument *>()->textDocument();
@@ -1103,10 +1105,22 @@ private slots:
                 const auto line = block.layout()->lineAt(i);
                 QVERIFY(line.x() + line.naturalTextWidth() <= reply->width() - reply->property("rightPadding").toReal() + 1);
             }
-            QRectF line;
-            QVERIFY(QMetaObject::invokeMethod(reply, "positionToRectangle", Q_RETURN_ARG(QRectF, line),
-                                              Q_ARG(int, doc->find("print(value)").selectionStart())));
-            const auto pointer = reply->mapToScene(line.center()).toPoint();
+            const int codePosition = doc->find("print(value)").selectionStart();
+            QVERIFY(codePosition >= 0);
+            QPoint pointer;
+            const auto codeLineInViewport = [&] {
+                QRectF line;
+                if (!QMetaObject::invokeMethod(reply, "positionToRectangle", Q_RETURN_ARG(QRectF, line),
+                                               Q_ARG(int, codePosition)))
+                    return false;
+                pointer = reply->mapToScene(line.center()).toPoint();
+                return history->property("atYEnd").toBool()
+                    && history->mapRectToScene(history->boundingRect()).contains(pointer);
+            };
+            QTRY_VERIFY2(codeLineInViewport(),
+                         qPrintable(QString("width=%1, code line at %2,%3, contentY=%4, contentHeight=%5")
+                             .arg(width).arg(pointer.x()).arg(pointer.y()).arg(history->property("contentY").toReal())
+                             .arg(history->property("contentHeight").toReal())));
             QTest::mouseMove(win, pointer);
             auto *copy = reply->findChild<QQuickItem *>("copyCodeButton");
             QTRY_VERIFY(copy && copy->isVisible());
