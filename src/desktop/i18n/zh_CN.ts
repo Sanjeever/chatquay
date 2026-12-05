@@ -173,6 +173,14 @@
         <translation>没有找到结果</translation>
     </message>
     <message>
+        <source>Searching…</source>
+        <translation>正在搜索…</translation>
+    </message>
+    <message>
+        <source>Clear search</source>
+        <translation>清空搜索</translation>
+    </message>
+    <message>
         <source>Search conversations or type a command…</source>
         <translation>搜索对话或输入命令…</translation>
     </message>

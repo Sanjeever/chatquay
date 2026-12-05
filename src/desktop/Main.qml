@@ -537,7 +537,7 @@ ApplicationWindow {
         width: Math.min(560, win.width - 48)
         x: Math.round((win.width - width) / 2)
         y: topY
-        height: Math.min(440, win.height - topY - 24, preferredHeight)
+        height: Math.min(440, win.height - topY - 24, implicitHeight)
         canModifyChat: !win.blankChat && !backend.busy
         chatPinned: !!win.chat.pinned
         canChooseModel: backend.providers.length > 0 && !backend.busy

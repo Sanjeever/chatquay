@@ -59,9 +59,13 @@ SearchPanel {
     ]
     readonly property var matchingCommands: commands.filter(command => command.available
         && (term.length > 0 ? command.title.toLocaleLowerCase().includes(term.toLocaleLowerCase()) : command.featured))
-    readonly property int preferredHeight: 152 + Math.max(
-        (matchingCommands.length + recent.length) * 36,
-        (matchingCommands.length + hits.length) * 44)
+    readonly property var conversations: term ? hits : recent
+    readonly property int groupHeight: 24
+    readonly property int snippetRowHeight: 48
+    readonly property int resultsHeight: (matchingCommands.length ? groupHeight + matchingCommands.length * Theme.rowHeight : 0)
+                                         + (conversations.length ? groupHeight + conversations.reduce(
+                                             (height, hit) => height + (hit.sequence >= 0 ? snippetRowHeight : Theme.rowHeight), 0) : 0)
+                                         + (more ? Theme.rowHeight : 0)
 
     function choose(index) {
         const hit = results.model[index]
@@ -73,7 +77,7 @@ SearchPanel {
     function nextPage() {
         if (more) {
             more = false
-            backend.search(query.text, hits.length)
+            backend.search(term, hits.length)
         }
     }
     onAboutToShow: {
@@ -92,12 +96,12 @@ SearchPanel {
     Timer {
         id: debounce
         interval: 160
-        onTriggered: backend.search(query.text, 0)
+        onTriggered: backend.search(dialog.term, 0)
     }
     Connections {
         target: backend
         function onSearchFinished(term, offset, rows, hasMore, error) {
-            if (query.text !== term || !dialog.visible) return
+            if (dialog.term !== term || !dialog.visible) return
             const selected = results.currentIndex
             dialog.hits = offset ? dialog.hits.concat(Array.from(rows)) : Array.from(rows)
             dialog.more = hasMore
@@ -108,36 +112,64 @@ SearchPanel {
     }
     contentItem: ColumnLayout {
         spacing: 4
-        SearchInput {
-            id: query
-            Accessible.name: qsTr("Search and commands")
-            objectName: "historyQuery"
-            focus: true
+        Item {
             Layout.fillWidth: true
-            placeholderText: qsTr("Search conversations or type a command…")
-            onTextChanged: {
-                dialog.hits = []
-                dialog.more = false
-                dialog.status = ""
-                dialog.term = text.trim()
-                if (dialog.term) debounce.restart()
-                else debounce.stop()
-                results.currentIndex = results.count ? 0 : -1
+            implicitHeight: query.implicitHeight
+            SearchInput {
+                id: query
+                anchors.fill: parent
+                Accessible.name: qsTr("Search and commands")
+                objectName: "historyQuery"
+                focus: true
+                rightPadding: clearQuery.visible ? clearQuery.width + 8 : 10
+                placeholderText: qsTr("Search conversations or type a command…")
+                onTextChanged: {
+                    dialog.hits = []
+                    dialog.more = false
+                    dialog.term = text.trim()
+                    dialog.status = dialog.term && !results.count ? qsTr("Searching…") : ""
+                    if (dialog.term) debounce.restart()
+                    else debounce.stop()
+                    results.currentIndex = results.count ? 0 : -1
+                }
+                Keys.onDownPressed: {
+                    if (results.currentIndex + 1 < results.count) results.incrementCurrentIndex()
+                    else dialog.nextPage()
+                }
+                Keys.onUpPressed: if (results.currentIndex > 0) results.decrementCurrentIndex()
+                onAccepted: dialog.choose(results.currentIndex)
             }
-            Keys.onDownPressed: {
-                if (results.currentIndex + 1 < results.count) results.incrementCurrentIndex()
-                else dialog.nextPage()
+            ChatButton {
+                id: clearQuery
+                objectName: "clearHistoryQuery"
+                anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
+                visible: query.length > 0
+                glyph: "close"
+                hint: qsTr("Clear search")
+                onClicked: {
+                    query.clear()
+                    query.forceActiveFocus(Qt.TabFocusReason)
+                }
             }
-            Keys.onUpPressed: if (results.currentIndex > 0) results.decrementCurrentIndex()
-            onAccepted: dialog.choose(results.currentIndex)
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
-        Label { text: dialog.status; visible: text.length > 0; leftPadding: 10; topPadding: 6; color: Theme.muted }
+        Label {
+            objectName: "historySearchStatus"
+            Layout.fillWidth: true
+            text: dialog.status
+            textFormat: Text.PlainText
+            visible: text.length > 0
+            padding: 10
+            wrapMode: Text.Wrap
+            color: Theme.muted
+        }
         ListView {
             id: results
+            visible: count > 0
             Layout.fillHeight: true
             Layout.fillWidth: true
-            model: dialog.matchingCommands.concat(dialog.term ? dialog.hits : dialog.recent)
+            Layout.preferredHeight: dialog.resultsHeight
+            model: dialog.matchingCommands.concat(dialog.conversations)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ThinScrollBar {}
@@ -150,9 +182,9 @@ SearchPanel {
                 Label {
                     visible: entry.index === 0 || entry.index === dialog.matchingCommands.length
                     text: entry.command ? qsTr("Actions") : dialog.term ? qsTr("Conversations") : qsTr("Recent")
+                    height: dialog.groupHeight
+                    verticalAlignment: Text.AlignVCenter
                     leftPadding: 10
-                    topPadding: entry.index === 0 ? 4 : 10
-                    bottomPadding: 4
                     color: Theme.muted
                     font.family: Theme.mono
                     font.pixelSize: 11
@@ -161,6 +193,7 @@ SearchPanel {
                 }
                 ChatRow {
                     width: parent.width
+                    height: entry.modelData.sequence >= 0 ? dialog.snippetRowHeight : Theme.rowHeight
                     rightPadding: 10 + (results.contentHeight > results.height ? results.ScrollBar.vertical.width : 0)
                     hoverEnabled: !down
                     highlighted: entry.ListView.isCurrentItem
@@ -208,7 +241,7 @@ SearchPanel {
             }
             footer: ChatButton {
                 visible: dialog.more
-                height: visible ? implicitHeight : 0
+                height: visible ? Theme.rowHeight : 0
                 text: qsTr("More results")
                 onClicked: dialog.nextPage()
             }

@@ -560,9 +560,12 @@ private slots:
         auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         QVERIFY(win);
         auto *query = win->findChild<QQuickItem *>("historyQuery");
+        auto *clearQuery = win->findChild<QQuickItem *>("clearHistoryQuery");
+        auto *status = win->findChild<QQuickItem *>("historySearchStatus");
+        auto *palette = win->findChild<QObject *>("commandPalette");
         auto *composer = win->findChild<QQuickItem *>("composer");
         auto *settings = win->findChild<QObject *>("settingsDialog");
-        QVERIFY(query && composer && settings);
+        QVERIFY(query && clearQuery && status && palette && composer && settings);
         controller.open();
         QTRY_VERIFY(!controller.busy());
         const auto first = controller.current().value("id");
@@ -571,6 +574,17 @@ private slots:
 
         QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
         QTRY_VERIFY(query->hasActiveFocus());
+        QTRY_VERIFY(palette->property("opened").toBool());
+        const auto initialHeight = palette->property("height").toReal();
+        QVERIFY(query->setProperty("text", " no_matching_conversation "));
+        QTRY_COMPARE(status->property("text").toString(), QStringLiteral("No results"));
+        QTRY_VERIFY(palette->property("height").toReal() < initialHeight);
+        QVERIFY(clearQuery->isVisible());
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                          clearQuery->mapToScene(clearQuery->boundingRect().center()).toPoint());
+        QTRY_VERIFY(query->hasActiveFocus());
+        QCOMPARE(query->property("text").toString(), QString{});
+        QTRY_COMPARE(palette->property("height").toReal(), initialHeight);
         QTest::keyClick(win, Qt::Key_Down);
         QTest::keyClick(win, Qt::Key_Return);
         QTRY_VERIFY(settings->property("opened").toBool());
