@@ -31,7 +31,8 @@ ApplicationWindow {
         enabled: DesktopStyle.animationsEnabled && !win.compact
         NumberAnimation {
             duration: Theme.sidebarDuration
-            easing.type: win.sidebarExpanded ? Theme.enterEasing : Theme.exitEasing
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: win.sidebarExpanded ? Theme.panelEnterCurve : Theme.panelExitCurve
         }
     }
     onSidebarRevealChanged: sidebarSlot.SplitView.preferredWidth = Math.round(savedSidebarWidth * sidebarReveal)
@@ -332,7 +333,11 @@ ApplicationWindow {
                     y: win.blankChat ? -Math.max(0, (workspace.height - dock.height) * 0.54 - 20) : 0
                     Behavior on y {
                         enabled: !win.blankChat && dock.animateFor === win.chat.id && backend.generating && DesktopStyle.animationsEnabled
-                        NumberAnimation { duration: Theme.composerDuration; easing.type: Theme.enterEasing }
+                        NumberAnimation {
+                            duration: Theme.composerDuration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Theme.panelEnterCurve
+                        }
                     }
                 }
                 width: workspace.readingWidth

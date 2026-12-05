@@ -15,7 +15,7 @@ QtObject {
     // Geist motion scale (all honor DesktopStyle.animationsEnabled).
     readonly property int microDuration: 90
     readonly property int controlDuration: 120
-    readonly property int popupEnterDuration: 140
+    readonly property int popupEnterDuration: 150
     readonly property int popupExitDuration: 100
     readonly property int dialogEnterDuration: 180
     readonly property int dialogExitDuration: 120
@@ -24,9 +24,10 @@ QtObject {
     readonly property int sidebarDuration: 190
     readonly property int tabDuration: 180
     readonly property int composerDuration: 180
+    readonly property int panelResizeDuration: 150
     readonly property int enterEasing: Easing.OutCubic
     readonly property int exitEasing: Easing.OutQuad
-    readonly property list<real> panelEnterCurve: [0.16, 1, 0.3, 1, 1, 1]
+    readonly property list<real> panelEnterCurve: [0.2, 0.8, 0.2, 1, 1, 1]
     readonly property list<real> panelExitCurve: [0.4, 0, 1, 1, 1, 1]
 
     // Geometry tokens on a 4px grid.

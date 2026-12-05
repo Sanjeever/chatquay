@@ -34,6 +34,6 @@ Dialog {
         bottomPadding: 18
     }
     Overlay.modal: PopupScrim {}
-    enter: PopupEnter { duration: Theme.dialogEnterDuration; startScale: 0.985 }
-    exit: PopupExit { duration: Theme.dialogExitDuration }
+    enter: PopupEnter { duration: Theme.dialogEnterDuration; startScale: 0.99 }
+    exit: PopupExit { duration: Theme.dialogExitDuration; endScale: 0.995 }
 }

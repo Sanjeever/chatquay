@@ -67,6 +67,15 @@ SearchPanel {
                                              (height, hit) => height + (hit.sequence >= 0 ? snippetRowHeight : Theme.rowHeight), 0) : 0)
                                          + (more ? Theme.rowHeight : 0)
 
+    Behavior on height {
+        enabled: DesktopStyle.animationsEnabled && dialog.opened
+        NumberAnimation {
+            duration: Theme.panelResizeDuration
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.panelEnterCurve
+        }
+    }
+
     function choose(index) {
         const hit = results.model[index]
         if (!hit || backend.navigating) return

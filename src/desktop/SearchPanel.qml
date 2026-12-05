@@ -20,6 +20,6 @@ Popup {
         enterDuration: Theme.popupEnterDuration
         exitDuration: Theme.popupExitDuration
     }
-    enter: PopupEnter { startScale: 0.985 }
-    exit: PopupExit {}
+    enter: PopupEnter { startScale: 0.99 }
+    exit: PopupExit { endScale: 0.995 }
 }
