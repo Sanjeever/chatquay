@@ -21,6 +21,7 @@ ApplicationWindow {
     palette.toolTipBase: Theme.floatingSurface
     readonly property bool compact: width < 900
     readonly property string searchShortcut: "Ctrl+K"
+    readonly property string searchHint: qsTr("Search and commands (%1)").arg(Qt.platform.os === "osx" ? "⌘K" : searchShortcut)
     readonly property string sidebarShortcut: "Ctrl+B"
     readonly property bool canOpenSearch: !backend.navigating && !searchDialog.visible
                                          && !settings.visible && !rename.visible && !confirm.visible
@@ -237,6 +238,14 @@ ApplicationWindow {
                         elide: Text.ElideRight
                     }
                     ChatButton {
+                        objectName: "workspaceSearchButton"
+                        glyph: "search"
+                        hint: win.searchHint
+                        visible: !sidebarSlot.visible
+                        enabled: !backend.navigating
+                        onClicked: searchDialog.open()
+                    }
+                    ChatButton {
                         objectName: "conversationActionsButton"
                         glyph: "more"
                         visible: !win.blankChat
@@ -430,6 +439,7 @@ ApplicationWindow {
         anchors.right: parent.right
         width: win.compact ? navigation.availableWidth : Math.max(202, Math.round(win.savedSidebarWidth))
         opacity: win.compact ? 1 : Math.min(1, win.sidebarReveal * 1.35)
+        searchHint: win.searchHint
         currentId: win.chat.id || ""
         hideCurrent: win.blankChat && !composer.text && !win.attachments.length
         onCreateRequested: { navigation.close(); win.createConversation() }
@@ -540,6 +550,7 @@ ApplicationWindow {
     }
     HistorySearch {
         id: searchDialog
+        toggleShortcut: win.searchShortcut
         readonly property int topY: Math.round(Math.min(120, win.height * 0.14))
         width: Math.min(560, win.width - 48)
         x: Math.round((win.width - width) / 2)

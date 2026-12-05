@@ -6,6 +6,7 @@ SearchPanel {
     id: dialog
     objectName: "commandPalette"
     searchField: query
+    required property string toggleShortcut
     property var hits: []
     property bool more: false
     property string status: ""
@@ -74,6 +75,11 @@ SearchPanel {
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Theme.panelEnterCurve
         }
+    }
+    Shortcut {
+        sequence: dialog.toggleShortcut
+        enabled: dialog.opened
+        onActivated: dialog.close()
     }
 
     function choose(index) {
@@ -181,6 +187,7 @@ SearchPanel {
             model: dialog.matchingCommands.concat(dialog.conversations)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            Accessible.role: Accessible.List
             ScrollBar.vertical: ThinScrollBar {}
             delegate: Column {
                 id: entry
@@ -195,10 +202,9 @@ SearchPanel {
                     verticalAlignment: Text.AlignVCenter
                     leftPadding: 10
                     color: Theme.muted
-                    font.family: Theme.mono
+                    font.family: Theme.sans
                     font.pixelSize: 11
-                    font.capitalization: Font.AllUppercase
-                    font.letterSpacing: 0.6
+                    font.weight: Font.Medium
                 }
                 ChatRow {
                     width: parent.width
@@ -206,6 +212,8 @@ SearchPanel {
                     rightPadding: 10 + (results.contentHeight > results.height ? results.ScrollBar.vertical.width : 0)
                     hoverEnabled: !down
                     highlighted: entry.ListView.isCurrentItem
+                    Accessible.role: Accessible.ListItem
+                    Accessible.selected: highlighted
                     Accessible.name: entry.modelData.title || qsTr("New conversation")
                     onHoveredChanged: if (hovered) results.currentIndex = entry.index
                     onClicked: dialog.choose(entry.index)
@@ -218,7 +226,7 @@ SearchPanel {
                                 Layout.fillWidth: true
                                 color: Theme.ink
                                 font.family: Theme.sans
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                                 font.weight: entry.ListView.isCurrentItem ? Font.Medium : Font.Normal
                                 text: entry.modelData.title || qsTr("New conversation")
                                 textFormat: Text.PlainText
@@ -273,12 +281,12 @@ SearchPanel {
                 KbdBadge { text: "↵" }
                 Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Select"); color: Theme.muted; font.pixelSize: 11 }
             }
+            Item { Layout.fillWidth: true }
             Row {
                 spacing: 4
                 KbdBadge { text: "Esc" }
                 Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Close"); color: Theme.muted; font.pixelSize: 11 }
             }
-            Item { Layout.fillWidth: true }
         }
     }
 }

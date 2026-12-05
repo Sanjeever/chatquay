@@ -268,6 +268,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>Search and commands (%1)</source>
+        <translation>搜索和命令（%1）</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
@@ -730,10 +734,6 @@
     <message>
         <source>Switch to dark theme</source>
         <translation>切换到深色主题</translation>
-    </message>
-    <message>
-        <source>Search and commands (%1)</source>
-        <translation>搜索和命令（%1）</translation>
     </message>
     <message>
         <source>Conversation actions</source>

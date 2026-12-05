@@ -565,7 +565,8 @@ private slots:
         auto *palette = win->findChild<QObject *>("commandPalette");
         auto *composer = win->findChild<QQuickItem *>("composer");
         auto *settings = win->findChild<QObject *>("settingsDialog");
-        QVERIFY(query && clearQuery && status && palette && composer && settings);
+        auto *workspaceSearch = win->findChild<QQuickItem *>("workspaceSearchButton");
+        QVERIFY(query && clearQuery && status && palette && composer && settings && workspaceSearch);
         controller.open();
         QTRY_VERIFY(!controller.busy());
         const auto first = controller.current().value("id");
@@ -594,7 +595,8 @@ private slots:
 
         QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
         QTRY_VERIFY(query->hasActiveFocus());
-        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(palette->property("opened").toBool());
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
         QTRY_VERIFY(composer->hasActiveFocus());
         QCOMPARE(controller.current().value("id"), first);
 
@@ -606,11 +608,28 @@ private slots:
         QTRY_VERIFY(composer->hasActiveFocus());
         QCOMPARE(composer->property("text").toString(), QString{});
 
+        QVERIFY(!workspaceSearch->isVisible());
+        QTest::keyClick(win, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(workspaceSearch->isVisible());
+        workspaceSearch->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QTRY_VERIFY(palette->property("opened").toBool() && query->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(workspaceSearch->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(!workspaceSearch->isVisible());
+
         win->resize(680, 640);
         auto *drawer = win->findChild<QObject *>("navigationDrawer");
         auto *toggle = win->findChild<QQuickItem *>("sidebarToggle");
         QVERIFY(drawer && toggle);
         QTRY_VERIFY(win->property("compact").toBool());
+        QTRY_VERIFY(workspaceSearch->isVisible());
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                          workspaceSearch->mapToScene(workspaceSearch->boundingRect().center()).toPoint());
+        QTRY_VERIFY(palette->property("opened").toBool() && query->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!palette->property("visible").toBool());
         QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, toggle->mapToScene(toggle->boundingRect().center()).toPoint());
         QTRY_VERIFY(drawer->property("opened").toBool());
         QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);

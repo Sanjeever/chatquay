@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id: rail
     property string currentId
+    required property string searchHint
     property bool hideCurrent
     signal createRequested()
     signal selectRequested(string chatId)
@@ -90,7 +91,7 @@ Rectangle {
                 ChatButton {
                     framed: true
                     glyph: "search"
-                    hint: qsTr("Search and commands (%1)").arg(Qt.platform.os === "osx" ? "⌘K" : "Ctrl+K")
+                    hint: rail.searchHint
                     enabled: !backend.navigating
                     onClicked: rail.searchRequested()
                 }
