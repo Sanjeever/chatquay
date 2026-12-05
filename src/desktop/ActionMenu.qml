@@ -9,20 +9,7 @@ Menu {
     font.family: Theme.sans
     font.pixelSize: 13
     transformOrigin: Item.TopLeft
-    background: Rectangle {
-        implicitWidth: 226
-        radius: Theme.menuRadius
-        color: Theme.surface
-        border.color: Theme.controlLine
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -1
-            z: -1
-            radius: parent.radius + 1
-            color: "transparent"
-            border.color: Theme.surfaceShadow
-        }
-    }
+    background: PopupSurface { implicitWidth: 226 }
     enter: PopupEnter {}
     exit: PopupExit {}
     onClosed: transformOrigin = Item.TopLeft

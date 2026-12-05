@@ -30,28 +30,28 @@ QtObject {
     // Geometry tokens on a 4px grid.
     readonly property int rowHeight: 34
     readonly property int controlRadius: 6
-    readonly property int menuRadius: 8
     readonly property int floatingRadius: 12
     readonly property int pillRadius: 9999
 
-    // Vercel Geist surfaces (--ds-background-100 / --ds-background-200 / --ds-gray-100..300).
+    // Geist background and component scales in sRGB.
     readonly property color canvas: dark ? "#000000" : "#ffffff"
     readonly property color sidebar: dark ? "#0a0a0a" : "#fafafa"
-    readonly property color surface: dark ? "#0a0a0a" : "#ffffff"
+    readonly property color surface: dark ? "#0a0a0a" : canvas
     readonly property color elevated: dark ? "#111111" : "#ffffff"
-    readonly property color subtleFill: dark ? "#141414" : "#f5f5f5"
-    readonly property color composer: dark ? "#0a0a0a" : "#ffffff"
-    readonly property color userMessage: dark ? "#1a1a1a" : "#f2f2f2"
+    readonly property color floatingSurface: dark ? "#171717" : canvas
+    readonly property color composer: surface
     readonly property color hover: dark ? "#1a1a1a" : "#f2f2f2"
-    readonly property color pressed: dark ? "#262626" : "#ebebeb"
+    readonly property color selected: dark ? "#1f1f1f" : "#ebebeb"
+    readonly property color pressed: dark ? "#292929" : "#e6e6e6"
+    readonly property color subtleFill: hover
+    readonly property color userMessage: hover
 
     // Borders & hairline rings (--ds-gray-400..600).
     readonly property color line: dark ? "#262626" : "#ebebeb"
-    readonly property color controlLine: dark ? "#2e2e2e" : "#e0e0e0"
+    readonly property color controlLine: dark ? "#2e2e2e" : "#ebebeb"
     readonly property color hoverLine: dark ? "#454545" : "#c9c9c9"
     readonly property color strongLine: dark ? "#878787" : "#a8a8a8"
-    readonly property color surfaceRing: dark ? "#24ffffff" : "#14000000"
-    readonly property color surfaceShadow: dark ? "#4d000000" : "#12000000"
+    readonly property color floatingLine: dark ? "#383838" : "#e6e6e6"
     readonly property color modalScrim: dark ? "#99000000" : "#40000000"
 
     // Typography & foregrounds (--ds-gray-1000 / 900 / 800 / 700).
@@ -59,6 +59,8 @@ QtObject {
     readonly property color secondaryInk: dark ? "#a1a1a1" : "#4d4d4d"
     readonly property color muted: dark ? "#a1a1a1" : "#666666"
     readonly property color placeholder: dark ? "#878787" : "#737373"
+    readonly property color primaryFill: ink
+    readonly property color primaryInk: dark ? "#000000" : "#ffffff"
     readonly property color primaryHover: dark ? "#d4d4d4" : "#383838"
 
     // Semantic accents (--ds-blue-700/900, --ds-green-900, --ds-red-700/800/900).
@@ -67,7 +69,7 @@ QtObject {
     readonly property color success: dark ? "#62c073" : "#297a3a"
     readonly property color danger: dark ? "#ff6166" : "#cb2a2f"
     readonly property color dangerSubtle: dark ? "#2a1315" : "#ffebec"
-    readonly property color dangerFill: "#e5484d"
-    readonly property color dangerFillHover: dark ? "#d93036" : "#da2f35"
+    readonly property color dangerFill: "#d60020"
+    readonly property color dangerFillHover: "#b8001b"
     readonly property color dangerFillText: "#ffffff"
 }

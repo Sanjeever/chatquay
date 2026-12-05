@@ -15,19 +15,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onVisibleChanged: if (visible) searchField.forceActiveFocus(Qt.PopupFocusReason)
     transformOrigin: Item.Top
-    background: Rectangle {
-        radius: Theme.floatingRadius
-        color: Theme.surface
-        border.color: Theme.controlLine
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -1
-            z: -1
-            radius: parent.radius + 1
-            color: "transparent"
-            border.color: Theme.surfaceShadow
-        }
-    }
+    background: PopupSurface {}
     Overlay.modal: Rectangle {
         color: Theme.modalScrim
         Behavior on opacity {

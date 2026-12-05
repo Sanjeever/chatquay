@@ -30,18 +30,6 @@ Rectangle {
                   || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent
                 : input.activeFocus ? Theme.strongLine
                 : boxHover.hovered ? Theme.hoverLine : Theme.controlLine
-    Behavior on border.color {
-        enabled: DesktopStyle.animationsEnabled
-        ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
-    }
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -1
-        z: -1
-        radius: parent.radius + 1
-        color: "transparent"
-        border.color: Theme.surfaceShadow
-    }
     HoverHandler { id: boxHover }
     DropArea {
         id: dropZone

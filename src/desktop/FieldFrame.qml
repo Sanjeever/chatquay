@@ -10,8 +10,4 @@ Rectangle {
     color: Theme.elevated
     border.width: focused ? 2 : 1
     border.color: keyboardFocus ? Theme.accent : focused ? Theme.strongLine : hovered ? Theme.hoverLine : Theme.controlLine
-    Behavior on border.color {
-        enabled: DesktopStyle.animationsEnabled
-        ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
-    }
 }

@@ -40,12 +40,19 @@ ItemDelegate {
     }
     background: Rectangle {
         radius: Theme.controlRadius
-        color: row.down || row.highlighted ? Theme.pressed : row.hovered ? Theme.hover : "transparent"
+        color: row.down ? Theme.pressed : row.highlighted ? Theme.selected : "transparent"
         border.width: row.visualFocus ? 2 : 0
         border.color: Theme.accent
-        Behavior on color {
-            enabled: DesktopStyle.animationsEnabled
-            ColorAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: parent.border.width
+            radius: Math.max(0, parent.radius - parent.border.width)
+            color: Theme.hover
+            opacity: row.hovered && !row.highlighted && !row.down ? 1 : 0
+            Behavior on opacity {
+                enabled: DesktopStyle.animationsEnabled
+                NumberAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+            }
         }
     }
 }

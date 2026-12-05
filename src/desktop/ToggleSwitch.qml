@@ -35,19 +35,11 @@ AbstractButton {
                 id: track
                 anchors.fill: parent
                 radius: height / 2
-                color: control.checked ? Theme.ink
-                     : control.hovered ? Theme.pressed : Theme.hover
+                color: control.checked ? (control.hovered ? Theme.primaryHover : Theme.primaryFill)
+                     : control.hovered ? Theme.selected : Theme.hover
                 border.width: 1
                 border.color: control.checked ? Theme.ink
                             : control.hovered ? Theme.hoverLine : Theme.controlLine
-                Behavior on color {
-                    enabled: DesktopStyle.animationsEnabled
-                    ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
-                }
-                Behavior on border.color {
-                    enabled: DesktopStyle.animationsEnabled
-                    ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
-                }
 
                 Rectangle {
                     id: thumb
@@ -56,7 +48,7 @@ AbstractButton {
                     radius: 7
                     y: 3
                     x: control.checked ? track.width - width - 3 : 3
-                    color: control.checked ? Theme.canvas : (Theme.dark ? Theme.ink : "#ffffff")
+                    color: control.checked ? Theme.primaryInk : (Theme.dark ? Theme.ink : "#ffffff")
                     border.width: control.checked ? 0 : 1
                     border.color: Theme.dark ? "transparent" : Theme.controlLine
                     Behavior on x {

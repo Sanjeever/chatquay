@@ -14,19 +14,7 @@ Dialog {
     font.pixelSize: 14
     palette.windowText: Theme.ink
     palette.text: Theme.ink
-    background: Rectangle {
-        radius: Theme.floatingRadius
-        color: Theme.surface
-        border.color: Theme.controlLine
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -1
-            z: -1
-            radius: parent.radius + 1
-            color: "transparent"
-            border.color: Theme.surfaceShadow
-        }
-    }
+    background: PopupSurface {}
     header: Label {
         text: sheet.title
         textFormat: Text.PlainText

@@ -19,12 +19,8 @@ MenuItem {
         radius: Theme.controlRadius
         color: row.destructive
              ? (row.down || row.highlighted || row.hovered ? Theme.dangerSubtle : "transparent")
-             : (row.down ? Theme.pressed : row.highlighted || row.hovered ? Theme.hover : "transparent")
+             : row.down ? Theme.pressed : row.highlighted || row.hovered ? Theme.selected : "transparent"
         border.width: row.visualFocus ? 2 : 0
         border.color: Theme.accent
-        Behavior on color {
-            enabled: DesktopStyle.animationsEnabled
-            ColorAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
-        }
     }
 }

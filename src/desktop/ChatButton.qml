@@ -13,7 +13,7 @@ Button {
     property bool pill: false
     property int glyphSize: 16
     readonly property color foreground: !enabled ? Theme.muted : destructive ? Theme.dangerFillText
-                                       : primary ? Theme.canvas : confirmed ? Theme.success : Theme.ink
+                                       : primary ? Theme.primaryInk : confirmed ? Theme.success : Theme.ink
     highlighted: primary
     implicitWidth: text ? implicitContentWidth + leftPadding + rightPadding : implicitHeight
     implicitHeight: 32
@@ -42,20 +42,26 @@ Button {
     background: Rectangle {
         radius: control.pill ? height / 2 : Theme.controlRadius
         color: !control.enabled && (control.primary || control.destructive) ? Theme.hover
-             : control.destructive ? (control.down || control.hovered ? Theme.dangerFillHover : Theme.dangerFill)
-             : control.primary ? (control.down || control.hovered ? Theme.primaryHover : Theme.ink)
-             : control.down || control.checked || control.selected ? Theme.pressed
-             : control.hovered ? Theme.hover
-             : control.framed ? Theme.elevated : "transparent"
+             : control.destructive ? Theme.dangerFill
+             : control.primary ? Theme.primaryFill
+             : control.down ? Theme.pressed
+             : control.checked || control.selected ? Theme.selected
+             : control.framed ? Theme.surface : "transparent"
         border.width: control.visualFocus ? 2 : control.framed ? 1 : 0
         border.color: control.visualFocus ? Theme.accent : control.hovered ? Theme.hoverLine : Theme.controlLine
-        Behavior on color {
-            enabled: (!control.primary || control.hovered) && DesktopStyle.animationsEnabled
-            ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
-        }
-        Behavior on border.color {
-            enabled: DesktopStyle.animationsEnabled
-            ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
+
+        // Animate hover strength so both layers can switch palettes together.
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: parent.border.width
+            radius: Math.max(0, parent.radius - parent.border.width)
+            color: control.primary ? Theme.primaryHover : control.destructive ? Theme.dangerFillHover
+                 : control.selected || control.checked || control.down ? Theme.pressed : Theme.hover
+            opacity: control.enabled && (control.hovered || (control.down && (control.primary || control.destructive))) ? 1 : 0
+            Behavior on opacity {
+                enabled: DesktopStyle.animationsEnabled
+                NumberAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
+            }
         }
     }
 }

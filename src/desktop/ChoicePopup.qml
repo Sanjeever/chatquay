@@ -25,19 +25,7 @@ Popup {
         opensAbove = preferredHeight > below && above > below
         heightLimit = Math.max(0, Math.min(maximumHeight, opensAbove ? above : below))
     }
-    background: Rectangle {
-        radius: Theme.menuRadius
-        color: Theme.surface
-        border.color: Theme.controlLine
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -1
-            z: -1
-            radius: parent.radius + 1
-            color: "transparent"
-            border.color: Theme.surfaceShadow
-        }
-    }
+    background: PopupSurface {}
     contentItem: ListView {
         clip: true
         model: panel.trigger.delegateModel
