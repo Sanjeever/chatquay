@@ -659,9 +659,35 @@ private slots:
         QVERIFY(save && cancel);
         QCOMPARE(save->property("text").toString(), QStringLiteral("保存"));
         QCOMPARE(cancel->property("text").toString(), QStringLiteral("取消"));
+        const auto click = [win](QQuickItem *item) {
+            QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                              item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        auto option = [win](int index) { return items(win->contentItem(), "themeOption" + QString::number(index)).value(0); };
+        auto *system = option(0);
+        auto *light = option(1);
+        auto *dark = option(2);
+        QVERIFY(system && light && dark);
+        QCOMPARE(system->property("text").toString(), QStringLiteral("系统"));
+        QVERIFY(system->property("checked").toBool());
+        win->grabWindow();
+        QVERIFY(light->isVisible() && !light->boundingRect().isEmpty());
+        click(light);
+        QTRY_VERIFY(light->property("checked").toBool());
+        light->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Right);
+        QTRY_VERIFY(dark->property("checked").toBool() && dark->hasActiveFocus());
         if (auto output = qEnvironmentVariable("CHATQUAY_TEST_SETTINGS_SCREENSHOT"); !output.isEmpty())
             QVERIFY(win->grabWindow().save(output));
-        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, cancel->mapToScene(cancel->boundingRect().center()).toPoint());
+        click(cancel);
+        QTRY_VERIFY(!panel->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(panel, "open"));
+        QTRY_VERIFY(panel->property("opened").toBool());
+        QVERIFY(system->property("checked").toBool());
+        win->grabWindow();
+        click(dark);
+        click(save);
+        QTRY_COMPARE(controller.settings().value("theme").toString(), QStringLiteral("dark"));
         QTRY_VERIFY(!panel->property("visible").toBool());
     }
     void reducedMotionPreference() {

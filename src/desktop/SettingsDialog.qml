@@ -41,7 +41,7 @@ Sheet {
     function initialize() {
         const s = backend.settings;
         lang.currentIndex = s.language === "zh-CN" ? 1 : 0;
-        theme.currentIndex = Math.max(0, ["system", "light", "dark"].indexOf(s.theme));
+        theme.currentIndex = Math.max(0, theme.modes.indexOf(s.theme));
         reduceMotion.checked = s.reduce_motion === "true";
         search.currentIndex = Math.max(0, ["", "tavily", "brave"].indexOf(s.web_search_provider));
         searchKey.clear();
@@ -49,7 +49,7 @@ Sheet {
         command.text = s.mcp_command || "";
         args.text = JSON.parse(s.mcp_arguments_json || "[]").join("\n");
     }
-    onOpened: initialize()
+    onAboutToShow: initialize()
     NumberAnimation {
         id: viewFade
         target: panel.editing ? editor : mainPage
@@ -261,7 +261,7 @@ Sheet {
                     Label { text: qsTr("Language"); color: Theme.secondaryInk }
                     Choice { id: lang; Layout.fillWidth: true; model: ["English", "简体中文"] }
                     Label { text: qsTr("Theme"); color: Theme.secondaryInk }
-                    Choice { id: theme; Layout.fillWidth: true; model: [qsTr("System"), qsTr("Light"), qsTr("Dark")] }
+                    ThemeSelector { id: theme; Layout.alignment: Qt.AlignLeft }
                     ToggleSwitch {
                         id: reduceMotion
                         objectName: "reduceMotion"
@@ -294,7 +294,7 @@ Sheet {
                 onRejected: panel.close()
                 onAccepted: backend.preferences({
                             language: lang.currentIndex === 1 ? "zh-CN" : "en-US",
-                            theme: ["system", "light", "dark"][theme.currentIndex],
+                            theme: theme.mode,
                             reduce_motion: reduceMotion.checked ? "true" : "false",
                             web_search_provider: ["", "tavily", "brave"][search.currentIndex],
                             mcp_enabled: mcp.checked ? "true" : "false",

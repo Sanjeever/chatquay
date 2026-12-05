@@ -32,6 +32,7 @@ QtObject {
     // Geometry tokens on a 4px grid.
     readonly property int rowHeight: 34
     readonly property int controlRadius: 6
+    readonly property int groupRadius: 8
     readonly property int floatingRadius: 12
     readonly property int pillRadius: 9999
 

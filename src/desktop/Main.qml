@@ -17,6 +17,8 @@ ApplicationWindow {
     palette.text: Theme.ink
     palette.highlight: Theme.ink
     palette.highlightedText: Theme.canvas
+    palette.toolTipText: Theme.ink
+    palette.toolTipBase: Theme.floatingSurface
     readonly property bool compact: width < 900
     readonly property string searchShortcut: "Ctrl+K"
     readonly property string sidebarShortcut: "Ctrl+B"
