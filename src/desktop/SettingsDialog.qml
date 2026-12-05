@@ -120,7 +120,7 @@ Sheet {
                         model: panel.providerTab ? backend.providers : backend.assistants
                         clip: true
                         spacing: 7
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ThinScrollBar {}
                         delegate: ChatRow {
                             id: profile
                             required property var modelData
@@ -130,7 +130,9 @@ Sheet {
                             enabled: !backend.busy
                             highlighted: enabled && panel.selectedProfile === modelData.id
                             text: modelData.name
-                            icon.source: panel.providerTab ? "icons/plug.svg" : "icons/person.svg"
+                            icon.source: panel.providerTab
+                                ? (Theme.dark ? "icons/plug-light.svg" : "icons/plug.svg")
+                                : (Theme.dark ? "icons/person-light.svg" : "icons/person.svg")
                             rightPadding: summary.width + deleteButton.width + 20
                             onClicked: panel.editProfile(panel.providerTab, modelData)
                             Label {
@@ -166,6 +168,7 @@ Sheet {
                 contentWidth: availableWidth
                 rightPadding: effectiveScrollBarWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: ThinScrollBar {}
                 GridLayout {
                     width: preferences.availableWidth
                     columns: 2

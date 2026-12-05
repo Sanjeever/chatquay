@@ -29,6 +29,14 @@ Popup {
         radius: Theme.menuRadius
         color: Theme.surface
         border.color: Theme.controlLine
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -1
+            z: -1
+            radius: parent.radius + 1
+            color: "transparent"
+            border.color: Theme.surfaceShadow
+        }
     }
     contentItem: ListView {
         clip: true
@@ -36,6 +44,6 @@ Popup {
         currentIndex: panel.trigger.highlightedIndex
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ThinScrollBar {}
     }
 }

@@ -7,7 +7,11 @@ Rectangle {
     implicitWidth: 160
     implicitHeight: 36
     radius: Theme.controlRadius
-    color: Theme.canvas
+    color: Theme.elevated
     border.width: focused ? 2 : 1
     border.color: keyboardFocus ? Theme.accent : focused ? Theme.strongLine : hovered ? Theme.hoverLine : Theme.controlLine
+    Behavior on border.color {
+        enabled: DesktopStyle.animationsEnabled
+        ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
+    }
 }

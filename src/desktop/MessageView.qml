@@ -109,7 +109,8 @@ FocusScope {
                 onTriggered: row.regenerateRequested(row.sequence)
             }
             PopupRow { glyph: "chat"; text: qsTr("New conversation from here"); onTriggered: row.forkRequested(row.sequence) }
-            PopupRow { glyph: "trash"; text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
+            MenuDivider {}
+            PopupRow { glyph: "trash"; destructive: true; text: qsTr("Delete from here"); onTriggered: row.deleteRequested(row.sequence) }
         }
     }
     ColumnLayout {

@@ -63,11 +63,11 @@ Flickable {
     onMovementEnded: followRequested(atYEnd && !backend.hasNewer)
     onContentHeightChanged: if (following) Qt.callLater(scrollToLatest)
     onHeightChanged: if (following) Qt.callLater(scrollToLatest)
-    ScrollBar.vertical: ScrollBar {
+    ScrollBar.vertical: ThinScrollBar {
         id: bar
         objectName: "messageScrollBar"
         parent: history.parent
-        anchors { top: history.top; bottom: history.bottom; right: parent.right }
+        anchors { top: history.top; bottom: history.bottom; right: parent.right; rightMargin: 2 }
         visible: history.visible && size < 1
         onPressedChanged: {
             history.followRequested(!pressed && history.atYEnd && !backend.hasNewer)

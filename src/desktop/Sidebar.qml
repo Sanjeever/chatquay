@@ -23,8 +23,10 @@ Rectangle {
             onTriggered: backend.pinChat(actions.chat.id, !actions.chat.pinned)
         }
         PopupRow { glyph: "edit"; text: qsTr("Rename"); onTriggered: rail.renameRequested(actions.chat.id, actions.chat.title) }
+        MenuDivider {}
         PopupRow {
             glyph: "trash"
+            destructive: true
             text: qsTr("Delete conversation")
             enabled: actions.chat.id !== backend.generatingChat
             onTriggered: rail.deleteRequested(actions.chat.id, actions.chat.title)
@@ -78,7 +80,7 @@ Rectangle {
             spacing: 3
             reuseItems: true
             model: rail.hideCurrent ? backend.chats.filter(c => c.id !== rail.currentId) : backend.chats
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: ThinScrollBar {}
             delegate: Column {
                 id: entry
                 required property var modelData

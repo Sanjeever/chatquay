@@ -86,6 +86,7 @@ FocusScope {
             contentWidth: availableWidth
             rightPadding: effectiveScrollBarWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: ThinScrollBar {}
             clip: true
             GridLayout {
                 width: scroll.availableWidth

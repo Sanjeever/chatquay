@@ -18,6 +18,14 @@ Dialog {
         radius: Theme.floatingRadius
         color: Theme.surface
         border.color: Theme.controlLine
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -1
+            z: -1
+            radius: parent.radius + 1
+            color: "transparent"
+            border.color: Theme.surfaceShadow
+        }
     }
     header: Label {
         text: sheet.title

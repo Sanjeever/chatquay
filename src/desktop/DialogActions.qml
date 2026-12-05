@@ -8,7 +8,7 @@ DialogButtonBox {
     property alias cancelButton: cancel
     alignment: Qt.AlignRight
     buttonLayout: DialogButtonBox.MacLayout
-    spacing: 8
+    spacing: accept.visible ? 8 : 0
     padding: 0
     background: null
 
@@ -21,6 +21,7 @@ DialogButtonBox {
     ChatButton {
         id: accept
         visible: !!actions.acceptText
+        implicitWidth: visible ? (text ? implicitContentWidth + leftPadding + rightPadding : implicitHeight) : 0
         text: actions.acceptText
         primary: true
         DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole

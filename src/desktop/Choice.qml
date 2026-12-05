@@ -13,6 +13,11 @@ ComboBox {
         width: 16
         height: 16
         source: Theme.dark ? "icons/chevron-light.svg" : "icons/chevron.svg"
+        rotation: choice.popup.visible ? 180 : 0
+        Behavior on rotation {
+            enabled: DesktopStyle.animationsEnabled
+            NumberAnimation { duration: Theme.popupEnterDuration; easing.type: Theme.enterEasing }
+        }
     }
     background: FieldFrame { focused: choice.activeFocus; hovered: choice.hovered; keyboardFocus: choice.visualFocus }
     contentItem: Field {

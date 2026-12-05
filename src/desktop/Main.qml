@@ -210,8 +210,10 @@ ApplicationWindow {
                                 text: qsTr("Export Markdown…")
                                 onTriggered: exportDialog.open()
                             }
+                            MenuDivider {}
                             PopupRow {
                                 glyph: "trash"
+                                destructive: true
                                 text: qsTr("Delete conversation")
                                 onTriggered: win.confirmDeleteConversation(win.chat.id, win.chat.title)
                             }

@@ -20,15 +20,32 @@ Basic.ComboBox {
         width: Math.max(choice.width, 200)
     }
     implicitHeight: 32
-    padding: 6
+    leftPadding: compact ? 28 : 8
+    rightPadding: 24
+    topPadding: 6
+    bottomPadding: 6
     spacing: 4
     font.family: Theme.sans
     font.pixelSize: 13
     palette.buttonText: enabled ? Theme.ink : Theme.muted
     palette.dark: Theme.muted
     palette.base: Theme.surface
+    indicator: Image {
+        x: choice.width - width - 6
+        y: (choice.height - height) / 2
+        width: 14
+        height: 14
+        opacity: choice.enabled ? 0.85 : 0.4
+        source: Theme.dark ? "icons/chevron-light.svg" : "icons/chevron.svg"
+        rotation: choice.popup.visible ? 180 : 0
+        Behavior on rotation {
+            enabled: DesktopStyle.animationsEnabled
+            NumberAnimation { duration: Theme.popupEnterDuration; easing.type: Theme.enterEasing }
+        }
+    }
     contentItem: Text {
         text: choice.displayText
+        textFormat: Text.PlainText
         font: choice.font
         color: choice.enabled ? Theme.ink : Theme.muted
         verticalAlignment: Text.AlignVCenter
@@ -36,9 +53,13 @@ Basic.ComboBox {
     }
     background: Rectangle {
         radius: Theme.controlRadius
-        color: choice.down || choice.hovered ? Theme.hover : "transparent"
+        color: choice.down || choice.popup.visible ? Theme.pressed : choice.hovered ? Theme.hover : "transparent"
         border.width: choice.visualFocus ? 2 : 0
         border.color: Theme.accent
+        Behavior on color {
+            enabled: DesktopStyle.animationsEnabled
+            ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
+        }
     }
     delegate: ChatRow {
         required property int index

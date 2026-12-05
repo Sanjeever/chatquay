@@ -127,7 +127,7 @@ ChatButton {
                 boundsBehavior: Flickable.StopAtBounds
                 highlightMoveDuration: 0
                 model: button.choices(filter.text)
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ThinScrollBar {}
                 delegate: Column {
                     required property var modelData
                     required property int index

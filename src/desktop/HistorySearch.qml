@@ -100,7 +100,7 @@ SearchPanel {
             Layout.fillWidth: true
             model: dialog.matchingCommands.concat(dialog.term ? dialog.hits : dialog.recent)
             clip: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: ThinScrollBar {}
             delegate: Column {
                 id: entry
                 required property var modelData
