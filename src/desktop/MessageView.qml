@@ -42,7 +42,7 @@ FocusScope {
     signal forkRequested(int seq)
     signal answerRequested()
     readonly property bool outgoing: author === 1
-    implicitHeight: column.implicitHeight + (outgoing ? 16 : 0)
+    implicitHeight: column.implicitHeight + (outgoing ? 20 : 0)
     function measureHeight() {
         if (bodyLoader.item) bodyLoader.item.ensurePolished()
         column.ensurePolished()
@@ -72,8 +72,10 @@ FocusScope {
             bottom: parent.bottom
         }
         width: column.width + 28
-        radius: 10
+        radius: Theme.floatingRadius
         color: Theme.userMessage
+        border.width: 1
+        border.color: Theme.line
     }
     ChatButton {
         anchors { right: bubble.left; rightMargin: 4; verticalCenter: bubble.verticalCenter }
@@ -120,34 +122,64 @@ FocusScope {
     ColumnLayout {
         id: column
         x: row.outgoing ? row.width - width - 14 : 0
-        y: row.outgoing ? 8 : 0
+        y: row.outgoing ? 10 : 0
         width: row.outgoing ? Math.min(row.width * 0.84 - 28, row.body.length < 100 && !row.images.length && !row.documents.length ? Math.max(16, measure.advanceWidth + 4, row.canAnswer ? answerButton.implicitWidth : 0) : row.width) : row.width
         spacing: 6
-        Label {
+        RowLayout {
             visible: !row.outgoing
             Layout.fillWidth: true
-            text: row.author === 2 ? row.replyModel || qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            font.weight: Font.Medium
-            font.pixelSize: 12
-            color: Theme.muted
+            spacing: 8
+            Label {
+                text: row.author === 2 ? row.replyModel || qsTr("Assistant") : row.author === 0 ? qsTr("System") : qsTr("Tool")
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                Layout.maximumWidth: Math.max(120, column.width - 140)
+                font.family: Theme.mono
+                font.weight: Font.Medium
+                font.pixelSize: 11
+                color: Theme.muted
+            }
+            Label {
+                visible: !row.streaming && row.tokens > 0
+                text: "·  " + qsTr("%1 tokens").arg(row.tokens)
+                textFormat: Text.PlainText
+                font.family: Theme.mono
+                font.pixelSize: 11
+                color: Theme.placeholder
+            }
+            Item { Layout.fillWidth: true }
         }
         DisclosureButton {
             id: reasoning
             visible: row.thought.length > 0
             text: qsTr("Reasoning")
         }
-        TextEdit {
+        Rectangle {
             visible: reasoning.visible && reasoning.checked
             Layout.fillWidth: true
-            text: visible ? row.thought : ""
-            textFormat: TextEdit.PlainText
-            readOnly: true
-            selectByMouse: true
-            wrapMode: TextEdit.Wrap
-            font.pixelSize: 14
-            color: Theme.muted
+            implicitHeight: thoughtBody.implicitHeight + 18
+            radius: Theme.controlRadius
+            color: Theme.subtleFill
+            border.width: 1
+            border.color: Theme.line
+            Rectangle {
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
+                width: 2
+                radius: 1
+                color: Theme.hoverLine
+            }
+            TextEdit {
+                id: thoughtBody
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 18; rightMargin: 12; topMargin: 9 }
+                text: parent.visible ? row.thought : ""
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.secondaryInk
+            }
         }
         Loader {
             id: bodyLoader
@@ -352,21 +384,37 @@ FocusScope {
             visible: row.toolDetails.length > 0
             text: qsTr("Tools")
         }
-        TextEdit {
+        Rectangle {
             visible: tools.visible && tools.checked
             Layout.fillWidth: true
-            text: visible ? row.toolDetails : ""
-            textFormat: TextEdit.PlainText
-            readOnly: true
-            selectByMouse: true
-            wrapMode: TextEdit.Wrap
-            font.pixelSize: 13
-            color: Theme.muted
+            implicitHeight: toolsBody.implicitHeight + 18
+            radius: Theme.controlRadius
+            color: Theme.subtleFill
+            border.width: 1
+            border.color: Theme.line
+            Rectangle {
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
+                width: 2
+                radius: 1
+                color: Theme.hoverLine
+            }
+            TextEdit {
+                id: toolsBody
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 18; rightMargin: 12; topMargin: 9 }
+                text: parent.visible ? row.toolDetails : ""
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                font.family: Theme.mono
+                font.pixelSize: 12
+                color: Theme.secondaryInk
+            }
         }
         RowLayout {
             visible: !row.outgoing
             Layout.minimumHeight: 30
-            spacing: 2
+            spacing: 4
             ChatButton {
                 visible: !row.streaming && row.body.length > 0
                 opacity: rowHover.hovered || row.activeFocus || visualFocus || row.copiedButton === this ? 1 : 0
@@ -403,8 +451,8 @@ FocusScope {
                 color: Theme.ink
             }
             Label {
-                visible: row.streaming || row.tokens > 0
-                text: row.streaming ? qsTr("Generating…") : qsTr("%1 tokens").arg(row.tokens)
+                visible: row.streaming
+                text: qsTr("Generating…")
                 color: Theme.muted
                 font.family: Theme.mono
                 font.pixelSize: 11

@@ -27,11 +27,22 @@ Rectangle {
     color: Theme.composer
     border.width: dropZone.containsDrag || input.activeFocus ? 2 : 1
     border.color: dropZone.containsDrag || (input.activeFocus && (input.focusReason === Qt.TabFocusReason
-                  || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent : input.activeFocus ? Theme.strongLine : Theme.controlLine
+                  || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent
+                : input.activeFocus ? Theme.strongLine
+                : boxHover.hovered ? Theme.hoverLine : Theme.controlLine
     Behavior on border.color {
         enabled: DesktopStyle.animationsEnabled
         ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
     }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -1
+        z: -1
+        radius: parent.radius + 1
+        color: "transparent"
+        border.color: Theme.surfaceShadow
+    }
+    HoverHandler { id: boxHover }
     DropArea {
         id: dropZone
         anchors.fill: parent
@@ -155,11 +166,8 @@ Rectangle {
                 Accessible.name: hint
                 onClicked: backend.selectChat(backend.generatingChat)
             }
-            Text {
-                text: Qt.platform.os === "osx" ? "⌘ Return" : "Ctrl+Enter"
-                font.family: Theme.mono
-                color: Theme.muted
-                font.pixelSize: 12
+            KbdBadge {
+                text: Qt.platform.os === "osx" ? "⌘ ↵" : "Ctrl+↵"
                 visible: box.width > 600 && backend.providers.length > 0 && !backend.generating && !box.backgroundReply
                 Layout.rightMargin: 4
             }

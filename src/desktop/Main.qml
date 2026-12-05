@@ -178,7 +178,7 @@ ApplicationWindow {
                 id: header
                 z: 1
                 anchors { left: parent.left; right: parent.right; top: parent.top }
-                height: 52
+                height: Theme.headerHeight
                 color: Theme.canvas
                 RowLayout {
                     anchors.fill: parent
@@ -202,8 +202,9 @@ ApplicationWindow {
                         text: win.chat.title || (win.blankChat ? "" : qsTr("New conversation"))
                         color: Theme.ink
                         textFormat: Text.PlainText
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        font.letterSpacing: -0.2
                         elide: Text.ElideRight
                     }
                     ChatButton {
