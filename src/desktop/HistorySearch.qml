@@ -27,38 +27,38 @@ SearchPanel {
     readonly property var commands: [
         { title: qsTr("New conversation"),
           shortcut: Qt.platform.os === "osx" ? "⌘N" : "Ctrl+N",
-          available: true, run: () => dialog.newConversationRequested() },
+          featured: true, available: true, run: () => dialog.newConversationRequested() },
         { title: qsTr("Open settings"),
           shortcut: Qt.platform.os === "osx" ? "⌘," : "Ctrl+,",
-          available: !backend.busy, run: () => dialog.settingsRequested() },
+          featured: true, available: !backend.busy, run: () => dialog.settingsRequested() },
         { title: qsTr("Toggle sidebar"),
           shortcut: Qt.platform.os === "osx" ? "⌘B" : "Ctrl+B",
-          available: true, run: () => dialog.toggleSidebarRequested() },
+          featured: true, available: true, run: () => dialog.toggleSidebarRequested() },
         { title: Theme.dark ? qsTr("Switch to light theme") : qsTr("Switch to dark theme"),
           shortcut: "",
-          available: !backend.busy, run: () => dialog.themeRequested(Theme.dark ? "light" : "dark") },
+          featured: true, available: !backend.busy, run: () => dialog.themeRequested(Theme.dark ? "light" : "dark") },
         { title: qsTr("Use system theme"),
           shortcut: "",
-          available: !backend.busy && (backend.settings.theme === "light" || backend.settings.theme === "dark"),
+          featured: false, available: !backend.busy && (backend.settings.theme === "light" || backend.settings.theme === "dark"),
           run: () => dialog.themeRequested("system") },
         { title: backend.settings.reduce_motion === "true" ? qsTr("Enable animations") : qsTr("Reduce motion"),
           shortcut: "",
-          available: !backend.busy, run: () => dialog.toggleReducedMotionRequested() },
+          featured: false, available: !backend.busy, run: () => dialog.toggleReducedMotionRequested() },
         { title: qsTr("Choose model"),
           shortcut: "",
-          available: dialog.canChooseModel, run: () => dialog.chooseModelRequested() },
+          featured: false, available: dialog.canChooseModel, run: () => dialog.chooseModelRequested() },
         { title: dialog.chatPinned ? qsTr("Unpin conversation") : qsTr("Pin conversation"),
           shortcut: "",
-          available: dialog.canModifyChat, run: () => dialog.pinCurrentRequested() },
+          featured: false, available: dialog.canModifyChat, run: () => dialog.pinCurrentRequested() },
         { title: qsTr("Rename conversation"),
           shortcut: "",
-          available: dialog.canModifyChat, run: () => dialog.renameCurrentRequested() },
+          featured: false, available: dialog.canModifyChat, run: () => dialog.renameCurrentRequested() },
         { title: qsTr("Export Markdown…"),
           shortcut: "",
-          available: dialog.canModifyChat, run: () => dialog.exportCurrentRequested() }
+          featured: false, available: dialog.canModifyChat, run: () => dialog.exportCurrentRequested() }
     ]
     readonly property var matchingCommands: commands.filter(command => command.available
-        && command.title.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
+        && (term.length > 0 ? command.title.toLocaleLowerCase().includes(term.toLocaleLowerCase()) : command.featured))
     readonly property int preferredHeight: 152 + Math.max(
         (matchingCommands.length + recent.length) * 36,
         (matchingCommands.length + hits.length) * 44)

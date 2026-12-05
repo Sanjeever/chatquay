@@ -123,6 +123,7 @@ Rectangle {
                     }
                     ChatRow {
                         id: conversation
+                        objectName: "sidebarConversationRow"
                         width: parent.width
                         topPadding: 6
                         hoverEnabled: !down

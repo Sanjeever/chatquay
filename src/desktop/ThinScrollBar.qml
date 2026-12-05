@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 ScrollBar {
     id: bar
     policy: ScrollBar.AsNeeded
+    visible: size < 1
     implicitWidth: 10
     implicitHeight: 10
     padding: 2
@@ -15,7 +16,7 @@ ScrollBar {
         radius: 3
         color: bar.pressed ? Theme.strongLine
              : bar.hovered ? Theme.muted : Theme.hoverLine
-        opacity: bar.pressed ? 0.9 : bar.hovered || bar.active ? 0.68 : 0.36
+        opacity: bar.size >= 1 ? 0 : bar.pressed ? 0.9 : bar.hovered || bar.active ? 0.68 : 0.34
         Behavior on opacity {
             enabled: DesktopStyle.animationsEnabled
             NumberAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }

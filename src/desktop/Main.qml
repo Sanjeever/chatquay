@@ -517,10 +517,11 @@ ApplicationWindow {
     }
     HistorySearch {
         id: searchDialog
+        readonly property int topY: Math.round(Math.min(120, win.height * 0.14))
         width: Math.min(560, win.width - 48)
         x: Math.round((win.width - width) / 2)
-        y: Math.round(Math.min(120, win.height * 0.14))
-        height: Math.min(440, win.height - y - 24, preferredHeight)
+        y: topY
+        height: Math.min(440, win.height - topY - 24, preferredHeight)
         canModifyChat: !win.blankChat && !backend.busy
         chatPinned: !!win.chat.pinned
         canChooseModel: backend.providers.length > 0 && !backend.busy

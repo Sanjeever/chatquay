@@ -113,7 +113,8 @@ Sheet {
                     color: Theme.line
                 }
                 Rectangle {
-                    readonly property Item activeTab: tabButtons.itemAt(panel.section)
+                    objectName: "settingsTabIndicator"
+                    readonly property Item activeTab: tabButtons.count > panel.section ? tabButtons.itemAt(panel.section) : null
                     anchors.bottom: parent.bottom
                     height: 2
                     radius: 1
