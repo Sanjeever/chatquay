@@ -661,8 +661,9 @@ private slots:
         QVERIFY(win);
         auto *settings = win->findChild<QObject *>("settingsDialog");
         auto *palette = win->findChild<QObject *>("commandPalette");
+        auto *drawer = win->findChild<QObject *>("navigationDrawer");
         auto *motion = engine.singletonInstance<DesktopStyle *>("ChatQuay", "DesktopStyle");
-        QVERIFY(settings && palette && motion);
+        QVERIFY(settings && palette && drawer && motion);
         QVERIFY(QTest::qWaitForWindowExposed(win));
         controller.open();
         QTRY_VERIFY(!controller.busy());
@@ -698,9 +699,11 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         QVERIFY(!motion->animationsEnabled());
         QCOMPARE(Workspace(path).state().settings.value("reduce_motion").toString(), QStringLiteral("true"));
-        for (const auto *name : {"enter", "exit"}) {
-            auto *transition = palette->property(name).value<QObject *>();
-            QVERIFY(transition && !transition->property("enabled").toBool());
+        for (auto *popup : {palette, settings}) {
+            for (const auto *name : {"enter", "exit"}) {
+                auto *transition = popup->property(name).value<QObject *>();
+                QVERIFY(transition && !transition->property("enabled").toBool());
+            }
         }
 
         QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
@@ -708,6 +711,13 @@ private slots:
         QCOMPARE(palette->property("opacity").toReal(), 1.0);
         QTest::keyClick(win, Qt::Key_Escape);
         QTRY_VERIFY(!palette->property("visible").toBool());
+
+        win->resize(680, 640);
+        QTest::keyClick(win, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        QCOMPARE(drawer->property("position").toReal(), 1.0);
+        QTest::keyClick(win, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(!drawer->property("visible").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(settings, "open"));
         QTRY_VERIFY(settings->property("opened").toBool());

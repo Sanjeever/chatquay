@@ -33,17 +33,7 @@ Dialog {
         rightPadding: sheet.rightPadding
         bottomPadding: 18
     }
-    Overlay.modal: Rectangle {
-        color: Theme.modalScrim
-        Behavior on opacity {
-            id: scrimMotion
-            enabled: DesktopStyle.animationsEnabled
-            NumberAnimation {
-                duration: scrimMotion.targetValue > 0 ? Theme.dialogEnterDuration : Theme.dialogExitDuration
-                easing.type: scrimMotion.targetValue > 0 ? Theme.enterEasing : Theme.exitEasing
-            }
-        }
-    }
+    Overlay.modal: PopupScrim {}
     enter: PopupEnter { duration: Theme.dialogEnterDuration; startScale: 0.985 }
     exit: PopupExit { duration: Theme.dialogExitDuration }
 }

@@ -15,17 +15,19 @@ QtObject {
     // Geist motion scale (all honor DesktopStyle.animationsEnabled).
     readonly property int microDuration: 90
     readonly property int controlDuration: 120
-    readonly property int popupEnterDuration: 150
-    readonly property int popupExitDuration: 110
-    readonly property int dialogEnterDuration: 200
-    readonly property int dialogExitDuration: 150
-    readonly property int drawerEnterDuration: 220
-    readonly property int drawerExitDuration: 170
+    readonly property int popupEnterDuration: 140
+    readonly property int popupExitDuration: 100
+    readonly property int dialogEnterDuration: 180
+    readonly property int dialogExitDuration: 120
+    readonly property int drawerEnterDuration: 200
+    readonly property int drawerExitDuration: 150
     readonly property int sidebarDuration: 190
     readonly property int tabDuration: 180
     readonly property int composerDuration: 180
     readonly property int enterEasing: Easing.OutCubic
     readonly property int exitEasing: Easing.OutQuad
+    readonly property list<real> panelEnterCurve: [0.16, 1, 0.3, 1, 1, 1]
+    readonly property list<real> panelExitCurve: [0.4, 0, 1, 1, 1, 1]
 
     // Geometry tokens on a 4px grid.
     readonly property int rowHeight: 34
@@ -52,7 +54,7 @@ QtObject {
     readonly property color hoverLine: dark ? "#454545" : "#c9c9c9"
     readonly property color strongLine: dark ? "#878787" : "#a8a8a8"
     readonly property color floatingLine: dark ? "#383838" : "#e6e6e6"
-    readonly property color modalScrim: dark ? "#99000000" : "#40000000"
+    readonly property color modalScrim: dark ? "#80000000" : "#33000000"
 
     // Typography & foregrounds (--ds-gray-1000 / 900 / 800 / 700).
     readonly property color ink: dark ? "#ededed" : "#171717"

@@ -16,16 +16,9 @@ Popup {
     onVisibleChanged: if (visible) searchField.forceActiveFocus(Qt.PopupFocusReason)
     transformOrigin: Item.Top
     background: PopupSurface {}
-    Overlay.modal: Rectangle {
-        color: Theme.modalScrim
-        Behavior on opacity {
-            id: scrimMotion
-            enabled: DesktopStyle.animationsEnabled
-            NumberAnimation {
-                duration: scrimMotion.targetValue > 0 ? Theme.popupEnterDuration : Theme.popupExitDuration
-                easing.type: scrimMotion.targetValue > 0 ? Theme.enterEasing : Theme.exitEasing
-            }
-        }
+    Overlay.modal: PopupScrim {
+        enterDuration: Theme.popupEnterDuration
+        exitDuration: Theme.popupExitDuration
     }
     enter: PopupEnter { startScale: 0.985 }
     exit: PopupExit {}

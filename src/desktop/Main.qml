@@ -19,6 +19,7 @@ ApplicationWindow {
     palette.highlightedText: Theme.canvas
     readonly property bool compact: width < 900
     readonly property string searchShortcut: "Ctrl+K"
+    readonly property string sidebarShortcut: "Ctrl+B"
     readonly property bool canOpenSearch: !backend.navigating && !searchDialog.visible
                                          && !settings.visible && !rename.visible && !confirm.visible
     property bool sidebarExpanded: true
@@ -169,8 +170,8 @@ ApplicationWindow {
         onActivated: win.createConversation()
     }
     Shortcut {
-        sequence: "Ctrl+B"
-        enabled: win.canOpenSearch
+        sequence: win.sidebarShortcut
+        enabled: win.canOpenSearch && !navigation.visible
         onActivated: win.toggleSidebar()
     }
     Shortcut {
@@ -363,10 +364,14 @@ ApplicationWindow {
     Drawer {
         id: navigation
         objectName: "navigationDrawer"
+        popupType: Popup.Item
+        focus: true
         width: Theme.sidebarWidth
         height: win.height
         interactive: win.compact
         padding: 0
+        rightPadding: 1
+        background: Rectangle { color: Theme.line }
         property var pendingAction: null
         function closeThen(action) {
             if (!visible) {
@@ -386,17 +391,28 @@ ApplicationWindow {
             enabled: navigation.opened && win.canOpenSearch
             onActivated: navigation.closeThen(() => searchDialog.open())
         }
-        Overlay.modal: Rectangle { color: Theme.modalScrim }
+        Shortcut {
+            sequence: win.sidebarShortcut
+            enabled: navigation.opened && win.canOpenSearch
+            onActivated: navigation.close()
+        }
+        Overlay.modal: PopupScrim {
+            enterDuration: Theme.drawerEnterDuration
+            exitDuration: Theme.drawerExitDuration
+        }
         enter: Transition {
+            // The drawer applies its final position through this transition.
             NumberAnimation {
                 duration: DesktopStyle.animationsEnabled ? Theme.drawerEnterDuration : 0
-                easing.type: Theme.enterEasing
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.panelEnterCurve
             }
         }
         exit: Transition {
             NumberAnimation {
                 duration: DesktopStyle.animationsEnabled ? Theme.drawerExitDuration : 0
-                easing.type: Theme.exitEasing
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.panelExitCurve
             }
         }
     }
@@ -405,7 +421,7 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
-        width: win.compact ? parent.width : Math.max(202, Math.round(win.savedSidebarWidth))
+        width: win.compact ? navigation.availableWidth : Math.max(202, Math.round(win.savedSidebarWidth))
         opacity: win.compact ? 1 : Math.min(1, win.sidebarReveal * 1.35)
         currentId: win.chat.id || ""
         hideCurrent: win.blankChat && !composer.text && !win.attachments.length

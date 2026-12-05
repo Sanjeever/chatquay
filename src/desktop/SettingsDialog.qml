@@ -54,19 +54,21 @@ Sheet {
         id: viewFade
         target: panel.editing ? editor : mainPage
         property: "opacity"
-        from: 0.35
+        from: 0.8
         to: 1
         duration: Theme.popupEnterDuration
-        easing.type: Theme.enterEasing
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.panelEnterCurve
     }
     NumberAnimation {
         id: sectionFade
         target: panel.section < 2 ? profilesSection : preferences
         property: "opacity"
-        from: 0.35
+        from: 0.8
         to: 1
         duration: Theme.popupEnterDuration
-        easing.type: Theme.enterEasing
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.panelEnterCurve
     }
     contentItem: StackLayout {
         id: views
@@ -123,11 +125,19 @@ Sheet {
                     width: activeTab ? activeTab.width : 0
                     Behavior on x {
                         enabled: DesktopStyle.animationsEnabled && panel.opened
-                        NumberAnimation { duration: Theme.tabDuration; easing.type: Theme.enterEasing }
+                        NumberAnimation {
+                            duration: Theme.tabDuration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Theme.panelEnterCurve
+                        }
                     }
                     Behavior on width {
                         enabled: DesktopStyle.animationsEnabled && panel.opened
-                        NumberAnimation { duration: Theme.tabDuration; easing.type: Theme.enterEasing }
+                        NumberAnimation {
+                            duration: Theme.tabDuration
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Theme.panelEnterCurve
+                        }
                     }
                 }
             }
