@@ -22,6 +22,16 @@ ApplicationWindow {
     readonly property bool canOpenSearch: !backend.navigating && !searchDialog.visible
                                          && !settings.visible && !rename.visible && !confirm.visible
     property bool sidebarExpanded: true
+    property real savedSidebarWidth: Theme.sidebarWidth
+    property real sidebarReveal: !compact && sidebarExpanded ? 1 : 0
+    Behavior on sidebarReveal {
+        enabled: DesktopStyle.animationsEnabled && !win.compact
+        NumberAnimation {
+            duration: Theme.sidebarDuration
+            easing.type: win.sidebarExpanded ? Theme.enterEasing : Theme.exitEasing
+        }
+    }
+    onSidebarRevealChanged: sidebarSlot.SplitView.preferredWidth = Math.round(savedSidebarWidth * sidebarReveal)
     onCompactChanged: if (!compact) navigation.close()
     property var chat: backend.current
     property int editing: -1
@@ -145,13 +155,20 @@ ApplicationWindow {
         handle: Rectangle {
             implicitWidth: 1
             color: Theme.line
+            opacity: win.sidebarReveal
         }
         Item {
             id: sidebarSlot
-            visible: !win.compact && win.sidebarExpanded
+            objectName: "sidebarSlot"
+            visible: !win.compact && win.sidebarReveal > 0.01
+            clip: true
             SplitView.preferredWidth: Theme.sidebarWidth
-            SplitView.minimumWidth: 202
-            SplitView.maximumWidth: 320
+            SplitView.minimumWidth: Math.round(202 * win.sidebarReveal)
+            SplitView.maximumWidth: Math.round(320 * win.sidebarReveal)
+            onWidthChanged: {
+                if (!win.compact && win.sidebarExpanded && win.sidebarReveal === 1 && width >= 202 && width <= 320)
+                    win.savedSidebarWidth = width
+            }
         }
         Item {
             id: workspace
@@ -238,11 +255,34 @@ ApplicationWindow {
                     onDeleteRequested: seq => win.confirmAction(qsTr("Delete this message and everything after it?"), qsTr("Delete"), () => backend.truncate(seq))
                 }
                 ChatButton {
-                    anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }
-                    visible: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
-                    enabled: !backend.navigating
+                    id: jumpLatest
+                    readonly property bool active: backend.hasNewer || (!win.following && !thread.atYEnd && thread.count > 0)
+                    anchors { bottom: parent.bottom; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
+                    visible: opacity > 0.01
+                    opacity: active ? 1 : 0
+                    enabled: active && !backend.navigating
                     framed: true
+                    pill: true
+                    glyph: "chevron"
+                    glyphSize: 14
                     text: qsTr("Jump to latest")
+                    Behavior on opacity {
+                        enabled: DesktopStyle.animationsEnabled
+                        NumberAnimation {
+                            duration: jumpLatest.active ? Theme.popupEnterDuration : Theme.popupExitDuration
+                            easing.type: jumpLatest.active ? Theme.enterEasing : Theme.exitEasing
+                        }
+                    }
+                    transform: Translate {
+                        y: jumpLatest.active ? 0 : 8
+                        Behavior on y {
+                            enabled: DesktopStyle.animationsEnabled
+                            NumberAnimation {
+                                duration: jumpLatest.active ? Theme.popupEnterDuration : Theme.popupExitDuration
+                                easing.type: jumpLatest.active ? Theme.enterEasing : Theme.exitEasing
+                            }
+                        }
+                    }
                     onClicked: {
                         if (backend.hasNewer) backend.latest()
                         else {
@@ -336,7 +376,11 @@ ApplicationWindow {
     }
     Sidebar {
         parent: win.compact ? navigation.contentItem : sidebarSlot
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: win.compact ? parent.width : Math.max(202, Math.round(win.savedSidebarWidth))
+        opacity: win.compact ? 1 : Math.min(1, win.sidebarReveal * 1.35)
         currentId: win.chat.id || ""
         hideCurrent: win.blankChat && !composer.text && !win.attachments.length
         onCreateRequested: { navigation.close(); win.createConversation() }

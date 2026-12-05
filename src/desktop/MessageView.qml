@@ -80,6 +80,10 @@ FocusScope {
         visible: row.outgoing
         selected: !!row.actionsMenu?.visible
         opacity: rowHover.hovered || visualFocus || selected ? 1 : 0
+        Behavior on opacity {
+            enabled: DesktopStyle.animationsEnabled
+            NumberAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+        }
         glyph: "more"
         hint: qsTr("Message actions")
         enabled: !backend.busy
@@ -129,14 +133,10 @@ FocusScope {
             font.pixelSize: 12
             color: Theme.muted
         }
-        ChatButton {
+        DisclosureButton {
             id: reasoning
             visible: row.thought.length > 0
-            checkable: true
-            glyph: checked ? "chevron" : "right"
             text: qsTr("Reasoning")
-            implicitHeight: 28
-
         }
         TextEdit {
             visible: reasoning.visible && reasoning.checked
@@ -264,6 +264,7 @@ FocusScope {
                         framed: true
                         glyphSize: 14
                         glyph: row.copiedButton === this ? "check" : "copy"
+                        confirmed: row.copiedButton === this
                         hint: formattedText.objectSource ? qsTr("Copy source") : qsTr("Copy code block")
 
                         onClicked: row.copy(formattedText.objectSource || renderer.codeAt(formattedText.textDocument, position), this)
@@ -346,14 +347,10 @@ FocusScope {
             enabled: !backend.busy
             onClicked: row.answerRequested()
         }
-        ChatButton {
+        DisclosureButton {
             id: tools
             visible: row.toolDetails.length > 0
-            checkable: true
-            glyph: checked ? "chevron" : "right"
             text: qsTr("Tools")
-            implicitHeight: 28
-
         }
         TextEdit {
             visible: tools.visible && tools.checked
@@ -373,7 +370,12 @@ FocusScope {
             ChatButton {
                 visible: !row.streaming && row.body.length > 0
                 opacity: rowHover.hovered || row.activeFocus || visualFocus || row.copiedButton === this ? 1 : 0
+                Behavior on opacity {
+                    enabled: DesktopStyle.animationsEnabled
+                    NumberAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+                }
                 glyph: row.copiedButton === this ? "check" : "copy"
+                confirmed: row.copiedButton === this
                 glyphSize: 14
                 implicitHeight: 30
                 hint: qsTr("Copy")
@@ -383,6 +385,10 @@ FocusScope {
             ChatButton {
                 visible: !row.streaming
                 opacity: rowHover.hovered || row.activeFocus || visualFocus || selected ? 1 : 0
+                Behavior on opacity {
+                    enabled: DesktopStyle.animationsEnabled
+                    NumberAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+                }
                 enabled: !backend.busy
                 glyph: "more"
 
@@ -391,11 +397,17 @@ FocusScope {
                 selected: !!row.actionsMenu?.visible
                 onClicked: row.openActions(this)
             }
+            PulseDot {
+                visible: row.streaming
+                running: visible
+                color: Theme.ink
+            }
             Label {
                 visible: row.streaming || row.tokens > 0
                 text: row.streaming ? qsTr("Generating…") : qsTr("%1 tokens").arg(row.tokens)
                 color: Theme.muted
-                font.pixelSize: 12
+                font.family: Theme.mono
+                font.pixelSize: 11
             }
         }
     }

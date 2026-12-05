@@ -122,6 +122,10 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         glyph: "more"
                         opacity: conversation.hovered || conversation.highlighted || visualFocus || selected || hovered ? 1 : 0
+                        Behavior on opacity {
+                            enabled: DesktopStyle.animationsEnabled
+                            NumberAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+                        }
                         selected: actions.visible && actions.chat.id === entry.modelData.id
                         hint: qsTr("Conversation actions")
                         onClicked: {
@@ -129,13 +133,13 @@ Rectangle {
                             actions.openFor(this, true)
                         }
                     }
-                    BusyIndicator {
+                    PulseDot {
                         id: generating
                         visible: entry.modelData.id === backend.generatingChat
                         running: visible
                         anchors.right: more.left
+                        anchors.rightMargin: 2
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 16; height: 16
                         Accessible.name: qsTr("Generating…")
                     }
                 }

@@ -28,6 +28,10 @@ Rectangle {
     border.width: dropZone.containsDrag || input.activeFocus ? 2 : 1
     border.color: dropZone.containsDrag || (input.activeFocus && (input.focusReason === Qt.TabFocusReason
                   || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent : input.activeFocus ? Theme.strongLine : Theme.controlLine
+    Behavior on border.color {
+        enabled: DesktopStyle.animationsEnabled
+        ColorAnimation { duration: Theme.controlDuration; easing.type: Theme.enterEasing }
+    }
     DropArea {
         id: dropZone
         anchors.fill: parent

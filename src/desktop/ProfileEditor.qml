@@ -152,12 +152,10 @@ FocusScope {
                 Label { visible: !form.isProvider; text: qsTr("System prompt"); Layout.alignment: Qt.AlignTop }
                 NotesField { id: prompt; visible: !form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("System prompt") }
                 Rectangle { implicitHeight: 1; color: Theme.line; Layout.fillWidth: true; Layout.columnSpan: 2; Layout.topMargin: 4 }
-                ChatButton {
+                DisclosureButton {
                     id: advanced
                     objectName: "profileAdvanced"
                     Layout.columnSpan: 2
-                    checkable: true
-                    glyph: checked ? "chevron" : "right"
                     text: qsTr("Advanced options")
                 }
                 Label { visible: form.providerOptions; text: qsTr("Reasoning effort") }
