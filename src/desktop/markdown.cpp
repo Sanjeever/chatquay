@@ -1,5 +1,6 @@
 #include "markdown.h"
 #include "richblocks.h"
+#include <QAccessible>
 #include <QtConcurrentRun>
 #include <QFutureWatcher>
 #include <QPointer>
@@ -62,6 +63,9 @@ static MessageDocument *document(QQuickTextDocument *view) {
         doc->setDefaultFont(view->textDocument()->defaultFont());
         doc->setUndoRedoEnabled(false);
         doc->setDocumentMargin(0);
+        // Qt Quick's accessible text interface caches the document pointer at construction.
+        if (auto *accessible = QAccessible::queryAccessibleInterface(view->parent()))
+            QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(accessible));
         view->setTextDocument(doc);
     }
     return doc;

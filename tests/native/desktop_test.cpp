@@ -2,6 +2,7 @@
 #include "desktopstyle.h"
 #include "markdown.h"
 #include "richblocks.h"
+#include <QAccessible>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExtensionPlugin>
@@ -268,6 +269,29 @@ private slots:
         renderer.render(view, "old reply", false);
         renderer.appendLive(view, "new reply");
         QCOMPARE(view->textDocument()->toPlainText(), "new reply");
+    }
+    void accessibleReplyUsesCurrentDocument() {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            TextEdit { readOnly: true; Accessible.role: Accessible.EditableText }
+        )", {});
+        std::unique_ptr<QObject> edit(component.create());
+        QVERIFY2(edit, qPrintable(component.errorString()));
+        auto *view = edit->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(view);
+        auto *before = QAccessible::queryAccessibleInterface(edit.get());
+        QVERIFY(before && before->textInterface());
+        QCOMPARE(before->textInterface()->characterCount(), 0);
+
+        Markdown renderer;
+        renderer.appendLive(view, QStringLiteral("Streaming reply"));
+        renderer.render(view, QStringLiteral("Finished reply"), false);
+        auto *after = QAccessible::queryAccessibleInterface(edit.get());
+        QVERIFY(after && after->textInterface());
+        auto *text = after->textInterface();
+        QCOMPARE(text->text(0, text->characterCount()), QStringLiteral("Finished reply"));
     }
     void scrollDiagramHistory() {
         QFile fixture(QFINDTESTDATA("mermaid-gallery.md"));
