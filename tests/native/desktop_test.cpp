@@ -719,6 +719,121 @@ private slots:
         QTRY_VERIFY(!controller.busy());
         QCOMPARE(motion->animationsEnabled(), systemMotion);
     }
+    void geistChromeAndShortcuts() {
+        // Verify Markdown links use Geist light/dark accessible link colors.
+        {
+            QQmlEngine mdEngine;
+            QQmlComponent comp(&mdEngine);
+            comp.setData("import QtQuick; TextEdit { width: 400 }", {});
+            std::unique_ptr<QObject> edit(comp.create());
+            QVERIFY(edit);
+            auto *view = edit->property("textDocument").value<QQuickTextDocument *>();
+            Markdown renderer;
+            auto linkColor = [&](bool dark) {
+                renderer.render(view, "See [Vercel](https://vercel.com).", dark, 400, 1);
+                auto *doc = view->textDocument();
+                for (auto b = doc->begin(); b.isValid(); b = b.next())
+                    for (auto it = b.begin(); !it.atEnd(); ++it)
+                        if (it.fragment().charFormat().isAnchor())
+                            return it.fragment().charFormat().foreground().color();
+                return QColor();
+            };
+            QCOMPARE(linkColor(false), QColor("#0068d6"));
+            QCOMPARE(linkColor(true), QColor("#52a8ff"));
+        }
+
+        QTemporaryDir dir;
+        const auto path = dir.filePath("chatquay.db");
+        QString chatId;
+        {
+            Workspace w(path);
+            chatId = w.db.createChat();
+            w.renameChat(chatId, "Tokens & transitions");
+            w.db.append(chatId, 1, compose("Hello", {}));
+            w.savePreferences({{"theme", "light"}}, {});
+        }
+        Controller controller(path);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &controller);
+        engine.loadFromModule("ChatQuay", "Main");
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(win);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        controller.open();
+        QTRY_VERIFY(!controller.busy());
+
+        // Sidebar preserves literal '&' without mnemonic parsing.
+        QQuickItem *sidebarRow = nullptr;
+        QTRY_VERIFY([&] {
+            for (auto *item : items(win->contentItem(), "sidebarConversationRow")) {
+                if (item->property("text").toString() == "Tokens & transitions") {
+                    sidebarRow = item;
+                    return true;
+                }
+            }
+            return false;
+        }());
+        auto *rowContent = sidebarRow->property("contentItem").value<QQuickItem *>();
+        QVERIFY(rowContent);
+        bool plainTextLabelFound = false;
+        for (auto *child : rowContent->childItems()) {
+            if (child->property("text").toString() == "Tokens & transitions") {
+                QCOMPARE(child->property("textFormat").toInt(), 0); // Text.PlainText
+                plainTextLabelFound = true;
+            }
+        }
+        QVERIFY(plainTextLabelFound);
+
+        // Ctrl+B toggles desktop sidebar smoothly.
+        auto *sidebarSlot = win->findChild<QQuickItem *>("sidebarSlot");
+        QVERIFY(sidebarSlot && sidebarSlot->isVisible());
+        QTest::keyClick(win, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(!win->property("sidebarExpanded").toBool());
+        QTRY_VERIFY(!sidebarSlot->isVisible());
+        QTest::keyClick(win, Qt::Key_B, Qt::ControlModifier);
+        QTRY_VERIFY(win->property("sidebarExpanded").toBool());
+        QTRY_VERIFY(sidebarSlot->isVisible() && sidebarSlot->width() >= 200);
+
+        // Ctrl+, opens settings with immediate active tab indicator and flush-right Close button.
+        auto *settings = win->findChild<QObject *>("settingsDialog");
+        QVERIFY(settings);
+        QTest::keyClick(win, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(settings->property("opened").toBool());
+        auto *indicator = win->findChild<QQuickItem *>("settingsTabIndicator");
+        auto *tab0 = items(win->contentItem(), "settingsTab0").value(0);
+        QVERIFY(indicator && tab0);
+        QTRY_VERIFY(indicator->width() > 40);
+        QCOMPARE(indicator->width(), tab0->width());
+        auto *footer = settings->property("footer").value<QQuickItem *>();
+        auto *actions = settings->property("actions").value<QObject *>();
+        QVERIFY(footer && actions);
+        auto *closeButton = actions->property("cancelButton").value<QQuickItem *>();
+        QVERIFY(closeButton);
+        const qreal closeRight = closeButton->mapRectToItem(footer, closeButton->boundingRect()).right();
+        const qreal expectedRight = footer->width() - footer->property("rightPadding").toReal();
+        QVERIFY2(qAbs(closeRight - expectedRight) <= 2.0,
+                 qPrintable(QString("closeRight=%1 expectedRight=%2").arg(closeRight).arg(expectedRight)));
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(!settings->property("visible").toBool());
+
+        // Quick theme toggle button switches theme preference.
+        auto *themeToggle = win->findChild<QQuickItem *>("themeToggleButton");
+        QVERIFY(themeToggle);
+        QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                          themeToggle->mapToScene(themeToggle->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!controller.busy());
+        QCOMPARE(Workspace(path).state().settings.value("theme").toString(), QStringLiteral("dark"));
+
+        // Command palette filters contextual actions and pins current conversation.
+        auto *query = win->findChild<QQuickItem *>("historyQuery");
+        QVERIFY(query);
+        QTest::keyClick(win, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(query->hasActiveFocus());
+        query->setProperty("text", "pin conversation");
+        QTest::keyClick(win, Qt::Key_Return);
+        QTRY_VERIFY(!controller.busy());
+        QTRY_VERIFY(controller.current().value("pinned").toBool());
+    }
     void inlineProfileEditor() {
         QTemporaryDir dir;
         Controller controller(dir.filePath("chatquay.db"));
