@@ -14,7 +14,7 @@ Dialog {
     font.pixelSize: 14
     palette.windowText: Theme.ink
     palette.text: Theme.ink
-    background: PopupSurface {}
+    background: PopupSurface { raised: true }
     header: Label {
         text: sheet.title
         textFormat: Text.PlainText

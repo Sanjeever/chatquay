@@ -14,6 +14,8 @@ Rectangle {
     property bool editing
     property bool ready
     readonly property bool backgroundReply: backend.generatingChat.length > 0 && !backend.generating
+    readonly property bool focusRing: dropZone.containsDrag || (input.activeFocus
+        && (input.focusReason === Qt.TabFocusReason || input.focusReason === Qt.BacktabFocusReason))
     FontMetrics { id: actionMetrics; font.pixelSize: 13 }
     signal sendRequested()
     signal connectRequested()
@@ -25,10 +27,9 @@ Rectangle {
     implicitHeight: layout.implicitHeight + 28
     radius: Theme.floatingRadius
     color: Theme.composer
-    border.width: dropZone.containsDrag || input.activeFocus ? 2 : 1
-    border.color: dropZone.containsDrag || (input.activeFocus && (input.focusReason === Qt.TabFocusReason
-                  || input.focusReason === Qt.BacktabFocusReason)) ? Theme.accent
-                : input.activeFocus ? Theme.strongLine
+    border.width: focusRing ? 2 : 1
+    border.color: focusRing ? Theme.accent
+                : input.activeFocus ? Theme.hoverLine
                 : boxHover.hovered ? Theme.hoverLine : Theme.controlLine
     HoverHandler { id: boxHover }
     DropArea {

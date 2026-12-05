@@ -96,6 +96,7 @@ Sheet {
                             text: modelData
                             glyph: ["plug", "person", "settings"][index]
                             selected: panel.section === index
+                            fillSelection: false
                             Accessible.role: Accessible.PageTab
                             Accessible.selected: selected
                             onClicked: {

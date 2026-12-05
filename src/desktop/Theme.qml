@@ -41,21 +41,23 @@ QtObject {
     readonly property color sidebar: dark ? "#0a0a0a" : "#fafafa"
     readonly property color surface: dark ? "#0a0a0a" : canvas
     readonly property color elevated: dark ? "#111111" : "#ffffff"
-    readonly property color floatingSurface: dark ? "#171717" : canvas
+    readonly property color floatingSurface: surface
+    readonly property color dialogSurface: elevated
     readonly property color composer: surface
     readonly property color hover: dark ? "#1a1a1a" : "#f2f2f2"
-    readonly property color selected: dark ? "#1f1f1f" : "#ebebeb"
+    readonly property color selected: dark ? "#1f1f1f" : "#ededed"
     readonly property color pressed: dark ? "#292929" : "#e6e6e6"
     readonly property color subtleFill: hover
     readonly property color userMessage: hover
 
     // Borders & hairline rings (--ds-gray-400..600).
     readonly property color line: dark ? "#262626" : "#ebebeb"
-    readonly property color controlLine: dark ? "#2e2e2e" : "#ebebeb"
+    readonly property color controlLine: dark ? "#2e2e2e" : "#e6e6e6"
     readonly property color hoverLine: dark ? "#454545" : "#c9c9c9"
     readonly property color strongLine: dark ? "#878787" : "#a8a8a8"
     readonly property color floatingLine: dark ? "#383838" : "#e6e6e6"
-    readonly property color modalScrim: dark ? "#80000000" : "#33000000"
+    readonly property color floatingShadow: dark ? "#80000000" : "#24000000"
+    readonly property color modalScrim: dark ? "#80000000" : "#26000000"
 
     // Typography & foregrounds (--ds-gray-1000 / 900 / 800 / 700).
     readonly property color ink: dark ? "#ededed" : "#171717"
@@ -65,6 +67,7 @@ QtObject {
     readonly property color primaryFill: ink
     readonly property color primaryInk: dark ? "#000000" : "#ffffff"
     readonly property color primaryHover: dark ? "#d4d4d4" : "#383838"
+    readonly property color primaryPressed: dark ? "#bfbfbf" : "#4d4d4d"
 
     // Semantic accents (--ds-blue-700/900, --ds-green-900, --ds-red-700/800/900).
     readonly property color accent: dark ? "#52a8ff" : "#0070f3"

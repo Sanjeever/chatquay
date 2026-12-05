@@ -651,7 +651,11 @@ private slots:
         };
         QTRY_COMPARE(tabColor(0).alpha(), 0);
         QTRY_COMPARE(tabColor(1).alpha(), 0);
-        QTRY_COMPARE(tabColor(2).alpha(), 255);
+        QTRY_COMPARE(tabColor(2).alpha(), 0);
+        auto *indicator = win->findChild<QQuickItem *>("settingsTabIndicator");
+        QVERIFY(indicator);
+        QTRY_COMPARE(indicator->x(), tab(2)->x());
+        QTRY_COMPARE(indicator->width(), tab(2)->width());
         auto *actions = win->findChild<QQuickItem *>("preferencesActions");
         QVERIFY(actions && actions->isVisible());
         auto *save = actions->property("acceptButton").value<QQuickItem *>();

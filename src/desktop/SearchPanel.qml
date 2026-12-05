@@ -15,7 +15,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     onVisibleChanged: if (visible) searchField.forceActiveFocus(Qt.PopupFocusReason)
     transformOrigin: Item.Top
-    background: PopupSurface {}
+    background: PopupSurface { raised: true }
     Overlay.modal: PopupScrim {
         enterDuration: Theme.popupEnterDuration
         exitDuration: Theme.popupExitDuration
