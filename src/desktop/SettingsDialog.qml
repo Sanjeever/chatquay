@@ -50,31 +50,88 @@ Sheet {
         args.text = JSON.parse(s.mcp_arguments_json || "[]").join("\n");
     }
     onOpened: initialize()
+    NumberAnimation {
+        id: viewFade
+        target: panel.editing ? editor : mainPage
+        property: "opacity"
+        from: 0.35
+        to: 1
+        duration: Theme.popupEnterDuration
+        easing.type: Theme.enterEasing
+    }
+    NumberAnimation {
+        id: sectionFade
+        target: panel.section < 2 ? profilesSection : preferences
+        property: "opacity"
+        from: 0.35
+        to: 1
+        duration: Theme.popupEnterDuration
+        easing.type: Theme.enterEasing
+    }
     contentItem: StackLayout {
+        id: views
         currentIndex: panel.editing ? 1 : 0
+        onCurrentIndexChanged: {
+            if (DesktopStyle.animationsEnabled) viewFade.restart()
+        }
         ColumnLayout {
+            id: mainPage
             spacing: 12
-            RowLayout {
+            Item {
                 Layout.fillWidth: true
-                spacing: 4
-                Repeater {
-                    model: panel.names
-                    ChatButton {
-                        required property string modelData
-                        required property int index
-                        objectName: "settingsTab" + index
-                        text: modelData
-                        glyph: ["plug", "person", "settings"][index]
-                        selected: panel.section === index
-                        Accessible.role: Accessible.PageTab
-                        Accessible.selected: selected
-                        onClicked: { panel.section = index; panel.selectedProfile = "" }
+                implicitHeight: tabRow.implicitHeight + 9
+                RowLayout {
+                    id: tabRow
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    spacing: 4
+                    Repeater {
+                        id: tabButtons
+                        model: panel.names
+                        ChatButton {
+                            required property string modelData
+                            required property int index
+                            objectName: "settingsTab" + index
+                            text: modelData
+                            glyph: ["plug", "person", "settings"][index]
+                            selected: panel.section === index
+                            Accessible.role: Accessible.PageTab
+                            Accessible.selected: selected
+                            onClicked: {
+                                if (panel.section !== index) {
+                                    panel.section = index
+                                    panel.selectedProfile = ""
+                                    if (DesktopStyle.animationsEnabled) sectionFade.restart()
+                                }
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 1
+                    color: Theme.line
+                }
+                Rectangle {
+                    readonly property Item activeTab: tabButtons.itemAt(panel.section)
+                    anchors.bottom: parent.bottom
+                    height: 2
+                    radius: 1
+                    color: Theme.ink
+                    x: activeTab ? activeTab.x : 0
+                    width: activeTab ? activeTab.width : 0
+                    Behavior on x {
+                        enabled: DesktopStyle.animationsEnabled && panel.opened
+                        NumberAnimation { duration: Theme.tabDuration; easing.type: Theme.enterEasing }
+                    }
+                    Behavior on width {
+                        enabled: DesktopStyle.animationsEnabled && panel.opened
+                        NumberAnimation { duration: Theme.tabDuration; easing.type: Theme.enterEasing }
                     }
                 }
-                Item { Layout.fillWidth: true }
             }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
             ColumnLayout {
+                id: profilesSection
                 visible: panel.section < 2
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -82,7 +139,14 @@ Sheet {
                 RowLayout {
                     visible: profiles.count > 0
                     Layout.fillWidth: true
-                    Label { text: panel.names[panel.section]; font.pixelSize: 17; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                    Label {
+                        text: panel.names[panel.section]
+                        font.pixelSize: 16
+                        font.weight: Font.Medium
+                        font.letterSpacing: -0.2
+                        color: Theme.ink
+                        Layout.fillWidth: true
+                    }
                     ChatButton {
                         enabled: !backend.busy
                         glyph: "plus"
@@ -100,8 +164,10 @@ Sheet {
                         spacing: 14
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            font.pixelSize: 17
-                            font.weight: Font.DemiBold
+                            font.pixelSize: 16
+                            font.weight: Font.Medium
+                            font.letterSpacing: -0.2
+                            color: Theme.ink
                             text: panel.providerTab ? qsTr("No providers yet") : qsTr("No assistants yet")
                         }
                         ChatButton {
@@ -119,7 +185,7 @@ Sheet {
                         anchors.fill: parent
                         model: panel.providerTab ? backend.providers : backend.assistants
                         clip: true
-                        spacing: 7
+                        spacing: 4
                         ScrollBar.vertical: ThinScrollBar {}
                         delegate: ChatRow {
                             id: profile
@@ -144,6 +210,8 @@ Sheet {
                                 text: panel.providerTab ? profile.modelData.default_model || "" : profile.modelData.model || qsTr("Current provider")
                                 textFormat: Text.PlainText
                                 elide: Text.ElideMiddle
+                                font.family: panel.providerTab || profile.modelData.model ? Theme.mono : Theme.sans
+                                font.pixelSize: 12
                                 color: Theme.muted
                             }
                             ChatButton {
@@ -153,6 +221,11 @@ Sheet {
                                 anchors.verticalCenter: parent.verticalCenter
                                 glyph: "trash"
                                 hint: qsTr("Delete")
+                                opacity: profile.hovered || profile.highlighted || visualFocus || hovered ? 1 : 0.65
+                                Behavior on opacity {
+                                    enabled: DesktopStyle.animationsEnabled
+                                    NumberAnimation { duration: Theme.microDuration; easing.type: Theme.enterEasing }
+                                }
                                 onClicked: { remove.profileId = profile.modelData.id; remove.open() }
                             }
                         }
@@ -173,43 +246,30 @@ Sheet {
                     width: preferences.availableWidth
                     columns: 2
                     columnSpacing: 18
-                    rowSpacing: 12
-                    Label { text: qsTr("Language") }
+                    rowSpacing: 14
+                    Label { text: qsTr("Language"); color: Theme.secondaryInk }
                     Choice { id: lang; Layout.fillWidth: true; model: ["English", "简体中文"] }
-                    Label { text: qsTr("Theme") }
+                    Label { text: qsTr("Theme"); color: Theme.secondaryInk }
                     Choice { id: theme; Layout.fillWidth: true; model: [qsTr("System"), qsTr("Light"), qsTr("Dark")] }
-                    CheckBox {
+                    ToggleSwitch {
                         id: reduceMotion
                         objectName: "reduceMotion"
                         Layout.columnSpan: 2
                         text: qsTr("Reduce motion")
-                        leftPadding: 0
-                        spacing: 8
-                        palette.base: Theme.canvas
-                        palette.mid: Theme.strongLine
-                        palette.highlight: Theme.accent
-                        indicator.width: 18
-                        indicator.height: 18
                     }
-                    Rectangle { Layout.columnSpan: 2; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 5; Layout.bottomMargin: 5 }
-                    Label { text: qsTr("Web search") }
+                    Rectangle { Layout.columnSpan: 2; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line; Layout.topMargin: 4; Layout.bottomMargin: 4 }
+                    Label { text: qsTr("Web search"); color: Theme.secondaryInk }
                     Choice { id: search; Layout.fillWidth: true; model: [qsTr("Off"), "Tavily", "Brave"]; onActivated: searchKey.clear() }
-                    Label { visible: search.currentIndex > 0; text: qsTr("New API key") }
+                    Label { visible: search.currentIndex > 0; text: qsTr("New API key"); color: Theme.secondaryInk }
                     Field { id: searchKey; visible: search.currentIndex > 0; Layout.fillWidth: true; echoMode: TextInput.Password }
-                    CheckBox {
+                    ToggleSwitch {
                         id: mcp
                         Layout.columnSpan: 2
                         text: qsTr("Enable local MCP server")
-                        leftPadding: 0
-                        spacing: 8
-                        palette.base: Theme.canvas
-                        palette.mid: Theme.strongLine
-                        indicator.width: 18
-                        indicator.height: 18
                     }
-                    Label { visible: mcp.checked; text: qsTr("Executable") }
+                    Label { visible: mcp.checked; text: qsTr("Executable"); color: Theme.secondaryInk }
                     Field { id: command; visible: mcp.checked; Layout.fillWidth: true }
-                    Label { visible: mcp.checked; text: qsTr("Arguments"); Layout.alignment: Qt.AlignTop }
+                    Label { visible: mcp.checked; text: qsTr("Arguments"); color: Theme.secondaryInk; Layout.alignment: Qt.AlignTop }
                     NotesField { id: args; visible: mcp.checked; Layout.fillWidth: true; placeholderText: qsTr("Arguments, one per line") }
                 }
             }

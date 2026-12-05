@@ -34,8 +34,9 @@ Dialog {
         leftPadding: sheet.leftPadding
         rightPadding: sheet.rightPadding
         topPadding: 20
-        font.pixelSize: 19
+        font.pixelSize: 18
         font.weight: Font.DemiBold
+        font.letterSpacing: -0.3
         color: Theme.ink
     }
     footer: DialogActions {

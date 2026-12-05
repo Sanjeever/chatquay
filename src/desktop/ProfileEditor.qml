@@ -93,9 +93,9 @@ FocusScope {
                 columns: 2
                 columnSpacing: 16
                 rowSpacing: 12
-                Label { text: qsTr("Name") }
+                Label { text: qsTr("Name"); color: Theme.secondaryInk }
                 Field { id: name; Accessible.name: qsTr("Name"); Layout.fillWidth: true; maximumLength: 200 }
-                Label { visible: form.isProvider; text: qsTr("Protocol") }
+                Label { visible: form.isProvider; text: qsTr("Protocol"); color: Theme.secondaryInk }
                 Choice {
                     id: protocol
                     Accessible.name: qsTr("Protocol")
@@ -103,9 +103,9 @@ FocusScope {
                     Layout.fillWidth: true
                     model: ["Chat Completions", "Responses", "Messages"]
                 }
-                Label { visible: form.isProvider; text: qsTr("Endpoint") }
+                Label { visible: form.isProvider; text: qsTr("Endpoint"); color: Theme.secondaryInk }
                 Field { id: endpoint; visible: form.isProvider; Layout.fillWidth: true; Accessible.name: qsTr("Endpoint"); placeholderText: "https://…/v1" }
-                Label { visible: form.isProvider; text: qsTr("API key") }
+                Label { visible: form.isProvider; text: qsTr("API key"); color: Theme.secondaryInk }
                 Field {
                     id: key
                     visible: form.isProvider
@@ -114,7 +114,7 @@ FocusScope {
                     Accessible.name: qsTr("API key")
                     placeholderText: form.record.id ? qsTr("Leave blank to keep the current key") : ""
                 }
-                Label { visible: !form.isProvider; text: qsTr("Provider") }
+                Label { visible: !form.isProvider; text: qsTr("Provider"); color: Theme.secondaryInk }
                 Choice {
                     id: assistantProvider
                     Accessible.name: qsTr("Provider")
@@ -123,7 +123,7 @@ FocusScope {
                     textRole: "name"
                     model: [{ id: "", name: qsTr("Current provider") }].concat(backend.providers)
                 }
-                Label { text: qsTr("Default model") }
+                Label { text: qsTr("Default model"); color: Theme.secondaryInk }
                 Choice {
                     id: model
                     objectName: "profileModel"
