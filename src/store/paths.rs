@@ -38,7 +38,7 @@ pub(super) fn active(db: &Connection, chat: &str) -> Result<i64> {
     )?)
 }
 
-pub(super) fn versions(db: &Connection, chat: &str, path: i64, seq: i64) -> Result<Vec<i64>> {
+fn versions(db: &Connection, chat: &str, path: i64, seq: i64) -> Result<Vec<i64>> {
     let mut stmt = db.prepare_cached(
         "SELECT coalesce(max(CASE WHEN reply.path=?2 THEN reply.path END),min(reply.path))
         FROM path_messages parent
@@ -53,6 +53,21 @@ pub(super) fn versions(db: &Connection, chat: &str, path: i64, seq: i64) -> Resu
     Ok(stmt
         .query_map(params![chat, path, seq], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+pub(super) fn previous_replies(
+    db: &Connection,
+    chat: &str,
+    path: i64,
+    question: i64,
+) -> Result<Option<crate::model::ReplyVersions>> {
+    let mut paths = versions(db, chat, path, question + 1)?;
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    let selected = paths.len();
+    paths.push(path);
+    Ok(Some(crate::model::ReplyVersions { paths, selected }))
 }
 
 pub(super) fn discard_empty(

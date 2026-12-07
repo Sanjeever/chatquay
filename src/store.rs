@@ -111,10 +111,11 @@ impl Store {
             version <= SCHEMA_VERSION,
             "Workspace was created by a newer ChatQuay version"
         );
+        let journal: String = db.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
+        if journal != "wal" {
+            db.execute_batch("PRAGMA journal_mode=WAL;")?;
+        }
         if version < SCHEMA_VERSION {
-            if version == 0 {
-                db.execute_batch("PRAGMA journal_mode=WAL;")?;
-            }
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let current: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
             if current == 0 {
@@ -723,6 +724,19 @@ impl Store {
                 .filter(|message| message.role == Role::Assistant)
             {
                 message.versions = paths::reply_versions(&self.0, chat, path, message.seq)?;
+            }
+            if let Some(last) = messages
+                .last_mut()
+                .filter(|message| message.role == Role::User)
+            {
+                let latest: bool = self.0.query_row(
+                    "SELECT NOT EXISTS(SELECT 1 FROM path_messages WHERE chat=?1 AND path=?2 AND seq>?3)",
+                    params![chat, path, last.seq],
+                    |r| r.get(0),
+                )?;
+                if latest {
+                    last.versions = paths::previous_replies(&self.0, chat, path, last.seq)?;
+                }
             }
         }
         Ok(messages)

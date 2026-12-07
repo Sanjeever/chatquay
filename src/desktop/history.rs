@@ -640,6 +640,11 @@ impl Desktop {
             || message.parameters.is_some();
         let details_message = message.clone();
         let copy_message = message.clone();
+        let versions = message
+            .versions
+            .as_ref()
+            .filter(|_| !compact || self.history.awaits_answer());
+        let reply_position = seq + i64::from(compact);
         vcol()
             .id(("message", seq as u64))
             .relative()
@@ -713,7 +718,7 @@ impl Desktop {
                                 })),
                         )
                     })
-                    .when_some(message.versions.as_ref(), |row, versions| {
+                    .when_some(versions, |row, versions| {
                         let index = versions.selected;
                         let previous = index
                             .checked_sub(1)
@@ -733,7 +738,12 @@ impl Desktop {
                                     .on_click(cx.listener(
                                         move |this, _, window, cx| {
                                             if let Some(path) = previous {
-                                                this.switch_reply_path(path, seq, window, cx);
+                                                this.switch_reply_path(
+                                                    path,
+                                                    reply_position,
+                                                    window,
+                                                    cx,
+                                                );
                                             }
                                         },
                                     )),
@@ -754,7 +764,12 @@ impl Desktop {
                                     .on_click(cx.listener(
                                         move |this, _, window, cx| {
                                             if let Some(path) = next {
-                                                this.switch_reply_path(path, seq, window, cx);
+                                                this.switch_reply_path(
+                                                    path,
+                                                    reply_position,
+                                                    window,
+                                                    cx,
+                                                );
                                             }
                                         },
                                     )),

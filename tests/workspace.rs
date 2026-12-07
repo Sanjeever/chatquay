@@ -269,6 +269,12 @@ fn multiline_paths_keep_original_suffix_and_share_the_attachment() {
     let outgoing = protocol::history(&store, &retry.chat, Api::Chat).unwrap();
     assert_eq!(outgoing.len(), 1);
     assert!(outgoing[0].to_string().contains("Material"));
+    let pending = Store::open(&path)
+        .unwrap()
+        .timeline(&chat.id, 0, true, PAGE)
+        .unwrap();
+    let available = pending.last().unwrap().versions.as_ref().unwrap();
+    assert_eq!(available.paths, [chat.path, retry.chat.path]);
     let other = ReplySource {
         model: "other".into(),
         ..source
@@ -354,6 +360,11 @@ fn backup_restores_an_independent_workspace_with_project_material_and_drafts() {
     assert!(Store::restore_backup(&backup, &source).is_err());
     Store::restore_backup(&backup, &restored).unwrap();
     let copy = Store::open(&restored).unwrap();
+    let journal: String = rusqlite::Connection::open(&restored)
+        .unwrap()
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .unwrap();
+    assert_eq!(journal, "wal");
     assert_ne!(
         copy.chat(&chat.id).unwrap().title,
         store.chat(&chat.id).unwrap().title

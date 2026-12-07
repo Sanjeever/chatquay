@@ -1655,7 +1655,13 @@ impl Render for Desktop {
             .as_ref()
             .map(|c| c.title.as_str())
             .filter(|s| !s.is_empty())
-            .unwrap_or(self.t("New conversation", "新对话"))
+            .unwrap_or_else(|| {
+                if self.path.is_none() && self.issue.is_none() {
+                    self.t("Opening workspace…", "正在打开工作区…")
+                } else {
+                    self.t("New conversation", "新对话")
+                }
+            })
             .to_owned();
         let chat = self.selected.clone();
         let header = hrow()
