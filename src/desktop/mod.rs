@@ -12,7 +12,7 @@ use chatquay::model::Role;
 use chatquay::{
     generation::{self, Delta, Generation, Outcome},
     model::*,
-    store::{Prepared, Store, Turn, Workspace},
+    store::{EditNeedsConfirmation, Prepared, Store, Turn, Workspace},
 };
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -64,6 +64,7 @@ struct Draft {
     files: Vec<Attachment>,
     edit: Option<i64>,
     retained: Vec<(usize, SharedString)>,
+    previous: Option<Box<Draft>>,
 }
 
 #[derive(Clone)]
@@ -398,6 +399,40 @@ impl Desktop {
             .update(cx, |input, cx| input.set_value(value, window, cx));
     }
 
+    fn start_edit(&mut self, message: &Message, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = if self.draft.edit.is_some() {
+            self.draft.previous.take()
+        } else {
+            self.draft.text = self.composer.read(cx).value();
+            Some(Box::new(std::mem::take(&mut self.draft)))
+        };
+        self.set_draft(
+            Draft {
+                text: message.text().into(),
+                files: Vec::new(),
+                edit: Some(message.seq),
+                retained: message
+                    .parts
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, part)| {
+                        part.name()
+                            .map(|name| (index, SharedString::from(name.to_owned())))
+                    })
+                    .collect(),
+                previous,
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn restore_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.draft.previous.take().map(|draft| *draft);
+        self.set_draft(previous.unwrap_or_default(), window, cx);
+        cx.notify();
+    }
+
     fn open(
         &mut self,
         chat: Option<Id>,
@@ -499,6 +534,16 @@ impl Desktop {
     }
 
     fn send(&mut self, turn: Option<Turn>, window: &mut Window, cx: &mut Context<Self>) {
+        self.submit(turn, false, window, cx);
+    }
+
+    fn submit(
+        &mut self,
+        turn: Option<Turn>,
+        replace_following: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.live.is_some() || self.preparing || self.path.is_none() {
             return;
         }
@@ -562,6 +607,7 @@ impl Desktop {
                                 seq,
                                 parts,
                                 retained,
+                                replace_following,
                             }
                         } else {
                             Turn::Send(parts)
@@ -576,14 +622,18 @@ impl Desktop {
                     Ok(prepared) => {
                         if epoch == this.epoch {
                             if consumed {
-                                this.set_draft(Draft::default(), window, cx);
+                                this.restore_draft(window, cx);
                             }
                             this.chat_request = Some(prepared.chat.id.clone());
                             this.selected = Some(prepared.chat.clone());
                             this.history.reset();
                             this.load_history(prepared.chat.id.clone(), None, window, cx);
                         } else if consumed {
-                            this.drafts.remove(&source);
+                            if let Some(previous) =
+                                this.drafts.remove(&source).and_then(|draft| draft.previous)
+                            {
+                                this.drafts.insert(source, *previous);
+                            }
                         }
                         this.begin(prepared, window, cx);
                         this.refresh(window, cx);
@@ -591,8 +641,12 @@ impl Desktop {
                     Err(error) => {
                         if this.closing {
                             window.remove_window();
-                        } else {
-                            this.issue = Some(error.to_string());
+                        } else if epoch == this.epoch {
+                            if error.is::<EditNeedsConfirmation>() {
+                                this.panel = Some(Panel::ReplaceMessages);
+                            } else {
+                                this.issue = Some(error.to_string());
+                            }
                         }
                     }
                 }
@@ -1192,11 +1246,13 @@ impl Desktop {
                                 .justify_between()
                                 .px_1()
                                 .child(self.t("Editing message", "正在编辑消息"))
-                                .child(button("cancel-edit", self.t("Cancel", "取消")).on_click(
-                                    cx.listener(|this, _, window, cx| {
-                                        this.set_draft(Draft::default(), window, cx)
-                                    }),
-                                )),
+                                .child(
+                                    button("cancel-edit", self.t("Cancel", "取消"))
+                                        .disabled(self.preparing)
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.restore_draft(window, cx)
+                                        })),
+                                ),
                         )
                     })
                     .when(

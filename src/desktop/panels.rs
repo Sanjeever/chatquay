@@ -16,6 +16,7 @@ pub(super) enum Panel {
     Details(Arc<Message>),
     Rename(Rename),
     Confirm(Confirm),
+    ReplaceMessages,
 }
 
 pub(super) struct SearchPanel {
@@ -1561,25 +1562,7 @@ impl Desktop {
                                 .disabled(!editable)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.close_panel(window, cx);
-                                    this.set_draft(
-                                        Draft {
-                                            text: message.text().into(),
-                                            files: Vec::new(),
-                                            edit: Some(seq),
-                                            retained: message
-                                                .parts
-                                                .iter()
-                                                .enumerate()
-                                                .filter_map(|(index, part)| {
-                                                    part.name().map(|name| {
-                                                        (index, SharedString::from(name.to_owned()))
-                                                    })
-                                                })
-                                                .collect(),
-                                        },
-                                        window,
-                                        cx,
-                                    );
+                                    this.start_edit(&message, window, cx);
                                 })),
                         )
                     })
@@ -1696,6 +1679,31 @@ impl Desktop {
                     );
                 Input::new(&form.input)
                     .aria_label(self.t("Title", "标题"))
+                    .into_any_element()
+            }
+            Panel::ReplaceMessages => {
+                title = Some(self.t(
+                    "Edit and replace subsequent messages?",
+                    "编辑并替换后续消息？",
+                ));
+                hrow()
+                    .justify_end()
+                    .gap_1()
+                    .child(
+                        button("cancel", self.t("Cancel", "取消")).on_click(
+                            cx.listener(|this, _, window, cx| this.close_panel(window, cx)),
+                        ),
+                    )
+                    .child(
+                        Button::new("confirm-replace")
+                            .small()
+                            .danger()
+                            .label(self.t("Replace", "替换"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.close_panel(window, cx);
+                                this.submit(None, true, window, cx);
+                            })),
+                    )
                     .into_any_element()
             }
             Panel::Confirm(action) => {

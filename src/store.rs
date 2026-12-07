@@ -1,4 +1,4 @@
-use std::{io::Write, path::Path, time::Duration};
+use std::{fmt, io::Write, path::Path, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -31,10 +31,22 @@ pub enum Turn {
         seq: i64,
         parts: Vec<Part>,
         retained: Vec<usize>,
+        replace_following: bool,
     },
     Regenerate(i64),
     Continue,
 }
+
+#[derive(Debug)]
+pub struct EditNeedsConfirmation;
+
+impl fmt::Display for EditNeedsConfirmation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Editing this message replaces subsequent messages")
+    }
+}
+
+impl std::error::Error for EditNeedsConfirmation {}
 
 pub struct Prepared {
     pub chat: Chat,
@@ -312,9 +324,19 @@ impl Store {
                 seq,
                 mut parts,
                 retained,
+                replace_following,
             } => {
                 let previous = message_at(&tx, &chat.id, seq)?;
                 ensure!(previous.role == Role::User, "Choose a user message");
+                if !replace_following
+                    && tx.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM messages WHERE chat=?1 AND seq>?2)",
+                        params![chat.id, seq],
+                        |row| row.get::<_, bool>(0),
+                    )?
+                {
+                    return Err(EditNeedsConfirmation.into());
+                }
                 let mut previous: Vec<_> = previous.parts.into_iter().map(Some).collect();
                 for index in retained {
                     let part = previous

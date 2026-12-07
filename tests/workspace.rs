@@ -82,8 +82,24 @@ fn long_history_search_branch_edit_export_and_cascade() {
     assert_eq!(hits[0].seq, Some(999));
     assert!(store.search("private reasoning", 0).unwrap().is_empty());
     let mut store = Store::open(&path).unwrap();
-    let branch = store.fork(&chat.id, 999, None, "分支").unwrap();
+    let branch = store.fork(&chat.id, 1000, None, "分支").unwrap();
     assert_eq!(branch.assistant.prompt, "Explain clearly");
+    let unconfirmed = store.prepare(
+        Some(&branch.id),
+        model.clone(),
+        Assistant::default(),
+        Turn::Edit {
+            seq: 999,
+            parts: vec![Part::Text("替换".into())],
+            retained: Vec::new(),
+            replace_following: false,
+        },
+    );
+    assert!(matches!(
+        unconfirmed,
+        Err(error) if error.is::<chatquay::store::EditNeedsConfirmation>()
+    ));
+    assert_eq!(store.page(&branch.id, 998, true, PAGE).unwrap().len(), 2);
     store
         .prepare(
             Some(&branch.id),
@@ -93,6 +109,7 @@ fn long_history_search_branch_edit_export_and_cascade() {
                 seq: 999,
                 parts: vec![Part::Text("替换".into())],
                 retained: Vec::new(),
+                replace_following: true,
             },
         )
         .unwrap();
@@ -227,6 +244,7 @@ fn timeline_omits_attachment_bodies_and_fork_keeps_full_parts() {
                 seq: 1,
                 parts: Vec::new(),
                 retained: vec![2],
+                replace_following: false,
             },
         )
         .unwrap();

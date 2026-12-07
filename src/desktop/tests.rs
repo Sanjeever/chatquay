@@ -112,6 +112,72 @@ fn chinese_composer_ime_and_draft_restore(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn editing_requires_confirmation_and_restores_the_unsent_draft(cx: &mut TestAppContext) {
+    use super::{Attachment, panels::Panel};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let assistant = Assistant::default();
+    let chat = db
+        .prepare(
+            None,
+            model.clone(),
+            assistant.clone(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    db.prepare(
+        Some(&chat.id),
+        model,
+        assistant,
+        Turn::Send(vec![Part::Text("Follow-up".into())]),
+    )
+    .unwrap();
+    let original = db.message(&chat.id, 1).unwrap();
+    let attachment = dir.path().join("draft.txt");
+    with_desktop(cx, path, |view, cx| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.open(Some(chat.id.clone()), None, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.set_draft(
+                    super::Draft {
+                        text: "Unsent draft".into(),
+                        files: vec![Attachment::File(attachment.clone())],
+                        ..Default::default()
+                    },
+                    window,
+                    cx,
+                );
+                view.start_edit(&original, window, cx);
+                view.send(None, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(db.message(&chat.id, 2).unwrap().text(), "Follow-up");
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                assert!(matches!(view.panel, Some(Panel::ReplaceMessages)));
+                view.close_panel(window, cx);
+                assert_eq!(view.composer.read(cx).value(), "Question");
+                view.restore_draft(window, cx);
+                assert_eq!(view.composer.read(cx).value(), "Unsent draft");
+                assert!(
+                    matches!(&view.draft.files[..], [Attachment::File(path)] if path == &attachment)
+                );
+            });
+        });
+    });
+}
+
+#[gpui_kit::test]
 fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite");
