@@ -513,11 +513,16 @@ impl Desktop {
             vcol().child(div().whitespace_normal().child(plain[..end].to_owned()))
         };
         let row_message = message.clone();
-        let label = if compact {
-            self.t("You", "你")
-        } else {
-            self.t("Assistant", "助手")
-        };
+        let label = message.source.as_ref().map_or_else(
+            || {
+                if compact {
+                    self.t("You", "你").to_owned()
+                } else {
+                    self.t("Assistant", "助手").to_owned()
+                }
+            },
+            ReplySource::to_string,
+        );
         let attachments = message
             .parts
             .iter()
@@ -540,7 +545,7 @@ impl Desktop {
                 hrow()
                     .gap_1()
                     .justify_between()
-                    .child(div().font_semibold().child(label))
+                    .child(div().min_w_0().truncate().font_semibold().child(label))
                     .child(
                         hrow()
                             .gap_1()

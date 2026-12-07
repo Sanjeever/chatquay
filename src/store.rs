@@ -60,10 +60,10 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
         let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
         ensure!(
-            version <= 2,
+            version <= 3,
             "Workspace was created by a newer ChatQuay version"
         );
-        if version < 2 {
+        if version < 3 {
             if version == 0 {
                 db.execute_batch("PRAGMA journal_mode=WAL;")?;
             }
@@ -102,6 +102,12 @@ impl Store {
                         WHERE json_type(value,'$.Image') IS NOT NULL OR json_type(value,'$.Document') IS NOT NULL
                     );
                     PRAGMA user_version=2;",
+                )?;
+            }
+            if current < 3 {
+                tx.execute_batch(
+                    "ALTER TABLE messages ADD COLUMN reply_source TEXT;
+                    PRAGMA user_version=3;",
                 )?;
             }
             tx.commit()?;
@@ -270,8 +276,8 @@ impl Store {
         };
         insert_chat(&tx, &chat)?;
         tx.execute(
-            "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts)
-            SELECT ?2,seq,role,parts,body,usage,view_parts FROM messages
+            "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts,reply_source)
+            SELECT ?2,seq,role,parts,body,usage,view_parts,reply_source FROM messages
             WHERE chat=?1 AND seq<=?3",
             params![source, chat.id, through],
         )?;
@@ -376,7 +382,7 @@ impl Store {
         let first_question = if parts.is_empty() {
             None
         } else {
-            let message = append(&tx, &chat.id, Role::User, parts, Usage::default())?;
+            let message = append(&tx, &chat.id, Role::User, parts, Usage::default(), None)?;
             if chat.title.is_empty() {
                 let body = search_body(&message.parts);
                 let question = body.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -409,8 +415,14 @@ impl Store {
         })
     }
 
-    pub fn append_answer(&self, id: &str, parts: Vec<Part>, usage: Usage) -> Result<Message> {
-        append(&self.0, id, Role::Assistant, parts, usage)
+    pub fn append_answer(
+        &self,
+        id: &str,
+        parts: Vec<Part>,
+        usage: Usage,
+        source: ReplySource,
+    ) -> Result<Message> {
+        append(&self.0, id, Role::Assistant, parts, usage, Some(source))
     }
 
     pub fn page(
@@ -447,16 +459,16 @@ impl Store {
     ) -> Result<Vec<Message>> {
         let sql = match (newer, timeline) {
             (true, false) => {
-                "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+                "SELECT seq,role,parts,usage,reply_source FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
             }
             (false, false) => {
-                "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+                "SELECT seq,role,parts,usage,reply_source FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
             }
             (true, true) => {
-                "SELECT seq,role,coalesce(view_parts,parts),usage FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+                "SELECT seq,role,coalesce(view_parts,parts),usage,reply_source FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
             }
             (false, true) => {
-                "SELECT seq,role,coalesce(view_parts,parts),usage FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+                "SELECT seq,role,coalesce(view_parts,parts),usage,reply_source FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
             }
         };
         let mut stmt = self.0.prepare_cached(sql)?;
@@ -513,7 +525,11 @@ impl Store {
                 } else {
                     "Assistant"
                 };
-                writeln!(out, "## {role}\n")?;
+                write!(out, "## {role}")?;
+                if let Some(source) = &row.source {
+                    write!(out, " · {}", source.to_string().replace(['\r', '\n'], " "))?;
+                }
+                writeln!(out, "\n")?;
                 for part in row.parts {
                     match part {
                         Part::Text(text) => writeln!(out, "{text}\n")?,
@@ -617,7 +633,7 @@ fn replace_suffix(db: &Transaction<'_>, chat: &str, seq: i64) -> Result<()> {
 
 fn message_at(db: &Connection, chat: &str, seq: i64) -> Result<Message> {
     db.query_row(
-        "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq=?2",
+        "SELECT seq,role,parts,usage,reply_source FROM messages WHERE chat=?1 AND seq=?2",
         params![chat, seq],
         message_row,
     )
@@ -635,6 +651,11 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         },
         parts: decode(row, 2)?,
         usage: decode(row, 3)?,
+        source: if row.get_ref(4)? == rusqlite::types::ValueRef::Null {
+            None
+        } else {
+            Some(decode(row, 4)?)
+        },
     })
 }
 
@@ -657,8 +678,9 @@ fn append(
     role: Role,
     parts: Vec<Part>,
     usage: Usage,
+    source: Option<ReplySource>,
 ) -> Result<Message> {
-    let source = serde_json::to_string(&parts)?;
+    let content = serde_json::to_string(&parts)?;
     let view_parts = if parts.iter().any(|part| part.name().is_some()) {
         use std::borrow::Cow;
         let view: Vec<_> = parts
@@ -681,15 +703,16 @@ fn append(
         None
     };
     let seq = db.query_row(
-        "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts)
-        SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5,?6 FROM messages WHERE chat=?1 RETURNING seq",
+        "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts,reply_source)
+        SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5,?6,?7 FROM messages WHERE chat=?1 RETURNING seq",
         params![
             chat,
             u8::from(role == Role::Assistant),
-            source,
+            content,
             search_body(&parts),
             serde_json::to_string(&usage)?,
-            view_parts
+            view_parts,
+            source.as_ref().map(serde_json::to_string).transpose()?
         ],
         |row| row.get(0),
     )?;
@@ -698,6 +721,7 @@ fn append(
         role,
         parts,
         usage,
+        source,
     })
 }
 

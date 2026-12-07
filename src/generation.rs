@@ -176,9 +176,13 @@ impl Generation {
         } else {
             let db = db.to_owned();
             let chat = chat.to_owned();
+            let source = ReplySource {
+                provider: self.provider.name,
+                model: self.model,
+            };
             Some(
                 tokio::task::spawn_blocking(move || {
-                    Store::open(&db)?.append_answer(&chat, parts, usage)
+                    Store::open(&db)?.append_answer(&chat, parts, usage, source)
                 })
                 .await??,
             )

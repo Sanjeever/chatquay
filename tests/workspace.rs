@@ -36,7 +36,11 @@ fn fixture(base_url: String) -> (tempfile::TempDir, PathBuf, Store, Provider, Mo
 
 #[test]
 fn long_history_search_branch_edit_export_and_cascade() {
-    let (_dir, path, mut store, _, model) = fixture("http://127.0.0.1/v1".into());
+    let (_dir, path, mut store, provider, model) = fixture("http://127.0.0.1/v1".into());
+    let source = ReplySource {
+        provider: provider.name,
+        model: model.name.clone(),
+    };
     let assistant = Assistant {
         name: "Research".into(),
         prompt: "Explain clearly".into(),
@@ -58,6 +62,7 @@ fn long_history_search_branch_edit_export_and_cascade() {
                         Part::Reasoning("private reasoning".into()),
                     ],
                     Usage::default(),
+                    source.clone(),
                 )
                 .unwrap();
         } else {
@@ -82,8 +87,20 @@ fn long_history_search_branch_edit_export_and_cascade() {
     assert_eq!(hits[0].seq, Some(999));
     assert!(store.search("private reasoning", 0).unwrap().is_empty());
     let mut store = Store::open(&path).unwrap();
-    let branch = store.fork(&chat.id, 1000, None, "分支").unwrap();
+    let branch_model = Model {
+        provider: model.provider.clone(),
+        name: "branch-model".into(),
+    };
+    let branch = store
+        .fork(&chat.id, 1000, Some(branch_model), "分支")
+        .unwrap();
     assert_eq!(branch.assistant.prompt, "Explain clearly");
+    assert_eq!(
+        store.timeline(&branch.id, 1, true, 1).unwrap()[0]
+            .source
+            .as_ref(),
+        Some(&source),
+    );
     let unconfirmed = store.prepare(
         Some(&branch.id),
         model.clone(),
@@ -120,6 +137,7 @@ fn long_history_search_branch_edit_export_and_cascade() {
     store.export(&branch.id, &mut markdown).unwrap();
     let markdown = String::from_utf8(markdown).unwrap();
     assert!(markdown.starts_with("# 分支"));
+    assert!(markdown.contains("## Assistant · Local · demo\n"));
     assert!(markdown.contains("替换") && !markdown.contains("private reasoning"));
     assert_eq!(store.page(&chat.id, 2047, true, 1).unwrap()[0].seq, 2048);
     store.delete(&branch.id).unwrap();
@@ -349,6 +367,13 @@ async fn local_stream_batches_utf8_replays_tool_and_persists_partial_reply() {
     assert!(saved.cancelled && saved.issue.is_none());
     let message = saved.message.unwrap();
     assert_eq!(message.text(), "中文测试".repeat(24));
+    assert_eq!(
+        store.message(&chat.id, 2).unwrap().source,
+        Some(ReplySource {
+            provider: "Local".into(),
+            model: "demo".into(),
+        }),
+    );
     assert!(matches!(&message.parts[0],Part::Tool { id, .. } if id == "time-1"));
     assert_eq!(
         store.page(&chat.id, 1, true, PAGE).unwrap()[0].text(),

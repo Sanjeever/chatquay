@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use chatquay::model::{Api, Assistant, Model, Part, Provider, Usage, id};
+use chatquay::model::{Api, Assistant, Model, Part, Provider, ReplySource, Usage, id};
 use chatquay::store::{PAGE, Store, Turn};
 use gpui::{
     AppContext, Entity, EntityInputHandler, FollowMode, ListOffset, TestAppContext,
@@ -197,8 +197,16 @@ fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
             "回复 {seq}\n\n{}",
             "中文和 variable height.\n\n".repeat(seq % 9)
         );
-        db.append_answer(&chat.id, vec![Part::Text(text)], Usage::default())
-            .unwrap();
+        db.append_answer(
+            &chat.id,
+            vec![Part::Text(text)],
+            Usage::default(),
+            ReplySource {
+                provider: "Fixture".into(),
+                model: "fixture".into(),
+            },
+        )
+        .unwrap();
     }
     with_desktop(cx, path, move |view, cx| {
         cx.update(|window, cx| {

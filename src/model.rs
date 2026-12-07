@@ -137,12 +137,25 @@ impl Part {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplySource {
+    pub provider: String,
+    pub model: String,
+}
+
+impl std::fmt::Display for ReplySource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} · {}", self.provider, self.model)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Message {
     pub seq: i64,
     pub role: Role,
     pub parts: Vec<Part>,
     pub usage: Usage,
+    pub source: Option<ReplySource>,
 }
 
 impl Message {
