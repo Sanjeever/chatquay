@@ -8,28 +8,53 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         vcol()
-            .gap_2()
-            .items_start()
-            .child(
-                button("backup", self.t("Create backup", "创建备份"))
-                    .disabled(pending)
-                    .on_click(cx.listener(|this, _, window, cx| this.create_backup(window, cx))),
-            )
-            .child(
-                button(
-                    "restore",
-                    self.t("Restore to a new workspace", "恢复到新工作区"),
+            .gap_3()
+            .when_some(self.path.as_ref(), |col, path| {
+                col.child(
+                    vcol()
+                        .gap_1()
+                        .child(
+                            div()
+                                .font_medium()
+                                .child(self.t("Current workspace", "当前工作区")),
+                        )
+                        .child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(path.display().to_string()),
+                        ),
                 )
-                .disabled(pending)
-                .on_click(
-                    cx.listener(|this, _, window, cx| this.choose_workspace(true, window, cx)),
-                ),
-            )
+            })
             .child(
-                button("open-workspace", self.t("Open workspace", "打开工作区"))
-                    .disabled(pending)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.choose_workspace(false, window, cx)),
+                hrow()
+                    .flex_wrap()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .pt_3()
+                    .child(
+                        Button::new("backup")
+                            .small()
+                            .outline()
+                            .label(self.t("Create backup…", "创建备份…"))
+                            .disabled(pending)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.create_backup(window, cx)),
+                            ),
+                    )
+                    .child(
+                        button("restore", self.t("Restore backup…", "恢复备份…"))
+                            .disabled(pending)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.choose_workspace(true, window, cx)
+                            })),
+                    )
+                    .child(
+                        button("open-workspace", self.t("Open workspace…", "打开工作区…"))
+                            .disabled(pending)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.choose_workspace(false, window, cx)
+                            })),
                     ),
             )
             .when_some(saved, |col, path| {

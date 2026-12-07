@@ -244,14 +244,28 @@ impl Desktop {
 
     pub(super) fn project_picker(&self, moving: Option<&Id>, cx: &mut Context<Self>) -> AnyElement {
         vcol()
-            .gap_1()
+            .gap_2()
+            .when(moving.is_none(), |col| {
+                col.child(
+                    hrow().justify_end().child(
+                        Button::new("new-project")
+                            .small()
+                            .outline()
+                            .label(self.t("New project…", "新建项目…"))
+                            .icon(IconName::Plus)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.edit_project(Project::default(), window, cx);
+                            })),
+                    ),
+                )
+            })
             .when_some(moving.cloned(), |col, chat| {
                 col.child(
-                    button("no-project", self.t("No project", "无项目")).on_click(cx.listener(
-                        move |this, _, window, cx| {
+                    button("no-project", self.t("No project", "无项目"))
+                        .justify_start()
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             this.move_to_project(chat.clone(), None, window, cx)
-                        },
-                    )),
+                        })),
                 )
             })
             .children(self.workspace.projects.iter().map(|project| {
@@ -261,6 +275,7 @@ impl Desktop {
                     SharedString::from(format!("project:{id}")),
                     project.name.clone(),
                 )
+                .icon(IconName::Folder)
                 .justify_start()
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if let Some(chat) = &moving {
@@ -270,15 +285,20 @@ impl Desktop {
                     }
                 }))
             }))
-            .when(moving.is_none(), |col| {
-                col.child(
-                    button("new-project", self.t("New project", "新建项目"))
-                        .icon(IconName::Plus)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.edit_project(Project::default(), window, cx)
-                        })),
-                )
-            })
+            .when(
+                self.workspace.projects.is_empty() && moving.is_none(),
+                |col| {
+                    col.child(
+                        div()
+                            .px_2()
+                            .py_3()
+                            .border_t_1()
+                            .border_color(cx.theme().border)
+                            .text_color(cx.theme().muted_foreground)
+                            .child(self.t("No projects", "暂无项目")),
+                    )
+                },
+            )
             .into_any_element()
     }
 
@@ -292,43 +312,60 @@ impl Desktop {
             .child(
                 hrow()
                     .gap_2()
+                    .flex_wrap()
                     .child(
                         Button::new("project-chat")
-                            .primary()
+                            .outline()
                             .small()
                             .icon(IconName::Plus)
-                            .label(self.t("New chat in project", "在项目中新建对话"))
+                            .label(self.t("New chat", "新对话"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_route(None, None, Some(id.clone()), window, cx)
                             })),
                     )
                     .child(
-                        button("project-edit", self.t("Edit project", "编辑项目")).on_click(
+                        button("project-edit", self.t("Edit project…", "编辑项目…")).on_click(
                             cx.listener(move |this, _, window, cx| {
                                 this.edit_project(project.clone(), window, cx)
                             }),
                         ),
                     ),
             )
-            .when(!view.chats.is_empty(), |col| {
-                col.child(
-                    vcol()
-                        .gap_1()
-                        .child(div().font_medium().child(self.t("Conversations", "对话")))
-                        .children(view.chats.iter().map(|chat| {
-                            let chat = chat.clone();
-                            button(
-                                SharedString::from(format!("project-chat:{}", chat.id)),
-                                chat.title.clone(),
-                            )
-                            .justify_start()
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.open(Some(chat.id.clone()), None, window, cx)
-                                },
-                            ))
-                        }))
-                        .when(view.chats.len().is_multiple_of(64), |col| {
+            .child(
+                vcol()
+                    .gap_1()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .pt_3()
+                    .child(div().font_semibold().child(self.t("Conversations", "对话")))
+                    .when(view.chats.is_empty(), |col| {
+                        col.child(
+                            div()
+                                .py_2()
+                                .text_color(theme.muted_foreground)
+                                .child(self.t("No conversations", "暂无对话")),
+                        )
+                    })
+                    .children(view.chats.iter().map(|chat| {
+                        let chat = chat.clone();
+                        button(
+                            SharedString::from(format!("project-chat:{}", chat.id)),
+                            if chat.title.is_empty() {
+                                self.t("New chat", "新对话").to_owned()
+                            } else {
+                                chat.title.clone()
+                            },
+                        )
+                        .justify_start()
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.open(Some(chat.id.clone()), None, window, cx)
+                            },
+                        ))
+                    }))
+                    .when(
+                        !view.chats.is_empty() && view.chats.len().is_multiple_of(64),
+                        |col| {
                             col.child(
                                 button("project-more", self.t("Load more", "加载更多"))
                                     .disabled(view.pending)
@@ -336,25 +373,29 @@ impl Desktop {
                                         this.more_project_chats(window, cx)
                                     })),
                             )
-                        }),
-                )
-            })
+                        },
+                    ),
+            )
             .child(
                 vcol()
-                    .gap_1()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .pt_3()
                     .child(
                         hrow()
                             .justify_between()
                             .child(
                                 div()
-                                    .font_medium()
+                                    .font_semibold()
                                     .child(self.t("Project context", "项目资料")),
                             )
                             .child(
                                 button(
                                     "add-project-files",
-                                    self.t("Add text files", "添加文本文件"),
+                                    self.t("Add text files…", "添加文本文件…"),
                                 )
+                                .icon(IconName::Plus)
                                 .disabled(view.pending)
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
@@ -379,11 +420,16 @@ impl Desktop {
                             .gap_2()
                             .child(div().min_w_0().truncate().child(file.name.clone()))
                             .child(
-                                icon(
+                                icon_button(
                                     SharedString::from(format!("remove-project-file:{}", file.id)),
                                     IconName::Close,
+                                    self.t("Remove file from project", "移除项目文件"),
                                 )
-                                .label(self.t("Remove file from project", "移除项目文件"))
+                                .accessibility_label(format!(
+                                    "{}: {}",
+                                    self.t("Remove file", "移除文件"),
+                                    file.name
+                                ))
                                 .disabled(view.pending)
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {

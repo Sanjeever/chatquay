@@ -27,7 +27,7 @@ use chatquay::{
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::base::{
-    FocusTrapElement, Selectable, StyledExt,
+    FocusTrapElement, ReduceMotionPreference, Selectable, StyledExt, set_reduce_motion_preference,
     text::{MarkdownExtensions, TextViewState},
 };
 use gpui_kit::component::{
@@ -157,13 +157,21 @@ impl Desktop {
                 .auto_grow(2, 8)
                 .input_action(TextInputAction::Send)
         });
+        let composer_focus = composer.read(cx).focus_handle(cx);
+        cx.on_focus(&composer_focus, window, |_, _, cx| cx.notify())
+            .detach();
+        cx.on_blur(&composer_focus, window, |_, _, cx| cx.notify())
+            .detach();
         cx.subscribe_in(
             &composer,
             window,
             |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
+                    let was_empty = this.draft.text.trim().is_empty();
                     this.draft_changed(window, cx);
-                    cx.notify();
+                    if was_empty != this.draft.text.trim().is_empty() {
+                        cx.notify();
+                    }
                 } else if matches!(
                     event,
                     InputEvent::PressEnter {
@@ -332,6 +340,12 @@ impl Desktop {
             Theme::Dark => gpui_kit::component::Theme::change(ThemeMode::Dark, Some(window), cx),
         }
         theme::apply(cx);
+        let motion = if self.workspace.settings.reduce_motion {
+            ReduceMotionPreference::Reduce
+        } else {
+            ReduceMotionPreference::System
+        };
+        set_reduce_motion_preference(motion, cx);
         gpui_kit::component::set_locale(if self.zh() { "zh-CN" } else { "en" });
         let hint = self.t("Write a message", "输入消息");
         self.composer
@@ -1594,11 +1608,37 @@ impl Desktop {
             .gap_3()
             .when(self.chat_request.is_none() && self.path.is_some(), |col| {
                 col.child(
-                    div()
-                        .text_2xl()
-                        .font_semibold()
+                    hrow()
+                        .justify_between()
+                        .gap_3()
                         .pb_1()
-                        .child(self.t("New chat", "新对话")),
+                        .child(
+                            div()
+                                .text_2xl()
+                                .font_semibold()
+                                .child(self.t("New chat", "新对话")),
+                        )
+                        .when(!self.workspace.assistants.is_empty(), |row| {
+                            let assistant = self
+                                .assistant_name()
+                                .unwrap_or(self.t("Default assistant", "默认助手"))
+                                .to_owned();
+                            row.child(
+                                Button::new("assistant")
+                                    .small()
+                                    .ghost()
+                                    .dropdown_caret(true)
+                                    .icon(Icon::default().path("icons/bot.svg"))
+                                    .min_w_0()
+                                    .max_w(rems(15.))
+                                    .accessibility_label(assistant.clone())
+                                    .tooltip(self.t("Choose assistant…", "选择助手…"))
+                                    .child(div().min_w_0().truncate().child(assistant))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.show_panel(Panel::Assistants, window, cx);
+                                    })),
+                            )
+                        }),
                 )
             })
             .when_some(

@@ -4,10 +4,12 @@ mod settings;
 
 use chatquay::store::{ContextSummary, PAGE};
 use gpui_kit::component::{
-    WindowExt,
+    IndexPath, WindowExt,
     button::ButtonVariant,
     checkbox::Checkbox,
     input::{Input, InputState},
+    searchable_list::{SearchableListItem, SearchableVec},
+    select::{Select, SelectState},
 };
 
 use super::projects::{ProjectForm, ProjectView};
@@ -69,8 +71,27 @@ enum ProviderOperation {
 
 pub(super) struct AssistantForm {
     assistant: Assistant,
+    model: Entity<SelectState<SearchableVec<PreferredModel>>>,
     fields: Fields,
     pending: bool,
+}
+
+#[derive(Clone)]
+struct PreferredModel {
+    model: Model,
+    title: SharedString,
+}
+
+impl SearchableListItem for PreferredModel {
+    type Value = Model;
+
+    fn title(&self) -> SharedString {
+        self.title.clone()
+    }
+
+    fn value(&self) -> &Model {
+        &self.model
+    }
 }
 
 pub(super) struct PreferencesForm {
@@ -553,10 +574,37 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.panel.as_ref().and_then(Panel::settings_page).is_none() {
+            self.open_settings(window, cx);
+        }
         self.issue = None;
         let assistant = existing.unwrap_or_else(|| Assistant {
             id: id(),
             ..Default::default()
+        });
+        let mut choices: Vec<_> = self
+            .models()
+            .map(|(model, provider)| PreferredModel {
+                title: format!("{} · {provider}", model.name).into(),
+                model,
+            })
+            .collect();
+        let selected = assistant.model.as_ref().map(|model| {
+            let row = choices
+                .iter()
+                .position(|choice| choice.model == *model)
+                .unwrap_or_else(|| {
+                    let row = choices.len();
+                    choices.push(PreferredModel {
+                        title: model.name.clone().into(),
+                        model: model.clone(),
+                    });
+                    row
+                });
+            IndexPath::default().row(row)
+        });
+        let model = cx.new(|cx| {
+            SelectState::new(SearchableVec::new(choices), selected, window, cx).searchable(true)
         });
         let fields = Fields::new()
             .input("name", assistant.name.clone(), false, window, cx)
@@ -582,6 +630,7 @@ impl Desktop {
             .update(cx, |input, cx| input.focus(window, cx));
         self.panel = Some(Panel::Assistant(AssistantForm {
             assistant,
+            model,
             fields,
             pending: false,
         }));
@@ -595,6 +644,7 @@ impl Desktop {
         let result = (|| {
             let mut assistant = form.assistant.clone();
             assistant.name = form.fields.value("name", cx).trim().to_owned();
+            assistant.model = form.model.read(cx).selected_value().cloned();
             assistant.prompt = form.fields.value("prompt", cx);
             assistant.temperature = parse_number(&form.fields.value("temperature", cx))?;
             assistant.top_p = parse_number(&form.fields.value("top_p", cx))?;
@@ -1401,36 +1451,18 @@ impl Desktop {
                         form.fields
                             .field("prompt", self.t("System prompt", "系统提示词")),
                     )
-                    .child(field(
-                        self.t("Preferred model", "首选模型"),
-                        hrow()
-                            .flex_wrap()
-                            .gap_1()
-                            .child(
-                                Button::new("no-model")
-                                    .small()
-                                    .selected(form.assistant.model.is_none())
-                                    .label(self.t("None", "无"))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if let Some(Panel::Assistant(form)) = &mut this.panel {
-                                            form.assistant.model = None;
-                                            cx.notify();
-                                        }
-                                    })),
-                            )
-                            .children(self.models().enumerate().map(|(index, (model, _))| {
-                                Button::new(("preferred", index))
-                                    .small()
-                                    .selected(form.assistant.model.as_ref() == Some(&model))
-                                    .label(model.name.clone())
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if let Some(Panel::Assistant(form)) = &mut this.panel {
-                                            form.assistant.model = Some(model.clone());
-                                            cx.notify();
-                                        }
-                                    }))
-                            })),
-                    ))
+                    .child(
+                        field(
+                            self.t("Preferred model", "首选模型"),
+                            Select::new(&form.model)
+                                .accessibility_label(self.t("Preferred model", "首选模型"))
+                                .placeholder(self.t("No preferred model", "未设置首选模型"))
+                                .search_placeholder(self.t("Filter models", "筛选模型"))
+                                .cleanable(true)
+                                .disabled(form.pending),
+                        )
+                        .debug_selector(|| "assistant-preferred-model".into()),
+                    )
                     .child(
                         hrow()
                             .gap_3()
@@ -1473,7 +1505,7 @@ impl Desktop {
                             .gap_1()
                             .children([(false, "English"), (true, "简体中文")].map(
                                 |(chinese, label)| {
-                                    Button::new(label)
+                                    Button::new(("language", u64::from(chinese)))
                                         .debug_selector(move || format!("language-{label}"))
                                         .small()
                                         .selected(form.settings.chinese == chinese)
@@ -1492,12 +1524,13 @@ impl Desktop {
                         self.t("Theme", "主题"),
                         hrow().gap_1().children(
                             [
-                                (Theme::System, self.t("System", "跟随系统")),
-                                (Theme::Light, self.t("Light", "浅色")),
-                                (Theme::Dark, self.t("Dark", "深色")),
+                                (Theme::System, "theme-system", self.t("System", "跟随系统")),
+                                (Theme::Light, "theme-light", self.t("Light", "浅色")),
+                                (Theme::Dark, "theme-dark", self.t("Dark", "深色")),
                             ]
-                            .map(|(mode, label)| {
-                                Button::new(label)
+                            .map(|(mode, id, label)| {
+                                Button::new(id)
+                                    .debug_selector(move || id.into())
                                     .small()
                                     .selected(form.settings.theme == mode)
                                     .label(label)
@@ -1516,6 +1549,7 @@ impl Desktop {
                             self.t("Reduce motion", "减少动态效果"),
                             form.settings.reduce_motion,
                         )
+                        .debug_selector(|| "reduce-motion".into())
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(Panel::Preferences(form)) = &mut this.panel {
                                 form.settings.reduce_motion = !form.settings.reduce_motion;

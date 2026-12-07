@@ -229,26 +229,42 @@ fn conversation_menu_can_pin_and_cancel_deletion_with_the_keyboard(cx: &mut Test
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
 fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
-    use gpui::{Focusable, Modifiers};
+    use gpui::{Focusable, Modifiers, size};
+    use gpui_kit::component::ActiveTheme;
 
     use super::OpenSettings;
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite");
     with_desktop(cx, path.clone(), |view, cx| {
+        cx.simulate_resize(size(px(620.), px(480.)));
         cx.update(|_, cx| assert!(!view.read(cx).zh()));
         cx.dispatch_action(OpenSettings);
         cx.simulate_keystrokes("tab shift-tab");
         cx.update(|window, cx| {
             assert!(view.read(cx).settings_focus.contains_focused(window, cx));
         });
-        for selector in ["settings-preferences", "language-简体中文", "panel-save"] {
+        for selector in ["settings-preferences", "theme-light", "panel-save"] {
+            let button = cx.debug_bounds(selector).unwrap();
+            assert!(button.right() <= px(620.) && button.bottom() <= px(480.));
+            cx.simulate_click(button.center(), Modifiers::none());
+        }
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(!cx.theme().is_dark()));
+        for selector in [
+            "theme-dark",
+            "reduce-motion",
+            "language-简体中文",
+            "panel-save",
+        ] {
             let button = cx.debug_bounds(selector).unwrap().center();
             cx.simulate_click(button, Modifiers::none());
         }
         cx.run_until_parked();
         cx.update(|_, cx| {
             assert!(view.read(cx).zh());
+            assert!(cx.theme().is_dark());
+            assert!(cx.reduce_motion());
             assert!(matches!(
                 view.read(cx).panel,
                 Some(super::Panel::Preferences(_))
@@ -262,7 +278,11 @@ fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
         });
     });
     with_desktop(cx, path, |view, cx| {
-        cx.update(|_, cx| assert!(view.read(cx).zh()));
+        cx.update(|_, cx| {
+            assert!(view.read(cx).zh());
+            assert!(cx.theme().is_dark());
+            assert!(cx.reduce_motion());
+        });
     });
     assert_eq!(
         super::i18n::issue("Authentication failed", true),
@@ -747,6 +767,48 @@ fn temporary_model_updates_the_conversation_without_changing_the_provider(cx: &m
         assert_eq!(selected.model.provider, model.provider);
         assert_eq!(db.message(&chat.id, 1).unwrap().text(), "Question");
         assert_eq!(db.provider(&model.provider).unwrap().models, ["fixture"]);
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
+fn assistant_preferred_model_distinguishes_providers(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, point};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let mut second = db.provider(&model.provider).unwrap();
+    second.id = id();
+    second.name = "Second provider".into();
+    db.save_provider(&mut second).unwrap();
+    with_desktop(cx, path.clone(), |_, cx| {
+        cx.dispatch_action(super::OpenSettings);
+        for selector in ["settings-assistants", "settings-add-assistant"] {
+            let position = cx.debug_bounds(selector).unwrap().center();
+            cx.simulate_click(position, Modifiers::none());
+        }
+        cx.simulate_input("Reviewer");
+        let model_picker = cx.debug_bounds("assistant-preferred-model").unwrap();
+        cx.simulate_click(
+            point(model_picker.center().x, model_picker.bottom() - px(8.)),
+            Modifiers::none(),
+        );
+        cx.run_until_parked();
+        cx.simulate_input("Second provider");
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        let save = cx.debug_bounds("panel-save").unwrap().center();
+        cx.simulate_click(save, Modifiers::none());
+        cx.run_until_parked();
+
+        let workspace = Store::open(&path).unwrap().workspace().unwrap();
+        assert_eq!(workspace.assistants[0].name, "Reviewer");
+        assert_eq!(
+            workspace.assistants[0].model.as_ref().unwrap().provider,
+            second.id
+        );
     });
 }
 

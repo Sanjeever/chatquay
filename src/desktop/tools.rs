@@ -1,6 +1,20 @@
 use super::*;
 
 impl Desktop {
+    pub(super) fn assistant_name(&self) -> Option<&str> {
+        self.selected
+            .as_ref()
+            .map(|chat| chat.assistant.name.as_str())
+            .or_else(|| {
+                self.workspace
+                    .assistants
+                    .iter()
+                    .find(|assistant| Some(&assistant.id) == self.assistant.as_ref())
+                    .map(|assistant| assistant.name.as_str())
+            })
+            .filter(|name| !name.is_empty())
+    }
+
     pub(super) fn conversation_options(&self) -> &ChatOptions {
         self.selected
             .as_ref()
@@ -85,49 +99,20 @@ impl Desktop {
         let off = self.t("Off", "关闭");
         let provider_default = self.t("Provider default", "服务商默认");
         let mcp_configured = self.workspace.settings.mcp.is_some();
-        let assistant = self
-            .selected
-            .as_ref()
-            .map(|chat| chat.assistant.name.as_str())
-            .or_else(|| {
-                self.workspace
-                    .assistants
-                    .iter()
-                    .find(|assistant| Some(&assistant.id) == self.assistant.as_ref())
-                    .map(|assistant| assistant.name.as_str())
-            })
-            .filter(|name| !name.is_empty());
         vcol()
             .gap_3()
-            .when(
-                self.selected.is_none() && !self.workspace.assistants.is_empty(),
-                |col| {
+            .when_some(
+                self.selected.as_ref().and(self.assistant_name()),
+                |col, assistant| {
                     col.child(
                         hrow()
                             .justify_between()
+                            .gap_2()
                             .child(div().font_medium().child(self.t("Assistant", "助手")))
-                            .child(
-                                button(
-                                    "assistant",
-                                    assistant.unwrap_or(self.t("Default", "默认")).to_owned(),
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, window, cx| {
-                                        this.show_panel(Panel::Assistants, window, cx);
-                                    },
-                                )),
-                            ),
+                            .child(div().min_w_0().truncate().child(assistant.to_owned())),
                     )
                 },
             )
-            .when(self.selected.is_some() && assistant.is_some(), |col| {
-                col.child(
-                    hrow()
-                        .justify_between()
-                        .child(div().font_medium().child(self.t("Assistant", "助手")))
-                        .child(assistant.unwrap().to_owned()),
-                )
-            })
             .child(
                 vcol()
                     .gap_1()
