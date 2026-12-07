@@ -182,6 +182,7 @@ impl Message {
 pub struct Chat {
     pub id: Id,
     pub path: i64,
+    pub project: Option<Id>,
     pub title: String,
     pub pinned: bool,
     pub model: Model,

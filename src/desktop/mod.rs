@@ -2,6 +2,7 @@ mod drafts;
 mod history;
 mod i18n;
 mod panels;
+mod projects;
 mod smoke;
 #[cfg(all(test, feature = "desktop-test"))]
 mod tests;
@@ -107,6 +108,7 @@ pub(super) struct Desktop {
     draft_timer: Option<Task<()>>,
     selected: Option<Chat>,
     chat_request: Option<Id>,
+    new_project: Option<Id>,
     model: Option<Model>,
     assistant: Option<Id>,
     workspace: Workspace,
@@ -234,10 +236,12 @@ impl Desktop {
             draft_timer: None,
             selected: None,
             chat_request: None,
+            new_project: None,
             model: None,
             assistant: None,
             workspace: Workspace {
                 chats: Vec::new(),
+                projects: Vec::new(),
                 providers: Vec::new(),
                 assistants: Vec::new(),
                 settings: Settings::default(),
@@ -388,7 +392,7 @@ impl Desktop {
     fn save_draft(&mut self, cx: &App) {
         self.draft.text = self.composer.read(cx).value();
         let draft = std::mem::take(&mut self.draft);
-        self.drafts.insert(self.chat_request.clone(), draft);
+        self.drafts.insert(self.draft_key(), draft);
     }
 
     fn set_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
@@ -441,10 +445,21 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_route(chat, locate, None, window, cx);
+    }
+
+    fn open_route(
+        &mut self,
+        chat: Option<Id>,
+        locate: Option<i64>,
+        new_project: Option<Id>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.panel = None;
         self.sidebar_overlay = false;
         self.issue = None;
-        if self.chat_request != chat {
+        if self.chat_request != chat || self.new_project != new_project {
             if let Some(previous) = &self.chat_request {
                 if let Some(location) = self.history.location() {
                     self.locations.insert(previous.clone(), location);
@@ -457,11 +472,13 @@ impl Desktop {
             }
             self.draft_reading = false;
             self.chat_request = chat.clone();
-            let draft = self.drafts.remove(&chat);
+            self.new_project = new_project;
+            let key = self.draft_key();
+            let draft = self.drafts.remove(&key);
             let load = draft.is_none() && self.path.is_some();
             self.set_draft(draft.unwrap_or_default(), window, cx);
-            if load && let Some(id) = chat.clone() {
-                self.load_chat_draft(id, window, cx);
+            if load && let Some(key) = key {
+                self.load_chat_draft(key, window, cx);
             }
         }
         self.chat_request = chat.clone();
@@ -738,6 +755,8 @@ impl Desktop {
         let consumed = turn.is_none();
         let id = self.chat_request.clone();
         let source = id.clone();
+        let source_draft = self.draft_key();
+        let project = self.new_project.clone();
         self.preparing.insert(source.clone());
         self.issue = None;
         cx.notify();
@@ -767,11 +786,11 @@ impl Desktop {
                         }
                     }
                 };
-                db.prepare(id.as_deref(), model, assistant, turn)
+                db.prepare_in(id.as_deref(), project, model, assistant, turn)
             },
             move |this, result, window, cx| {
                 this.preparing.remove(&source);
-                let shown = this.chat_request == source;
+                let shown = this.chat_request == source && this.draft_key() == source_draft;
                 match result {
                     Ok(prepared) => {
                         if shown {
@@ -779,6 +798,7 @@ impl Desktop {
                                 this.restore_draft(window, cx);
                             }
                             this.chat_request = Some(prepared.chat.id.clone());
+                            this.new_project = None;
                             this.selected = Some(prepared.chat.clone());
                             this.epoch += 1;
                             this.history.reset();
@@ -786,12 +806,13 @@ impl Desktop {
                         } else if consumed {
                             let previous = this
                                 .drafts
-                                .remove(&source)
+                                .remove(&source_draft)
                                 .and_then(|draft| draft.previous)
                                 .map(|draft| *draft)
                                 .unwrap_or_default();
-                            this.draft_changes.insert(source.clone(), previous.clone());
-                            this.drafts.insert(source, previous);
+                            this.draft_changes
+                                .insert(source_draft.clone(), previous.clone());
+                            this.drafts.insert(source_draft, previous);
                         }
                         this.flush_drafts(window, cx);
                         this.begin(prepared, window, cx);
@@ -1313,6 +1334,17 @@ impl Desktop {
                                 this.sidebar_overlay = false;
                                 this.open_search(window, cx)
                             })),
+                    )
+                    .child(
+                        button("projects", self.t("Projects", "项目"))
+                            .icon(IconName::Folder)
+                            .justify_start()
+                            .disabled(self.path.is_none())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.sidebar_overlay = false;
+                                this.panel = Some(Panel::Projects);
+                                cx.notify();
+                            })),
                     ),
             )
             .child(list)
@@ -1344,6 +1376,17 @@ impl Desktop {
 
     fn composer(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
+        let project = self
+            .selected
+            .as_ref()
+            .and_then(|chat| chat.project.as_ref())
+            .or(self.new_project.as_ref())
+            .and_then(|id| {
+                self.workspace
+                    .projects
+                    .iter()
+                    .find(|project| project.id == *id)
+            });
         let preparing = self.preparing.contains(&self.chat_request)
             || self.draft_reading
             || self.path.is_none();
@@ -1456,6 +1499,18 @@ impl Desktop {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.popover)
+                    .when_some(project, |col, project| {
+                        let id = project.id.clone();
+                        col.child(
+                            hrow().child(
+                                button("composer-project", project.name.clone())
+                                    .icon(IconName::Folder)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_project(id.clone(), window, cx);
+                                    })),
+                            ),
+                        )
+                    })
                     .when(!preparing, |col| {
                         col.on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
                             this.draft

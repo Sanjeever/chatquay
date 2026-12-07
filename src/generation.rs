@@ -188,13 +188,28 @@ impl Generation {
         search_secret: String,
         stop: CancellationToken,
     ) -> Result<Self> {
+        let mut chat = chat.clone();
+        if let Some(project) = &chat.project {
+            let context = store.project_context(project)?;
+            if !context.trim().is_empty() {
+                if !chat.assistant.prompt.is_empty() {
+                    chat.assistant.prompt.push_str("\n\n");
+                }
+                chat.assistant.prompt.push_str(&context);
+                ensure!(
+                    chat.assistant.prompt.len()
+                        < chat.assistant.context_limit.unwrap_or(32_000) as usize * 4,
+                    "Project context exceeds the assistant context limit"
+                );
+            }
+        }
         Ok(Self {
             client: client()?,
-            input: protocol::history(store, chat, provider.api)?,
+            input: protocol::history(store, &chat, provider.api)?,
             provider,
-            model: chat.model.name.clone(),
+            model: chat.model.name,
             path: chat.path,
-            assistant: chat.assistant.clone(),
+            assistant: chat.assistant,
             settings,
             secret,
             search_secret,

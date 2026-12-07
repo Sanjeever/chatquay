@@ -1,6 +1,7 @@
 use chatquay::store::{Hit, PAGE};
 use gpui_kit::component::input::{Input, InputState};
 
+use super::projects::{ProjectForm, ProjectView};
 use super::*;
 
 pub(super) enum Panel {
@@ -17,6 +18,11 @@ pub(super) enum Panel {
     Rename(Rename),
     Confirm(Confirm),
     ReplaceMessages,
+    Projects,
+    LoadingProject(Id),
+    Project(ProjectView),
+    EditProject(ProjectForm),
+    MoveToProject(Id),
 }
 
 pub(super) struct SearchPanel {
@@ -70,6 +76,7 @@ pub(super) enum Confirm {
     Chat(Id),
     Truncate(Id, i64),
     Profile(bool, Id),
+    Project(Id),
 }
 
 struct Fields {
@@ -981,6 +988,7 @@ impl Desktop {
             move |db| match action {
                 Confirm::Chat(id) => db.delete(&id),
                 Confirm::Truncate(id, seq) => db.truncate_after(&id, seq),
+                Confirm::Project(id) => db.delete_project(&id),
                 Confirm::Profile(provider, id) => {
                     if provider {
                         set_secret(&format!("provider:{id}"), "")?;
@@ -1003,6 +1011,19 @@ impl Desktop {
                         }
                         Confirm::Truncate(id, _) if this.chat_request.as_ref() == Some(&id) => {
                             this.open(Some(id), None, window, cx)
+                        }
+                        Confirm::Project(id) => {
+                            if this.new_project.as_ref() == Some(&id) {
+                                this.open(None, None, window, cx);
+                            }
+                            if let Some(chat) = &mut this.selected
+                                && chat.project.as_ref() == Some(&id)
+                            {
+                                chat.project = None;
+                            }
+                            let key = Some(format!("project:{id}"));
+                            this.drafts.remove(&key);
+                            this.draft_changes.remove(&key);
                         }
                         _ => {}
                     }
@@ -1653,6 +1674,7 @@ impl Desktop {
                 let rename = chat.clone();
                 let remove = chat.id.clone();
                 let export = chat.clone();
+                let project_chat = chat.id.clone();
                 let busy = self.chat_busy(&Some(chat.id.clone()));
                 vcol()
                     .items_start()
@@ -1684,6 +1706,14 @@ impl Desktop {
                                 this.export_chat(export.clone(), window, cx);
                             }),
                         ),
+                    )
+                    .child(
+                        button("move-to-project", self.t("Move to project", "移到项目"))
+                            .disabled(busy)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.panel = Some(Panel::MoveToProject(project_chat.clone()));
+                                cx.notify();
+                            })),
                     )
                     .child(
                         button("delete", self.t("Delete", "删除"))
@@ -1886,6 +1916,32 @@ impl Desktop {
                     )
                     .into_any_element()
             }
+            Panel::Projects => {
+                title = Some(self.t("Projects", "项目"));
+                self.project_picker(None, cx)
+            }
+            Panel::LoadingProject(_) => {
+                title = Some(self.t("Projects", "项目"));
+                div()
+                    .child(self.t("Loading…", "正在加载…"))
+                    .into_any_element()
+            }
+            Panel::Project(view) => {
+                title = Some(view.project.name.as_str());
+                self.project_view(view, cx)
+            }
+            Panel::EditProject(form) => {
+                title = Some(if form.id.is_empty() {
+                    self.t("New project", "新建项目")
+                } else {
+                    self.t("Edit project", "编辑项目")
+                });
+                self.project_form(form, cx)
+            }
+            Panel::MoveToProject(chat) => {
+                title = Some(self.t("Move to project", "移到项目"));
+                self.project_picker(Some(chat), cx)
+            }
             Panel::Confirm(action) => {
                 let label = match action {
                     Confirm::Chat(_) => self.t("Delete this conversation?", "删除这条对话？"),
@@ -1894,6 +1950,9 @@ impl Desktop {
                     }
                     Confirm::Profile(true, _) => self.t("Delete this provider?", "删除此服务商？"),
                     Confirm::Profile(false, _) => self.t("Delete this assistant?", "删除此助手？"),
+                    Confirm::Project(_) => {
+                        self.t("Delete the project and its files?", "删除项目及其资料？")
+                    }
                 };
                 title = Some(label);
                 let action = action.clone();
@@ -1929,7 +1988,7 @@ impl Desktop {
                 col.child(
                     hrow()
                         .justify_between()
-                        .child(div().font_semibold().text_base().child(title))
+                        .child(div().font_semibold().text_base().child(title.to_owned()))
                         .child(
                             icon("close-panel", IconName::Close)
                                 .label(self.t("Close", "关闭"))

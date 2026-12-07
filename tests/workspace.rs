@@ -459,6 +459,84 @@ async fn request(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn project_material_only_reaches_the_project_conversation() {
+    use chatquay::store::Project;
+
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", server.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        for (question, scoped) in [("project question", true), ("general question", false)] {
+            let (mut socket, _) = server.accept().await.unwrap();
+            let body = String::from_utf8(request(&mut socket).await).unwrap();
+            assert!(body.contains(question));
+            assert_eq!(body.contains("use the project vocabulary"), scoped);
+            assert_eq!(body.contains("isolated project material"), scoped);
+            socket.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n").await.unwrap();
+        }
+    });
+    let (_dir, path, mut store, provider, model) = fixture(url);
+    let mut project = Project {
+        name: "Project".into(),
+        instructions: "use the project vocabulary".into(),
+        ..Default::default()
+    };
+    store.save_project(&mut project).unwrap();
+    store
+        .add_project_files(
+            &project.id,
+            vec![Part::Document {
+                name: "facts.txt".into(),
+                text: "isolated project material".into(),
+            }],
+        )
+        .unwrap();
+    for (id, question) in [
+        (Some(project.id.clone()), "project question"),
+        (None, "general question"),
+    ] {
+        let chat = store
+            .prepare_in(
+                None,
+                id,
+                model.clone(),
+                Assistant::default(),
+                Turn::Send(vec![Part::Text(question.into())]),
+            )
+            .unwrap()
+            .chat;
+        let generation = Generation::with_credentials(
+            &store,
+            &chat,
+            provider.clone(),
+            Settings::default(),
+            String::new(),
+            String::new(),
+            CancellationToken::new(),
+        )
+        .unwrap();
+        let (send, _receive) = async_channel::bounded(4);
+        let outcome = timeout(
+            Duration::from_secs(5),
+            generation.run(&path, &chat.id, send),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(outcome.issue.is_none());
+    }
+    task.await.unwrap();
+    let scoped_chats = store.project_chats(&project.id, 0).unwrap();
+    assert_eq!(scoped_chats.len(), 1);
+    assert_eq!(scoped_chats[0].project.as_ref(), Some(&project.id));
+    store.delete_project(&project.id).unwrap();
+    assert!(store.chat(&scoped_chats[0].id).unwrap().project.is_none());
+    assert_eq!(
+        store.message(&scoped_chats[0].id, 2).unwrap().text(),
+        "Answer"
+    );
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stopping_one_live_conversation_leaves_the_other_running() {

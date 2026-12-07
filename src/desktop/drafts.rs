@@ -133,13 +133,19 @@ impl Draft {
 }
 
 impl Desktop {
+    pub(super) fn draft_key(&self) -> Option<Id> {
+        self.chat_request
+            .clone()
+            .or_else(|| self.new_project.as_ref().map(|id| format!("project:{id}")))
+    }
+
     pub(super) fn draft_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.path.is_none() || self.draft_reading {
             return;
         }
         self.draft.text = self.composer.read(cx).value();
         self.draft_changes
-            .insert(self.chat_request.clone(), self.draft.clone());
+            .insert(self.draft_key(), self.draft.clone());
         self.draft_timer = Some(cx.spawn_in(window, async move |view, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(300))
@@ -188,17 +194,17 @@ impl Desktop {
         );
     }
 
-    pub(super) fn load_chat_draft(&mut self, chat: Id, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn load_chat_draft(&mut self, key: Id, window: &Window, cx: &mut Context<Self>) {
         self.draft_reading = true;
         self.db(
             window,
             cx,
             {
-                let chat = chat.clone();
-                move |store| store.draft(Some(&chat))?.map(Draft::load).transpose()
+                let key = key.clone();
+                move |store| store.draft(Some(&key))?.map(Draft::load).transpose()
             },
             move |this, result, window, cx| {
-                if this.chat_request.as_ref() != Some(&chat) || !this.draft_reading {
+                if this.draft_key().as_ref() != Some(&key) || !this.draft_reading {
                     return;
                 }
                 this.draft_reading = false;

@@ -8,16 +8,19 @@ use crate::model::*;
 
 mod drafts;
 mod paths;
+mod projects;
 
 pub use drafts::{StoredAttachment, StoredDraft};
+pub use projects::{Project, ProjectEntry, ProjectFile};
 
 pub const PAGE: usize = 32;
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 pub struct Store(Connection);
 
 pub struct Workspace {
     pub chats: Vec<Chat>,
+    pub projects: Vec<ProjectEntry>,
     pub providers: Vec<Provider>,
     pub assistants: Vec<Assistant>,
     pub settings: Settings,
@@ -133,6 +136,9 @@ impl Store {
             if current < 5 {
                 tx.execute_batch(drafts::MIGRATE)?;
             }
+            if current < 6 {
+                tx.execute_batch(projects::MIGRATE)?;
+            }
             tx.commit()?;
         }
         Ok(Self(db))
@@ -141,6 +147,7 @@ impl Store {
     pub fn workspace(&self) -> Result<Workspace> {
         Ok(Workspace {
             chats: self.chats(0)?,
+            projects: self.projects()?,
             providers: self.profiles(0)?,
             assistants: self.profiles(1)?,
             settings: self.settings()?,
@@ -149,7 +156,7 @@ impl Store {
 
     pub fn chats(&self, offset: usize) -> Result<Vec<Chat>> {
         let mut stmt = self.0.prepare_cached(
-            "SELECT id,title,pinned,model,assistant,active_path FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
+            "SELECT id,title,pinned,model,assistant,active_path,project FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
         )?;
         Ok(stmt
             .query_map([offset], chat_row)?
@@ -316,6 +323,7 @@ impl Store {
         let chat = Chat {
             id: id(),
             path: 1,
+            project: original.project,
             title: title.into(),
             pinned: false,
             model: model.unwrap_or(original.model),
@@ -343,6 +351,17 @@ impl Store {
         assistant: Assistant,
         turn: Turn,
     ) -> Result<Prepared> {
+        self.prepare_in(chat, None, model, assistant, turn)
+    }
+
+    pub fn prepare_in(
+        &mut self,
+        chat: Option<&str>,
+        project: Option<Id>,
+        model: Model,
+        assistant: Assistant,
+        turn: Turn,
+    ) -> Result<Prepared> {
         let tx = self
             .0
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -354,6 +373,7 @@ impl Store {
             let chat = Chat {
                 id: id(),
                 path: 1,
+                project,
                 title: String::new(),
                 pinned: false,
                 model,
@@ -725,6 +745,7 @@ fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
     Ok(Chat {
         id: row.get(0)?,
         path: row.get(5)?,
+        project: row.get(6)?,
         title: row.get(1)?,
         pinned: row.get(2)?,
         model: decode(row, 3)?,
@@ -734,7 +755,7 @@ fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
 
 fn chat_by_id(db: &Connection, id: &str) -> Result<Chat> {
     db.query_row(
-        "SELECT id,title,pinned,model,assistant,active_path FROM chats WHERE id=?1",
+        "SELECT id,title,pinned,model,assistant,active_path,project FROM chats WHERE id=?1",
         [id],
         chat_row,
     )
@@ -744,13 +765,14 @@ fn chat_by_id(db: &Connection, id: &str) -> Result<Chat> {
 
 fn insert_chat(db: &Connection, chat: &Chat) -> Result<()> {
     db.execute(
-        "INSERT INTO chats(id,title,updated,model,assistant) VALUES(?1,?2,?3,?4,?5)",
+        "INSERT INTO chats(id,title,updated,model,assistant,project) VALUES(?1,?2,?3,?4,?5,?6)",
         params![
             chat.id,
             chat.title,
             now(),
             serde_json::to_string(&chat.model)?,
-            serde_json::to_string(&chat.assistant)?
+            serde_json::to_string(&chat.assistant)?,
+            chat.project,
         ],
     )?;
     db.execute("INSERT INTO paths VALUES(?1,1)", [&chat.id])?;

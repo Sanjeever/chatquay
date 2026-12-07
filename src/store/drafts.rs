@@ -59,6 +59,7 @@ impl Store {
                 tx.execute(
                     "INSERT INTO drafts(chat,data) SELECT ?1,?2
                     WHERE ?1='' OR EXISTS(SELECT 1 FROM chats WHERE id=?1)
+                        OR EXISTS(SELECT 1 FROM projects WHERE id=substr(?1,9) AND ?1 LIKE 'project:%')
                     ON CONFLICT(chat) DO UPDATE SET data=excluded.data",
                     params![chat, draft],
                 )?;
