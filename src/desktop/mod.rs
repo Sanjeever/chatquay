@@ -1218,7 +1218,7 @@ impl Desktop {
     }
 
     fn toggle_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if window.viewport_size().width < theme::COLLAPSE_SIDEBAR_AT {
+        if Self::compact(window) {
             self.sidebar_overlay = !self.sidebar_overlay;
         } else {
             self.sidebar = !self.sidebar;
@@ -1226,12 +1226,17 @@ impl Desktop {
         cx.notify();
     }
 
-    fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
+    fn compact(window: &Window) -> bool {
+        window.viewport_size().width < theme::SIDEBAR_BREAKPOINT.to_pixels(window.rem_size())
+    }
+
+    fn render_sidebar(&self, overlay: bool, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
         let list = div()
             .id("conversations")
             .flex_1()
             .min_h_0()
+            .px_2()
             .overflow_y_scroll();
         let list = list
             .children(
@@ -1252,10 +1257,8 @@ impl Desktop {
                         let preparing = self.preparing.contains(&Some(id.clone()));
                         let row = hrow()
                             .id(SharedString::from(id.clone()))
-                            .group("sidebar-row")
                             .rounded_md()
-                            .when(selected, |row| row.bg(theme.secondary))
-                            .hover(|row| row.bg(theme.secondary))
+                            .when(selected, |row| row.bg(theme.sidebar_accent))
                             .child(
                                 Button::new("open")
                                     .small()
@@ -1263,7 +1266,29 @@ impl Desktop {
                                     .accessibility_label(title.clone())
                                     .flex_1()
                                     .min_w_0()
-                                    .child(div().w_full().text_left().truncate().child(title))
+                                    .tooltip(title.clone())
+                                    .child(
+                                        hrow()
+                                            .w_full()
+                                            .gap_2()
+                                            .child(
+                                                Icon::default()
+                                                    .path(if chat.pinned {
+                                                        "icons/pin.svg"
+                                                    } else {
+                                                        "icons/message-square.svg"
+                                                    })
+                                                    .small()
+                                                    .text_color(theme.muted_foreground),
+                                            )
+                                            .child(
+                                                div()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .when(selected, |text| text.font_semibold())
+                                                    .child(title),
+                                            ),
+                                    )
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.open(Some(id.clone()), None, window, cx)
                                     })),
@@ -1285,6 +1310,11 @@ impl Desktop {
                                     IconName::Ellipsis,
                                     self.t("Conversation actions", "对话操作"),
                                 )
+                                .accessibility_label(format!(
+                                    "{}: {}",
+                                    self.t("Conversation actions", "对话操作"),
+                                    chat.title,
+                                ))
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
                                         this.panel = Some(Panel::ChatMenu(chat_menu.clone()));
@@ -1302,6 +1332,7 @@ impl Desktop {
                                         .pt_3()
                                         .pb_1()
                                         .text_xs()
+                                        .font_medium()
                                         .text_color(theme.muted_foreground)
                                         .child(if chat.pinned {
                                             self.t("Pinned", "置顶")
@@ -1329,20 +1360,38 @@ impl Desktop {
             .w(theme::SIDEBAR_WIDTH)
             .flex_shrink_0()
             .h_full()
-            .p_3()
-            .gap_3()
             .border_r_1()
-            .border_color(theme.border)
+            .border_color(theme.sidebar_border)
             .bg(theme.sidebar)
-            .child(div().px_2().py_1().font_semibold().child("ChatQuay"))
+            .child(
+                hrow()
+                    .h_12()
+                    .px_4()
+                    .flex_shrink_0()
+                    .gap_2()
+                    .child(div().flex_1().font_semibold().child("ChatQuay"))
+                    .when(overlay, |row| {
+                        row.child(
+                            icon_button(
+                                "close-sidebar",
+                                IconName::PanelLeft,
+                                self.t("Hide sidebar", "隐藏侧栏"),
+                            )
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)),
+                            ),
+                        )
+                    }),
+            )
             .child(
                 vcol()
+                    .px_2()
+                    .pb_2()
                     .gap_1()
                     .child(
                         sidebar_button("new-chat", IconName::Plus, self.t("New chat", "新对话"))
-                            .bg(theme.popover)
-                            .border_1()
-                            .border_color(theme.border)
+                            .outline()
+                            .tooltip_with_action(self.t("New chat", "新对话"), &NewChat, None)
                             .on_click(
                                 cx.listener(|this, _, window, cx| {
                                     this.open(None, None, window, cx)
@@ -1371,26 +1420,22 @@ impl Desktop {
             .child(list)
             .child(
                 hrow()
-                    .justify_between()
+                    .border_t_1()
+                    .border_color(theme.sidebar_border)
+                    .p_2()
                     .child(
-                        icon("settings", IconName::Settings)
-                            .label(self.t("Settings", "设置"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.panel = Some(Panel::Settings);
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        icon(
-                            "theme",
-                            if theme.is_dark() {
-                                IconName::Sun
-                            } else {
-                                IconName::Moon
-                            },
+                        sidebar_button(
+                            "settings",
+                            IconName::Settings,
+                            self.t("Settings…", "设置…"),
                         )
-                        .label(self.t("Theme", "主题"))
-                        .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
+                        .flex_1()
+                        .tooltip_with_action(self.t("Settings", "设置"), &OpenSettings, None)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.sidebar_overlay = false;
+                            this.panel = Some(Panel::Settings);
+                            cx.notify();
+                        })),
                     ),
             )
     }
@@ -1665,7 +1710,7 @@ impl Desktop {
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let compact = window.viewport_size().width < theme::COLLAPSE_SIDEBAR_AT;
+        let compact = Self::compact(window);
         let docked_sidebar = !compact && self.sidebar;
         let overlay_sidebar = compact && self.sidebar_overlay;
         let starting_chat = self.chat_request.is_none();
@@ -1691,16 +1736,19 @@ impl Render for Desktop {
             .to_owned();
         let chat = self.selected.clone();
         let header = hrow()
-            .h(px(49.))
+            .h_12()
             .px_4()
             .gap_2()
             .flex_shrink_0()
+            .border_b_1()
+            .border_color(theme.border)
             .child(
                 icon_button(
                     "sidebar-toggle",
                     IconName::PanelLeft,
-                    self.t("Sidebar", "侧栏"),
+                    self.t("Toggle sidebar", "切换侧栏"),
                 )
+                .tooltip_with_action(self.t("Toggle sidebar", "切换侧栏"), &ToggleSidebar, None)
                 .debug_selector(|| "sidebar-toggle".into())
                 .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
             )
@@ -1717,7 +1765,7 @@ impl Render for Desktop {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_medium()
+                    .font_semibold()
                     .child(title),
             )
             .when_some(chat, |row, chat| {
@@ -1739,7 +1787,7 @@ impl Render for Desktop {
             .items_stretch()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .font_family("Geist")
+            .font_family(theme.font_family.clone())
             .text_sm()
             .key_context("ChatQuay")
             .on_action(
@@ -1761,7 +1809,9 @@ impl Render for Desktop {
                     cx.notify();
                 }
             }))
-            .when(docked_sidebar, |row| row.child(self.render_sidebar(cx)))
+            .when(docked_sidebar, |row| {
+                row.child(self.render_sidebar(false, cx))
+            })
             .child(
                 vcol()
                     .size_full()
@@ -1802,8 +1852,8 @@ impl Render for Desktop {
                         .inset_0()
                         .items_stretch()
                         .occlude()
-                        .bg(theme.foreground.opacity(0.12))
-                        .child(self.render_sidebar(cx).occlude())
+                        .bg(theme.overlay)
+                        .child(self.render_sidebar(true, cx).occlude())
                         .child(div().id("sidebar-backdrop").flex_1().on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.sidebar_overlay = false;
