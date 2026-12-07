@@ -1,4 +1,5 @@
 mod history;
+mod i18n;
 mod panels;
 #[cfg(all(test, feature = "desktop-test"))]
 mod tests;
@@ -1166,7 +1167,7 @@ impl Desktop {
                         div()
                             .text_color(theme.danger)
                             .text_sm()
-                            .child(issue.to_owned()),
+                            .child(i18n::issue(issue, self.zh()).into_owned()),
                     )
                 },
             )

@@ -39,6 +39,37 @@ fn with_desktop(
     run(view, &mut visual);
 }
 
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
+fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
+
+    use super::OpenSettings;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    with_desktop(cx, path.clone(), |view, cx| {
+        cx.update(|_, cx| assert!(!view.read(cx).zh()));
+        cx.dispatch_action(OpenSettings);
+        for selector in ["settings-preferences", "language-简体中文", "panel-save"] {
+            let button = cx.debug_bounds(selector).unwrap().center();
+            cx.simulate_click(button, Modifiers::none());
+        }
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert!(view.read(cx).zh());
+            assert!(view.read(cx).panel.is_none());
+        });
+    });
+    with_desktop(cx, path, |view, cx| {
+        cx.update(|_, cx| assert!(view.read(cx).zh()));
+    });
+    assert_eq!(
+        super::i18n::issue("Authentication failed", true),
+        "身份验证失败，请检查 API 密钥。"
+    );
+}
+
 #[gpui_kit::test]
 fn chinese_composer_ime_and_draft_restore(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

@@ -685,10 +685,7 @@ impl Desktop {
         };
         let program = form.fields.value("program", cx);
         if form.mcp && program.trim().is_empty() {
-            self.issue = Some(
-                self.t("Enter the MCP executable", "请输入 MCP 可执行程序")
-                    .into(),
-            );
+            self.issue = Some("Enter the MCP executable".into());
             cx.notify();
             return;
         }
@@ -1019,6 +1016,16 @@ impl Desktop {
             }
             Panel::Settings => {
                 title = Some(self.t("Settings", "设置"));
+                foot =
+                    Some(
+                        hrow().justify_end().child(
+                            button("preferences", self.t("Preferences", "偏好设置"))
+                                .debug_selector(|| "settings-preferences".into())
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_preferences(window, cx)
+                                })),
+                        ),
+                    );
                 vcol()
                     .gap_3()
                     .child(
@@ -1106,11 +1113,6 @@ impl Desktop {
                                 ),
                             )
                     }))
-                    .child(
-                        button("preferences", self.t("Preferences", "偏好设置")).on_click(
-                            cx.listener(|this, _, window, cx| this.open_preferences(window, cx)),
-                        ),
-                    )
                     .into_any_element()
             }
             Panel::Models(picker) => {
@@ -1342,7 +1344,11 @@ impl Desktop {
                     .child(
                         hrow()
                             .gap_3()
-                            .child(form.fields.field("temperature", "Temperature").flex_1())
+                            .child(
+                                form.fields
+                                    .field("temperature", self.t("Temperature", "温度"))
+                                    .flex_1(),
+                            )
                             .child(form.fields.field("top_p", "Top P").flex_1()),
                     )
                     .child(
@@ -1377,6 +1383,7 @@ impl Desktop {
                             .children([(false, "English"), (true, "简体中文")].map(
                                 |(chinese, label)| {
                                     Button::new(label)
+                                        .debug_selector(move || format!("language-{label}"))
                                         .small()
                                         .selected(form.settings.chinese == chinese)
                                         .label(label)
@@ -1778,7 +1785,11 @@ impl Desktop {
                                 .child(content),
                         )
                         .when_some(self.issue.as_deref(), |col, issue| {
-                            col.child(div().text_color(theme.danger).child(issue.to_owned()))
+                            col.child(
+                                div()
+                                    .text_color(theme.danger)
+                                    .child(i18n::issue(issue, self.zh()).into_owned()),
+                            )
                         })
                         .when_some(foot, |col, foot| col.child(foot)),
                 )
