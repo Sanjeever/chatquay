@@ -6,13 +6,17 @@ mod smoke;
 mod tests;
 mod theme;
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use anyhow::{Context as _, Result};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chatquay::model::Role;
 use chatquay::{
-    generation::{self, Delta, Generation, Outcome},
+    generation::{self, Delta, Outcome, RunningReply},
     model::*,
     store::{EditNeedsConfirmation, Prepared, Store, Turn, Workspace},
 };
@@ -110,7 +114,6 @@ impl Attachment {
 
 struct Live {
     id: Id,
-    chat: Id,
     stop: CancellationToken,
     text: String,
     reasoning: String,
@@ -123,10 +126,9 @@ struct Live {
 }
 
 impl Live {
-    fn new(chat: Id, stop: CancellationToken, cx: &mut Context<Desktop>) -> Self {
+    fn new(stop: CancellationToken, cx: &mut Context<Desktop>) -> Self {
         Self {
             id: chatquay::model::id(),
-            chat,
             stop,
             text: String::new(),
             reasoning: String::new(),
@@ -139,6 +141,8 @@ impl Live {
         }
     }
 }
+
+const MAX_CONCURRENT_REPLIES: usize = 2;
 
 pub(super) struct Desktop {
     runtime: tokio::runtime::Handle,
@@ -158,9 +162,9 @@ pub(super) struct Desktop {
     sidebar: bool,
     sidebar_overlay: bool,
     side_loading: bool,
-    preparing: bool,
+    preparing: HashSet<Option<Id>>,
     closing: bool,
-    live: Option<Live>,
+    live: HashMap<Id, Live>,
     epoch: u64,
     title_jobs: HashMap<Id, CancellationToken>,
 }
@@ -207,11 +211,11 @@ impl Desktop {
         let weak = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
             weak.update(cx, |this, cx| {
-                if this.live.is_none() && !this.preparing {
+                if this.live.is_empty() && this.preparing.is_empty() {
                     return true;
                 }
                 this.closing = true;
-                if let Some(live) = &mut this.live {
+                for live in this.live.values_mut() {
                     live.stopping = true;
                     live.stop.cancel();
                 }
@@ -269,9 +273,9 @@ impl Desktop {
             sidebar: true,
             sidebar_overlay: false,
             side_loading: false,
-            preparing: false,
+            preparing: HashSet::new(),
             closing: false,
-            live: None,
+            live: HashMap::new(),
             epoch: 0,
             title_jobs: HashMap::new(),
         }
@@ -499,15 +503,17 @@ impl Desktop {
             window,
             cx,
             move |store| Ok((store.chat(&id)?, History::read(store, &id, locate)?)),
-            move |this, result, _, cx| {
+            move |this, result, window, cx| {
                 if this.epoch != epoch {
                     return;
                 }
                 match result {
                     Ok((chat, page)) => {
-                        let live = this.live.as_ref().is_some_and(|live| live.chat == chat.id);
+                        let live = this.live.contains_key(&chat.id);
+                        let id = chat.id.clone();
                         this.selected = Some(chat);
                         this.history.replace(page, locate, live, cx);
+                        this.preview_live(&id, window, cx);
                     }
                     Err(error) => this.issue = Some(error.to_string()),
                 }
@@ -558,6 +564,32 @@ impl Desktop {
         self.submit(turn, false, window, cx);
     }
 
+    fn current_reply(&self) -> Option<&Live> {
+        self.chat_request
+            .as_ref()
+            .and_then(|chat| self.live.get(chat))
+    }
+
+    fn chat_busy(&self, chat: &Option<Id>) -> bool {
+        self.preparing.contains(chat) || chat.as_ref().is_some_and(|id| self.live.contains_key(id))
+    }
+
+    fn reply_limit_reached(&self) -> bool {
+        self.live.len() + self.preparing.len() >= MAX_CONCURRENT_REPLIES
+    }
+
+    fn stop_reply(&mut self, cx: &mut Context<Self>) {
+        if let Some(live) = self
+            .chat_request
+            .as_ref()
+            .and_then(|chat| self.live.get_mut(chat))
+        {
+            live.stopping = true;
+            live.stop.cancel();
+            cx.notify();
+        }
+    }
+
     fn submit(
         &mut self,
         turn: Option<Turn>,
@@ -565,7 +597,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.live.is_some() || self.preparing || self.path.is_none() {
+        if self.chat_busy(&self.chat_request)
+            || self.reply_limit_reached()
+            || self.closing
+            || self.path.is_none()
+        {
             return;
         }
         if self.chat_request.is_some() && self.selected.is_none() {
@@ -604,11 +640,11 @@ impl Desktop {
             .map(|(index, _)| *index)
             .collect();
         let consumed = turn.is_none();
-        let epoch = self.epoch;
         let id = self.chat_request.clone();
         let source = id.clone();
-        self.preparing = true;
+        self.preparing.insert(source.clone());
         self.issue = None;
+        cx.notify();
         self.db(
             window,
             cx,
@@ -638,15 +674,17 @@ impl Desktop {
                 db.prepare(id.as_deref(), model, assistant, turn)
             },
             move |this, result, window, cx| {
-                this.preparing = false;
+                this.preparing.remove(&source);
+                let shown = this.chat_request == source;
                 match result {
                     Ok(prepared) => {
-                        if epoch == this.epoch {
+                        if shown {
                             if consumed {
                                 this.restore_draft(window, cx);
                             }
                             this.chat_request = Some(prepared.chat.id.clone());
                             this.selected = Some(prepared.chat.clone());
+                            this.epoch += 1;
                             this.history.reset();
                             this.load_history(prepared.chat.id.clone(), None, window, cx);
                         } else if consumed {
@@ -661,13 +699,19 @@ impl Desktop {
                     }
                     Err(error) => {
                         if this.closing {
-                            window.remove_window();
-                        } else if epoch == this.epoch {
+                            if this.preparing.is_empty() && this.live.is_empty() {
+                                window.remove_window();
+                            }
+                        } else if shown {
                             if error.is::<EditNeedsConfirmation>() {
                                 this.panel = Some(Panel::ReplaceMessages);
                             } else {
                                 this.issue = Some(error.to_string());
                             }
+                        } else if let Some(chat) = source {
+                            this.replies.insert(chat, error.to_string());
+                        } else {
+                            this.issue = Some(error.to_string());
                         }
                     }
                 }
@@ -678,50 +722,56 @@ impl Desktop {
     fn begin(&mut self, prepared: Prepared, window: &Window, cx: &mut Context<Self>) {
         let path = self.path.clone().expect("available workspace");
         let id = prepared.chat.id.clone();
-        let chat = prepared.chat.clone();
-        let stop = CancellationToken::new();
-        let (send, receive) = async_channel::bounded::<Delta>(8);
+        let RunningReply {
+            updates,
+            task,
+            stop,
+        } = generation::start(&self.runtime, path, prepared.chat.clone());
         self.replies.remove(&id);
-        self.live = Some(Live::new(id, stop.clone(), cx));
         if self.closing {
             stop.cancel();
         }
-        let worker = self.runtime.spawn(async move {
-            let setup_path = path.clone();
-            let setup_chat = chat.clone();
-            let generation = tokio::task::spawn_blocking(move || {
-                Generation::load(&setup_path, &setup_chat, stop)
-            })
-            .await??;
-            generation.run(&path, &chat.id, send).await
-        });
+        let live = Live::new(stop, cx);
+        let run = live.id.clone();
+        self.live.insert(id.clone(), live);
         cx.spawn_in(window, async move |this, cx| {
-            while let Ok(mut delta) = receive.recv().await {
-                while let Ok(next) = receive.try_recv() {
+            while let Ok(mut delta) = updates.recv().await {
+                for next in std::iter::from_fn(|| updates.try_recv().ok()).take(7) {
                     delta.text.push_str(&next.text);
                     delta.reasoning.push_str(&next.reasoning);
                 }
                 if this
-                    .update_in(cx, |this, window, cx| this.delta(delta, window, cx))
+                    .update_in(cx, |this, window, cx| {
+                        this.delta(&id, &run, delta, window, cx)
+                    })
                     .is_err()
                 {
                     return;
                 }
             }
-            let outcome = worker
+            let outcome = task
                 .await
                 .map_err(anyhow::Error::from)
                 .and_then(|result| result);
             this.update_in(cx, |this, window, cx| {
-                this.finish(prepared, outcome, window, cx)
+                if this.live.get(&id).is_some_and(|live| live.id == run) {
+                    this.finish(prepared, outcome, window, cx);
+                }
             })
             .ok();
         })
         .detach();
     }
 
-    fn delta(&mut self, delta: Delta, window: &Window, cx: &mut Context<Self>) {
-        if let Some(live) = &mut self.live {
+    fn delta(
+        &mut self,
+        chat: &Id,
+        run: &Id,
+        delta: Delta,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(live) = self.live.get_mut(chat).filter(|live| &live.id == run) {
             live.preview_dirty |= delta.text.contains(['$', '`', '~', ']']);
             live.text.push_str(&delta.text);
             live.reasoning.push_str(&delta.reasoning);
@@ -733,29 +783,33 @@ impl Desktop {
             }
             live.view
                 .update(cx, |view, cx| view.push_str(&delta.text, cx));
-            if self.chat_request.as_ref() == Some(&live.chat) && !self.history.newer {
+            if self.chat_request.as_ref() == Some(chat) && !self.history.newer {
                 self.history.invalidate_tail();
                 cx.notify();
             }
         }
-        self.preview_live(window, cx);
+        self.preview_live(chat, window, cx);
     }
 
-    fn preview_live(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let Some(live) = &mut self.live else {
+    fn preview_live(&mut self, chat: &Id, window: &Window, cx: &mut Context<Self>) {
+        if self.chat_request.as_ref() != Some(chat) {
+            return;
+        }
+        let Some(live) = self.live.get_mut(chat) else {
             return;
         };
         if !live.preview_dirty || live.preview_pending || live.text.len() > 256 * 1024 {
             return;
         }
         live.preview_pending = true;
+        let chat = chat.clone();
         let token = live.id.clone();
         cx.spawn_in(window, async move |view, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(120))
                 .await;
             let Ok(Some((text, dark))) = view.update_in(cx, |this, _, cx| {
-                let live = this.live.as_mut().filter(|live| live.id == token)?;
+                let live = this.live.get_mut(&chat).filter(|live| live.id == token)?;
                 live.preview_dirty = false;
                 Some((live.text.clone(), cx.theme().is_dark()))
             }) else {
@@ -766,7 +820,7 @@ impl Desktop {
                 .background_spawn(async move { history::prepare_markdown(&text, dark) })
                 .await;
             view.update_in(cx, |this, window, cx| {
-                let Some(live) = this.live.as_mut().filter(|live| live.id == token) else {
+                let Some(live) = this.live.get_mut(&chat).filter(|live| live.id == token) else {
                     return;
                 };
                 live.preview_pending = false;
@@ -776,10 +830,12 @@ impl Desktop {
                     live.extensions = Some(extensions.parser_revision(len as u64));
                     live.view
                         .update(cx, |view, cx| view.set_text(&markdown, cx));
-                    this.history.invalidate_tail();
-                    cx.notify();
+                    if this.chat_request.as_ref() == Some(&chat) {
+                        this.history.invalidate_tail();
+                        cx.notify();
+                    }
                 }
-                this.preview_live(window, cx);
+                this.preview_live(&chat, window, cx);
             })
             .ok();
         })
@@ -793,12 +849,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.live = None;
+        let id = &prepared.chat.id;
+        self.live.remove(id);
         if self.closing {
-            window.remove_window();
+            if self.preparing.is_empty() && self.live.is_empty() {
+                window.remove_window();
+            }
             return;
         }
-        let id = &prepared.chat.id;
         let shown = self.chat_request.as_ref() == Some(id);
         match result {
             Ok(outcome) => {
@@ -1043,6 +1101,8 @@ impl Desktop {
                             chat.title.clone()
                         };
                         let chat_menu = chat.clone();
+                        let replying = self.live.contains_key(&id);
+                        let preparing = self.preparing.contains(&Some(id.clone()));
                         let row = hrow()
                             .id(SharedString::from(id.clone()))
                             .group("sidebar-row")
@@ -1062,6 +1122,14 @@ impl Desktop {
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.open(Some(id.clone()), None, window, cx)
                                     })),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .when(replying || preparing, |label| {
+                                        label.child(self.t("Replying", "回复中"))
+                                    }),
                             )
                             .child(
                                 icon("chat-menu", IconName::Ellipsis)
@@ -1168,9 +1236,11 @@ impl Desktop {
 
     fn composer(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
+        let preparing = self.preparing.contains(&self.chat_request);
         let composer = Textarea::new(&self.composer)
             .appearance(false)
             .bordered(false)
+            .disabled(preparing)
             .aria_label(self.t("Message", "消息"))
             .on_paste({
                 let view = cx.weak_entity();
@@ -1230,31 +1300,17 @@ impl Desktop {
             }
             .into()
         });
-        let send = match &self.live {
-            Some(live) if Some(&live.chat) == self.chat_request.as_ref() => {
-                icon("stop", IconName::Square)
-                    .label(self.t("Stop", "停止"))
-                    .disabled(live.stopping)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(live) = &mut this.live {
-                            live.stopping = true;
-                            live.stop.cancel();
-                            cx.notify();
-                        }
-                    }))
-            }
-            Some(live) => {
-                let id = live.chat.clone();
-                button("active-reply", self.t("Active reply", "正在回复")).on_click(cx.listener(
-                    move |this, _, window, cx| this.open(Some(id.clone()), None, window, cx),
-                ))
-            }
+        let send = match self.current_reply() {
+            Some(live) => icon("stop", IconName::Square)
+                .label(self.t("Stop", "停止"))
+                .disabled(live.stopping)
+                .on_click(cx.listener(|this, _, _, cx| this.stop_reply(cx))),
             None => Button::new("send")
                 .small()
                 .primary()
                 .icon(IconName::ArrowUp)
                 .label(self.t("Send", "发送"))
-                .disabled(self.preparing)
+                .disabled(preparing || self.reply_limit_reached())
                 .on_click(cx.listener(|this, _, window, cx| this.send(None, window, cx))),
         };
         vcol()
@@ -1303,7 +1359,7 @@ impl Desktop {
                                 .child(self.t("Editing message", "正在编辑消息"))
                                 .child(
                                     button("cancel-edit", self.t("Cancel", "取消"))
-                                        .disabled(self.preparing)
+                                        .disabled(preparing)
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.restore_draft(window, cx)
                                         })),
@@ -1319,12 +1375,12 @@ impl Desktop {
                                     .gap_1()
                                     .children(self.draft.retained.iter().map(|(index, name)| {
                                         let index = *index;
-                                        button(("retained", index), format!("{name} ×")).on_click(
-                                            cx.listener(move |this, _, _, cx| {
+                                        button(("retained", index), format!("{name} ×"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.draft.retained.retain(|(i, _)| *i != index);
                                                 cx.notify();
-                                            }),
-                                        )
+                                            }))
+                                            .disabled(preparing)
                                     }))
                                     .children(self.draft.files.iter().enumerate().map(
                                         |(i, file)| {
@@ -1332,14 +1388,13 @@ impl Desktop {
                                                 ("attachment", i),
                                                 format!("{} ×", file.name(self.zh())),
                                             )
-                                            .on_click(
-                                                cx.listener(move |this, _, _, cx| {
-                                                    if i < this.draft.files.len() {
-                                                        this.draft.files.remove(i);
-                                                    }
-                                                    cx.notify();
-                                                }),
-                                            )
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if i < this.draft.files.len() {
+                                                    this.draft.files.remove(i);
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .disabled(preparing)
                                         },
                                     )),
                             )
@@ -1355,6 +1410,7 @@ impl Desktop {
                                     .child(
                                         icon("attach", IconName::Plus)
                                             .label(self.t("Attach", "附件"))
+                                            .disabled(preparing)
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.attach(window, cx)
                                             })),
@@ -1371,6 +1427,7 @@ impl Desktop {
                                     .child(
                                         button("model", model_label)
                                             .ghost()
+                                            .disabled(preparing)
                                             .debug_selector(|| "composer-model".into())
                                             .on_click(cx.listener(move |this, _, window, cx| {
                                                 if empty_providers {
@@ -1473,7 +1530,9 @@ impl Render for Desktop {
                     .child(header)
                     .child(self.render_history(cx))
                     .when(
-                        self.live.is_none() && self.history.awaits_answer() && !self.preparing,
+                        !self.chat_busy(&self.chat_request)
+                            && !self.reply_limit_reached()
+                            && self.history.awaits_answer(),
                         |col| {
                             col.child(
                                 hrow().justify_center().pb_2().child(

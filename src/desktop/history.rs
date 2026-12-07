@@ -290,11 +290,9 @@ impl Desktop {
                 }
                 this.history.paging = false;
                 match result {
-                    Ok(page) => this.history.integrate(
-                        page,
-                        newer,
-                        this.live.as_ref().is_some_and(|live| live.chat == chat),
-                    ),
+                    Ok(page) => this
+                        .history
+                        .integrate(page, newer, this.live.contains_key(&chat)),
                     Err(error) => this.issue = Some(error.to_string()),
                 }
             },
@@ -439,7 +437,7 @@ impl Desktop {
     fn row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let Some(message) = self.history.rows.get(index).cloned() else {
-            let Some(live) = &self.live else {
+            let Some(live) = self.current_reply() else {
                 return div().into_any_element();
             };
             return vcol()
@@ -684,7 +682,11 @@ impl Desktop {
     }
 
     fn toggle_live_reasoning(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = &mut self.live {
+        if let Some(live) = self
+            .chat_request
+            .as_ref()
+            .and_then(|chat| self.live.get_mut(chat))
+        {
             if live.reasoning_view.take().is_none() {
                 let text = escape_markdown(&live.reasoning);
                 live.reasoning_view = Some(cx.new(|cx| TextViewState::markdown(&text, cx)));

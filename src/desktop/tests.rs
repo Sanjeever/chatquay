@@ -340,7 +340,7 @@ fn composer_keeps_newlines_and_keyboard_model_filter_selects(cx: &mut TestAppCon
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 assert_eq!(view.composer.read(cx).value(), "hi\nworld");
-                assert!(!view.preparing);
+                assert!(view.preparing.is_empty());
                 view.open_models(window, cx);
             })
         });
@@ -376,12 +376,18 @@ fn live_reasoning_can_expand_copy_and_receive_more_text(cx: &mut TestAppContext)
         )
         .unwrap()
         .chat;
+    let chat = chat.id;
     with_desktop(cx, path, |view, cx| {
+        let mut run = String::new();
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.live = Some(Live::new(chat.id.clone(), CancellationToken::new(), cx));
-                view.open(Some(chat.id), None, window, cx);
+                let reply = Live::new(CancellationToken::new(), cx);
+                run = reply.id.clone();
+                view.live.insert(chat.clone(), reply);
+                view.open(Some(chat.clone()), None, window, cx);
                 view.delta(
+                    &chat,
+                    &run,
                     Delta {
                         reasoning: "First **literal**".into(),
                         ..Default::default()
@@ -389,7 +395,7 @@ fn live_reasoning_can_expand_copy_and_receive_more_text(cx: &mut TestAppContext)
                     window,
                     cx,
                 );
-                assert!(view.live.as_ref().unwrap().reasoning_view.is_none());
+                assert!(view.current_reply().unwrap().reasoning_view.is_none());
             });
         });
         cx.run_until_parked();
@@ -397,8 +403,10 @@ fn live_reasoning_can_expand_copy_and_receive_more_text(cx: &mut TestAppContext)
         cx.simulate_click(toggle, Modifiers::none());
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                assert!(view.live.as_ref().unwrap().reasoning_view.is_some());
+                assert!(view.current_reply().unwrap().reasoning_view.is_some());
                 view.delta(
+                    &chat,
+                    &run,
                     Delta {
                         reasoning: " and <b>next</b>.".into(),
                         text: "Answer".into(),
@@ -412,8 +420,7 @@ fn live_reasoning_can_expand_copy_and_receive_more_text(cx: &mut TestAppContext)
         cx.update(|_, cx| {
             let reasoning = view
                 .read(cx)
-                .live
-                .as_ref()
+                .current_reply()
                 .unwrap()
                 .reasoning_view
                 .clone()

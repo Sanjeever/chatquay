@@ -1,4 +1,8 @@
-use std::{path::Path, sync::LazyLock, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::LazyLock,
+    time::Duration,
+};
 
 use anyhow::{Context, Result, ensure};
 use regex::Regex;
@@ -27,6 +31,31 @@ pub struct Outcome {
     pub message: Option<Message>,
     pub cancelled: bool,
     pub issue: Option<String>,
+}
+
+pub struct RunningReply {
+    pub updates: async_channel::Receiver<Delta>,
+    pub task: tokio::task::JoinHandle<Result<Outcome>>,
+    pub stop: CancellationToken,
+}
+
+pub fn start(runtime: &tokio::runtime::Handle, path: PathBuf, chat: Chat) -> RunningReply {
+    let (send, updates) = async_channel::bounded(8);
+    let stop = CancellationToken::new();
+    let cancel = stop.clone();
+    let task = runtime.spawn(async move {
+        let setup_path = path.clone();
+        let setup_chat = chat.clone();
+        let generation =
+            tokio::task::spawn_blocking(move || Generation::load(&setup_path, &setup_chat, cancel))
+                .await??;
+        generation.run(&path, &chat.id, send).await
+    });
+    RunningReply {
+        updates,
+        task,
+        stop,
+    }
 }
 
 pub struct Generation {

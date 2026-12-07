@@ -1636,8 +1636,7 @@ impl Desktop {
                 let rename = chat.clone();
                 let remove = chat.id.clone();
                 let export = chat.clone();
-                let busy =
-                    self.live.as_ref().is_some_and(|live| live.chat == chat.id) || self.preparing;
+                let busy = self.chat_busy(&Some(chat.id.clone()));
                 vcol()
                     .items_start()
                     .gap_1()
@@ -1683,7 +1682,7 @@ impl Desktop {
                 title = Some(self.t("Message actions", "消息操作"));
                 let seq = message.seq;
                 let user = message.role == Role::User;
-                let editable = self.live.is_none() && !self.preparing;
+                let editable = !self.chat_busy(&self.chat_request) && !self.reply_limit_reached();
                 let source = message.clone();
                 vcol()
                     .items_start()

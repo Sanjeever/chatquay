@@ -295,6 +295,71 @@ async fn request(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     }
 }
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stopping_one_live_conversation_leaves_the_other_running() {
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", server.local_addr().unwrap());
+    let (finish_other, finish) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        let mut stopped = None;
+        let mut other = None;
+        for _ in 0..2 {
+            let (mut socket, _) = server.accept().await.unwrap();
+            let query = String::from_utf8(request(&mut socket).await).unwrap();
+            let first = query.contains("hold-first");
+            let marker = if first { "partial" } else { "second" };
+            let delta = json!({"choices": [{"delta": {"content": marker}}]});
+            socket.write_all(format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {delta}\n\n"
+            ).as_bytes()).await.unwrap();
+            if first {
+                stopped = Some(socket);
+            } else {
+                other = Some(socket);
+            }
+        }
+        finish.await.unwrap();
+        let mut stopped = stopped.unwrap();
+        assert_eq!(stopped.read(&mut [0]).await.unwrap(), 0);
+        other.unwrap().write_all(
+            b"data: {\"choices\":[{\"delta\":{\"content\":\" finished\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+        ).await.unwrap();
+    });
+    let (_dir, path, mut store, _, model) = fixture(url);
+    let [first, second] = ["hold-first", "hold-second"].map(|question| {
+        store
+            .prepare(
+                None,
+                model.clone(),
+                Assistant::default(),
+                Turn::Send(vec![Part::Text(question.into())]),
+            )
+            .unwrap()
+            .chat
+    });
+    let runtime = tokio::runtime::Handle::current();
+    let a = chatquay::generation::start(&runtime, path.clone(), first.clone());
+    let b = chatquay::generation::start(&runtime, path, second.clone());
+    timeout(Duration::from_secs(10), async {
+        assert_eq!(a.updates.recv().await.unwrap().text, "partial");
+        assert_eq!(b.updates.recv().await.unwrap().text, "second");
+        a.stop.cancel();
+        assert!(a.task.await.unwrap().unwrap().cancelled);
+        assert!(!b.task.is_finished());
+        finish_other.send(()).unwrap();
+        assert!(!b.task.await.unwrap().unwrap().cancelled);
+        task.await.unwrap();
+    })
+    .await
+    .unwrap();
+    assert_eq!(store.message(&first.id, 2).unwrap().text(), "partial");
+    assert_eq!(
+        store.message(&second.id, 2).unwrap().text(),
+        "second finished"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn local_stream_batches_utf8_replays_tool_and_persists_partial_reply() {
     let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
