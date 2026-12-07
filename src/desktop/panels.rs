@@ -200,10 +200,17 @@ impl Command {
 
 impl Desktop {
     pub(super) fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.take().is_some() {
+        if let Some(panel) = self.panel.take() {
             self.issue = None;
-            self.composer
-                .update(cx, |input, cx| input.focus(window, cx));
+            let focus = self.details_return_focus.take();
+            if matches!(panel, Panel::Details(_))
+                && let Some(focus) = focus
+            {
+                focus.focus(window, cx);
+            } else {
+                self.composer
+                    .update(cx, |input, cx| input.focus(window, cx));
+            }
             cx.notify();
         }
     }

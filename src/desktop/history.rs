@@ -695,8 +695,7 @@ impl Desktop {
                     .gap_1()
                     .when(compact, |row| row.justify_end())
                     .child(
-                        icon("copy-message", IconName::Copy)
-                            .label(self.t("Copy", "复制"))
+                        icon_button("copy-message", IconName::Copy, self.t("Copy", "复制"))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                     copy_message.text(),
@@ -707,7 +706,8 @@ impl Desktop {
                         row.child(
                             button("details", self.t("Details", "详情"))
                                 .ghost()
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.details_return_focus = window.focused(cx);
                                     this.panel = Some(Panel::Details(details_message.clone()));
                                     cx.notify();
                                 })),
@@ -724,14 +724,19 @@ impl Desktop {
                         row.child(
                             hrow()
                                 .child(
-                                    icon("previous-version", IconName::ChevronLeft)
-                                        .label(self.t("Previous reply version", "上一版回复"))
-                                        .disabled(busy || previous.is_none())
-                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                    icon_button(
+                                        "previous-version",
+                                        IconName::ChevronLeft,
+                                        self.t("Previous reply version", "上一版回复"),
+                                    )
+                                    .disabled(busy || previous.is_none())
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
                                             if let Some(path) = previous {
                                                 this.switch_reply_path(path, seq, window, cx);
                                             }
-                                        })),
+                                        },
+                                    )),
                                 )
                                 .child(
                                     div()
@@ -740,24 +745,32 @@ impl Desktop {
                                         .child(format!("{} / {}", index + 1, versions.paths.len())),
                                 )
                                 .child(
-                                    icon("next-version", IconName::ChevronRight)
-                                        .label(self.t("Next reply version", "下一版回复"))
-                                        .disabled(busy || next.is_none())
-                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                    icon_button(
+                                        "next-version",
+                                        IconName::ChevronRight,
+                                        self.t("Next reply version", "下一版回复"),
+                                    )
+                                    .disabled(busy || next.is_none())
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
                                             if let Some(path) = next {
                                                 this.switch_reply_path(path, seq, window, cx);
                                             }
-                                        })),
+                                        },
+                                    )),
                                 ),
                         )
                     })
                     .child(
-                        icon("message-actions", IconName::Ellipsis)
-                            .label(self.t("Actions", "操作"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.panel = Some(Panel::MessageMenu(row_message.clone()));
-                                cx.notify();
-                            })),
+                        icon_button(
+                            "message-actions",
+                            IconName::Ellipsis,
+                            self.t("Actions", "操作"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.panel = Some(Panel::MessageMenu(row_message.clone()));
+                            cx.notify();
+                        })),
                     ),
             )
             .into_any_element()

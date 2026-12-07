@@ -118,6 +118,7 @@ pub(super) struct Desktop {
     history: History,
     locations: HashMap<Id, Location>,
     panel: Option<Panel>,
+    details_return_focus: Option<FocusHandle>,
     issue: Option<String>,
     replies: HashMap<Id, String>,
     sidebar: bool,
@@ -256,6 +257,7 @@ impl Desktop {
             history,
             locations: HashMap::new(),
             panel: None,
+            details_return_focus: None,
             issue: None,
             replies: HashMap::new(),
             sidebar: true,
@@ -466,6 +468,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.panel = None;
+        self.details_return_focus = None;
         self.sidebar_overlay = false;
         self.issue = None;
         if self.chat_request != chat || self.new_project != new_project {
@@ -1254,15 +1257,13 @@ impl Desktop {
                             .when(selected, |row| row.bg(theme.secondary))
                             .hover(|row| row.bg(theme.secondary))
                             .child(
-                                div()
-                                    .id("open")
+                                Button::new("open")
+                                    .small()
+                                    .ghost()
+                                    .accessibility_label(title.clone())
                                     .flex_1()
                                     .min_w_0()
-                                    .cursor_pointer()
-                                    .px_2()
-                                    .py_1p5()
-                                    .truncate()
-                                    .child(title)
+                                    .child(div().w_full().text_left().truncate().child(title))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.open(Some(id.clone()), None, window, cx)
                                     })),
@@ -1271,17 +1272,25 @@ impl Desktop {
                                 div()
                                     .text_xs()
                                     .text_color(theme.muted_foreground)
-                                    .when(replying || preparing, |label| {
+                                    .when(replying, |label| {
                                         label.child(self.t("Replying", "回复中"))
+                                    })
+                                    .when(!replying && preparing, |label| {
+                                        label.child(self.t("Working", "处理中"))
                                     }),
                             )
                             .child(
-                                icon("chat-menu", IconName::Ellipsis)
-                                    .label(self.t("Conversation actions", "对话操作"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                icon_button(
+                                    "chat-menu",
+                                    IconName::Ellipsis,
+                                    self.t("Conversation actions", "对话操作"),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.panel = Some(Panel::ChatMenu(chat_menu.clone()));
                                         cx.notify();
-                                    })),
+                                    },
+                                )),
                             );
                         let starts_group =
                             index == 0 || self.workspace.chats[index - 1].pinned != chat.pinned;
@@ -1353,6 +1362,7 @@ impl Desktop {
                     .child(
                         button("projects", self.t("Projects", "项目"))
                             .icon(IconName::Folder)
+                            .debug_selector(|| "sidebar-projects".into())
                             .justify_start()
                             .disabled(self.path.is_none())
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -1389,8 +1399,9 @@ impl Desktop {
             )
     }
 
-    fn composer(&self, cx: &mut Context<Self>) -> Div {
+    fn composer(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
+        let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let project = self
             .selected
             .as_ref()
@@ -1446,20 +1457,6 @@ impl Desktop {
             .as_ref()
             .map(|c| &c.model)
             .or(self.model.as_ref());
-        let assistant = self
-            .selected
-            .as_ref()
-            .map(|c| c.assistant.name.as_str())
-            .or_else(|| {
-                self.workspace
-                    .assistants
-                    .iter()
-                    .find(|a| Some(&a.id) == self.assistant.as_ref())
-                    .map(|a| a.name.as_str())
-            })
-            .filter(|name| !name.is_empty())
-            .unwrap_or(self.t("Assistant", "助手"))
-            .to_owned();
         let empty_providers = self.workspace.providers.is_empty();
         let model_label = model.map(|m| m.name.clone()).unwrap_or_else(|| {
             if empty_providers {
@@ -1512,7 +1509,7 @@ impl Desktop {
                     .gap_2()
                     .rounded_xl()
                     .border_1()
-                    .border_color(theme.border)
+                    .border_color(if focused { theme.ring } else { theme.input })
                     .bg(theme.popover)
                     .when_some(project, |col, project| {
                         let id = project.id.clone();
@@ -1590,38 +1587,23 @@ impl Desktop {
                     .child(
                         hrow()
                             .justify_between()
+                            .gap_2()
                             .child(
                                 hrow()
                                     .gap_1()
+                                    .min_w_0()
                                     .child(
-                                        icon("attach", IconName::Plus)
-                                            .label(self.t("Attach", "附件"))
-                                            .disabled(preparing)
-                                            .on_click(cx.listener(|this, _, window, cx| {
+                                        icon_button(
+                                            "attach",
+                                            IconName::Plus,
+                                            self.t("Attach", "附件"),
+                                        )
+                                        .disabled(preparing)
+                                        .on_click(
+                                            cx.listener(|this, _, window, cx| {
                                                 this.attach(window, cx)
-                                            })),
-                                    )
-                                    .child(
-                                        button("assistant", assistant)
-                                            .ghost()
-                                            .disabled(self.selected.is_some())
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.panel = Some(Panel::Assistants);
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        button("model", model_label)
-                                            .ghost()
-                                            .disabled(preparing)
-                                            .debug_selector(|| "composer-model".into())
-                                            .on_click(cx.listener(move |this, _, window, cx| {
-                                                if empty_providers {
-                                                    this.open_provider(None, window, cx);
-                                                } else {
-                                                    this.open_models(window, cx);
-                                                }
-                                            })),
+                                            }),
+                                        ),
                                     )
                                     .child(
                                         button("chat-tools", self.tools_label())
@@ -1635,7 +1617,27 @@ impl Desktop {
                                             })),
                                     ),
                             )
-                            .child(send),
+                            .child(
+                                hrow()
+                                    .gap_1()
+                                    .min_w_0()
+                                    .child(
+                                        button("model", model_label)
+                                            .dropdown_caret(true)
+                                            .max_w(px(250.))
+                                            .overflow_hidden()
+                                            .disabled(preparing)
+                                            .debug_selector(|| "composer-model".into())
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                if empty_providers {
+                                                    this.open_provider(None, window, cx);
+                                                } else {
+                                                    this.open_models(window, cx);
+                                                }
+                                            })),
+                                    )
+                                    .child(send),
+                            ),
                     ),
             )
     }
@@ -1647,6 +1649,7 @@ impl Render for Desktop {
         let compact = window.viewport_size().width < theme::COLLAPSE_SIDEBAR_AT;
         let docked_sidebar = !compact && self.sidebar;
         let overlay_sidebar = compact && self.sidebar_overlay;
+        let starting_chat = self.chat_request.is_none();
         let title = self
             .selected
             .as_ref()
@@ -1661,14 +1664,17 @@ impl Render for Desktop {
             .gap_2()
             .flex_shrink_0()
             .child(
-                icon("sidebar-toggle", IconName::PanelLeft)
-                    .label(self.t("Sidebar", "侧栏"))
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
+                icon_button(
+                    "sidebar-toggle",
+                    IconName::PanelLeft,
+                    self.t("Sidebar", "侧栏"),
+                )
+                .debug_selector(|| "sidebar-toggle".into())
+                .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
             )
             .when(!docked_sidebar, |row| {
                 row.child(
-                    icon("header-search", IconName::Search)
-                        .label(self.t("Search", "搜索"))
+                    icon_button("header-search", IconName::Search, self.t("Search", "搜索"))
                         .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
                 )
             })
@@ -1682,12 +1688,15 @@ impl Render for Desktop {
             )
             .when_some(chat, |row, chat| {
                 row.child(
-                    icon("chat-actions", IconName::Ellipsis)
-                        .label(self.t("Conversation actions", "对话操作"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.panel = Some(Panel::ChatMenu(chat.clone()));
-                            cx.notify();
-                        })),
+                    icon_button(
+                        "chat-actions",
+                        IconName::Ellipsis,
+                        self.t("Conversation actions", "对话操作"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.panel = Some(Panel::ChatMenu(chat.clone()));
+                        cx.notify();
+                    })),
                 )
             });
         hrow()
@@ -1725,7 +1734,7 @@ impl Render for Desktop {
                     .min_w_0()
                     .flex_1()
                     .child(header)
-                    .child(self.render_history(cx))
+                    .when(!starting_chat, |col| col.child(self.render_history(cx)))
                     .when(
                         !self.chat_busy(&self.chat_request)
                             && !self.reply_limit_reached()
@@ -1746,7 +1755,11 @@ impl Render for Desktop {
                             )
                         },
                     )
-                    .child(self.composer(cx)),
+                    .child(
+                        vcol()
+                            .when(starting_chat, |col| col.flex_1().justify_center())
+                            .child(self.composer(window, cx)),
+                    ),
             )
             .when(overlay_sidebar, |row| {
                 row.child(
@@ -1786,4 +1799,8 @@ fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
 
 fn icon(id: impl Into<ElementId>, icon: IconName) -> Button {
     Button::new(id).small().ghost().icon(icon)
+}
+
+fn icon_button(id: impl Into<ElementId>, glyph: IconName, name: &'static str) -> Button {
+    icon(id, glyph).accessibility_label(name).tooltip(name)
 }

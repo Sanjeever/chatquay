@@ -40,6 +40,7 @@ pub(super) fn apply(cx: &mut App) {
         ]
     }
     .map(|value| Hsla::from(rgb(value)));
+    let control_outline = Hsla::from(rgb(if dark { 0x8f8074 } else { 0x8a7a6b }));
 
     Theme::update(cx, |theme| {
         theme.font_family = "Geist".into();
@@ -53,7 +54,7 @@ pub(super) fn apply(cx: &mut App) {
         theme.popover = surface;
         theme.popover_foreground = ink;
         theme.border = border;
-        theme.input = border;
+        theme.input = control_outline;
         theme.secondary = tint;
         theme.secondary_foreground = ink;
         theme.muted = tint;

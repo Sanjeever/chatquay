@@ -42,6 +42,49 @@ fn with_desktop(
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
+fn compact_sidebar_and_composer_follow_the_window_and_conversation(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, size};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    with_desktop(cx, path, move |view, cx| {
+        cx.simulate_resize(size(px(720.), px(620.)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("sidebar-projects").is_none());
+        let compose = cx.debug_bounds("composer-model").unwrap().center();
+        assert!(compose.y > px(200.) && compose.y < px(480.));
+        let toggle = cx.debug_bounds("sidebar-toggle").unwrap().center();
+        cx.simulate_click(toggle, Modifiers::none());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("sidebar-projects").is_some());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("sidebar-projects").is_none());
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.open(Some(chat.id), None, window, cx))
+        });
+        cx.run_until_parked();
+        let reply = cx.debug_bounds("composer-model").unwrap().center();
+        assert!(reply.y > px(500.));
+        cx.simulate_resize(size(px(1_260.), px(620.)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("sidebar-projects").is_some());
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
 fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
     use gpui::Modifiers;
 
