@@ -33,7 +33,10 @@ use gpui_kit::component::{
 };
 use tokio_util::sync::CancellationToken;
 
-use self::{history::History, panels::Panel};
+use self::{
+    history::{History, Location},
+    panels::Panel,
+};
 
 gpui_kit::actions!(
     chatquay,
@@ -156,6 +159,7 @@ pub(super) struct Desktop {
     assistant: Option<Id>,
     workspace: Workspace,
     history: History,
+    locations: HashMap<Id, Location>,
     panel: Option<Panel>,
     issue: Option<String>,
     replies: HashMap<Id, String>,
@@ -267,6 +271,7 @@ impl Desktop {
                 settings: Settings::default(),
             },
             history,
+            locations: HashMap::new(),
             panel: None,
             issue: None,
             replies: HashMap::new(),
@@ -468,6 +473,13 @@ impl Desktop {
         self.sidebar_overlay = false;
         self.issue = None;
         if self.chat_request != chat {
+            if let Some(previous) = &self.chat_request {
+                if let Some(location) = self.history.location() {
+                    self.locations.insert(previous.clone(), location);
+                } else {
+                    self.locations.remove(previous);
+                }
+            }
             self.save_draft(cx);
             let draft = self.drafts.remove(&chat).unwrap_or_default();
             self.set_draft(draft, window, cx);
@@ -482,7 +494,10 @@ impl Desktop {
                 .iter()
                 .find(|chat| chat.id == id)
                 .cloned();
-            self.load_history(id, locate, window, cx);
+            let location = locate
+                .map(Location::search)
+                .or_else(|| self.locations.get(&id).copied());
+            self.load_history(id, location, window, cx);
         } else {
             self.selected = None;
             self.composer
@@ -494,7 +509,7 @@ impl Desktop {
     fn load_history(
         &mut self,
         id: Id,
-        locate: Option<i64>,
+        locate: Option<Location>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
@@ -502,7 +517,12 @@ impl Desktop {
         self.db(
             window,
             cx,
-            move |store| Ok((store.chat(&id)?, History::read(store, &id, locate)?)),
+            move |store| {
+                Ok((
+                    store.chat(&id)?,
+                    History::read(store, &id, locate.map(|location| location.seq))?,
+                ))
+            },
             move |this, result, window, cx| {
                 if this.epoch != epoch {
                     return;

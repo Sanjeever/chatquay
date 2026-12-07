@@ -257,8 +257,9 @@ fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
         .unwrap();
     }
     with_desktop(cx, path, move |view, cx| {
+        let id = chat.id;
         cx.update(|window, cx| {
-            view.update(cx, |view, cx| view.open(Some(chat.id), None, window, cx))
+            view.update(cx, |view, cx| view.open(Some(id.clone()), None, window, cx))
         });
         cx.run_until_parked();
         cx.update(|_, cx| {
@@ -304,6 +305,11 @@ fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
             assert!(view.history.newer);
             assert!(!view.history.list.is_following_tail());
         });
+        let before = cx.update(|_, cx| view.read(cx).history.location().unwrap());
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(None, None, window, cx)));
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(Some(id), None, window, cx)));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).history.location(), Some(before)));
         println!("10 offscreen history prepends: {:?}", start.elapsed());
     });
 }

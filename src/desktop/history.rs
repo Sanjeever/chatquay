@@ -45,6 +45,23 @@ pub struct Page {
     newer: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Location {
+    pub seq: i64,
+    offset: Pixels,
+    highlight: bool,
+}
+
+impl Location {
+    pub(super) fn search(seq: i64) -> Self {
+        Self {
+            seq,
+            offset: px(0.),
+            highlight: true,
+        }
+    }
+}
+
 impl History {
     pub fn new(view: WeakEntity<Desktop>) -> Self {
         let list = ListState::new(0, ListAlignment::Bottom, px(400.));
@@ -118,7 +135,7 @@ impl History {
     pub fn replace(
         &mut self,
         page: Page,
-        locate: Option<i64>,
+        locate: Option<Location>,
         live: bool,
         cx: &mut Context<Desktop>,
     ) {
@@ -134,28 +151,45 @@ impl History {
         }
         self.live = live && !self.newer;
         self.list.reset(self.rows.len() + usize::from(self.live));
-        if let Some(seq) = locate
-            && let Some(index) = self.rows.iter().position(|message| message.seq == seq)
+        if let Some(location) = locate
+            && let Some(index) = self
+                .rows
+                .iter()
+                .position(|message| message.seq == location.seq)
         {
             self.list.set_follow_mode(FollowMode::Normal);
             self.list.scroll_to(ListOffset {
                 item_ix: index,
-                offset_in_item: px(0.),
+                offset_in_item: location.offset,
             });
-            self.highlighted = Some((
-                seq,
-                cx.spawn(async move |view, cx| {
-                    cx.background_executor().timer(Duration::from_secs(2)).await;
-                    view.update(cx, |view, cx| {
-                        view.history.highlighted = None;
-                        cx.notify();
-                    })
-                    .ok();
-                }),
-            ));
+            if location.highlight {
+                self.highlighted = Some((
+                    location.seq,
+                    cx.spawn(async move |view, cx| {
+                        cx.background_executor().timer(Duration::from_secs(2)).await;
+                        view.update(cx, |view, cx| {
+                            view.history.highlighted = None;
+                            cx.notify();
+                        })
+                        .ok();
+                    }),
+                ));
+            }
         } else {
             self.list.set_follow_mode(FollowMode::Tail);
         }
+    }
+
+    pub(super) fn location(&self) -> Option<Location> {
+        if self.loading || self.list.is_following_tail() {
+            return None;
+        }
+        let anchor = self.list.logical_scroll_top();
+        self.rows.get(anchor.item_ix).map(|row| Location {
+            seq: row.seq,
+            offset: anchor.offset_in_item,
+            highlight: false,
+        })
     }
 
     pub(super) fn highlights(&self, seq: i64) -> bool {
@@ -421,6 +455,7 @@ impl Desktop {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     if this.history.newer {
                                         if let Some(id) = this.chat_request.clone() {
+                                            this.locations.remove(&id);
                                             this.open(Some(id), None, window, cx);
                                         }
                                     } else {
