@@ -442,9 +442,11 @@ impl Desktop {
                         .flex()
                         .justify_center()
                         .child(
-                            button("older", self.t("Earlier messages", "更早消息")).on_click(
-                                cx.listener(|this, _, window, cx| this.page(false, window, cx)),
-                            ),
+                            button("older", self.t("Earlier messages", "更早消息"))
+                                .outline()
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.page(false, window, cx)),
+                                ),
                         ),
                 )
             })
@@ -459,6 +461,7 @@ impl Desktop {
                         .justify_center()
                         .child(
                             icon("latest", IconName::ArrowDown)
+                                .outline()
                                 .label(self.t("Latest", "最新消息"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     if this.history.newer {
@@ -483,16 +486,20 @@ impl Desktop {
             let Some(live) = self.current_reply() else {
                 return div().into_any_element();
             };
-            let content = vcol()
-                .w_full()
-                .max_w(theme::READING_WIDTH)
-                .px_5()
-                .py_4()
-                .gap_2()
+            let content = conversation_column()
+                .py_5()
+                .gap_3()
                 .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
+                    hrow()
+                        .gap_2()
+                        .text_sm()
+                        .font_semibold()
+                        .child(
+                            Icon::default()
+                                .path("icons/bot.svg")
+                                .small()
+                                .text_color(theme.muted_foreground),
+                        )
                         .child(self.t("Assistant", "助手")),
                 )
                 .when(!live.reasoning.is_empty(), |col| {
@@ -615,22 +622,12 @@ impl Desktop {
             vcol().child(
                 div()
                     .whitespace_normal()
-                    .text_size(px(16.))
-                    .line_height(px(26.))
+                    .text_base()
+                    .line_height(rems(1.625))
                     .child(plain[..end].to_owned()),
             )
         };
         let row_message = message.clone();
-        let label = message.source.as_ref().map_or_else(
-            || {
-                if compact {
-                    self.t("You", "你").to_owned()
-                } else {
-                    self.t("Assistant", "助手").to_owned()
-                }
-            },
-            ReplySource::to_string,
-        );
         let attachments = message
             .parts
             .iter()
@@ -648,34 +645,46 @@ impl Desktop {
             .as_ref()
             .filter(|_| !compact || self.history.awaits_answer());
         let reply_position = seq + i64::from(compact);
-        let content = vcol()
+        let content = conversation_column()
             .id(("message", seq as u64))
-            .relative()
-            .w_full()
-            .max_w(theme::READING_WIDTH)
-            .px_5()
-            .py_4()
-            .gap_2()
+            .py_5()
+            .gap_3()
             .when(self.history.highlights(seq), |row| {
-                row.rounded_md().bg(theme.ring.opacity(0.09)).child(
-                    div()
-                        .absolute()
-                        .left_2()
-                        .top_3()
-                        .bottom_3()
-                        .w(px(3.))
-                        .rounded_full()
-                        .bg(theme.ring),
-                )
+                row.rounded_md().bg(theme.secondary)
             })
             .when(!compact, |col| {
+                let source = message.source.as_ref();
+                let label = source.map_or(self.t("Assistant", "助手"), |source| {
+                    source.model.as_str()
+                });
                 col.child(
-                    div()
+                    hrow()
+                        .gap_2()
                         .min_w_0()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(label),
+                        .child(
+                            Icon::default()
+                                .path("icons/bot.svg")
+                                .small()
+                                .text_color(theme.muted_foreground),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_sm()
+                                .font_semibold()
+                                .child(label.to_owned()),
+                        )
+                        .when_some(source, |row, source| {
+                            row.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(source.provider.clone()),
+                            )
+                        }),
                 )
             })
             .child(
@@ -683,8 +692,8 @@ impl Desktop {
                     body.when(!compact, |col| col.w_full())
                         .when(compact, |col| {
                             col.max_w(relative(0.88))
-                                .rounded_xl()
-                                .bg(theme.secondary)
+                                .rounded(theme.radius_lg)
+                                .bg(theme.muted)
                                 .px_4()
                                 .py_2()
                         }),
@@ -907,8 +916,8 @@ fn markdown_extensions() -> MarkdownExtensions {
 
 fn styled_markdown(state: &Entity<TextViewState>, chinese: bool, reply: bool) -> TextView {
     TextView::new(state)
-        .text_size(px(16.))
-        .line_height(px(26.))
+        .text_base()
+        .line_height(rems(1.625))
         .when(reply && !chinese, |view| view.font_family("Source Serif 4"))
         .selectable(true)
         .markdown_extensions(markdown_extensions())

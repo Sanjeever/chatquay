@@ -543,12 +543,15 @@ fn composer_keeps_newlines_and_keyboard_model_filter_selects(cx: &mut TestAppCon
         cx.simulate_input("hi");
         cx.simulate_keystrokes("enter");
         cx.simulate_input("world");
-        cx.update(|window, cx| {
-            view.update(cx, |view, cx| {
-                assert_eq!(view.composer.read(cx).value(), "hi\nworld");
-                assert!(view.preparing.is_empty());
-                view.open_models(window, cx);
-            })
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert_eq!(view.composer.read(cx).value(), "hi\nworld");
+            assert!(view.preparing.is_empty());
+        });
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-shift-m"
+        } else {
+            "ctrl-shift-m"
         });
         cx.run_until_parked();
         cx.simulate_input("second");

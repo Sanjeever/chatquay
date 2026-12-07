@@ -1,9 +1,9 @@
 use std::borrow::Cow;
 
-use gpui::{App, Hsla, Pixels, Rems, px, rems, rgb};
+use gpui::{App, Hsla, Rems, px, rems, rgb};
 use gpui_kit::component::{ActiveTheme, Theme};
 
-pub(super) const READING_WIDTH: Pixels = px(744.);
+pub(super) const READING_WIDTH: Rems = rems(46.5);
 pub(super) const SIDEBAR_WIDTH: Rems = rems(15.5);
 pub(super) const SIDEBAR_BREAKPOINT: Rems = rems(54.);
 

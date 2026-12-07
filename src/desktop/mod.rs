@@ -45,21 +45,29 @@ use self::{
 
 gpui_kit::actions!(
     chatquay,
-    [NewChat, Search, ToggleSidebar, OpenSettings, ClosePanel]
+    [
+        NewChat,
+        Search,
+        ToggleSidebar,
+        OpenSettings,
+        SelectModel,
+        ClosePanel
+    ]
 );
 
 pub fn bind(cx: &mut App) {
     theme::apply(cx);
-    let [new_chat, search, sidebar, settings] = if cfg!(target_os = "macos") {
-        ["cmd-n", "cmd-k", "cmd-b", "cmd-,"]
+    let [new_chat, search, sidebar, settings, model] = if cfg!(target_os = "macos") {
+        ["cmd-n", "cmd-k", "cmd-b", "cmd-,", "cmd-shift-m"]
     } else {
-        ["ctrl-n", "ctrl-k", "ctrl-b", "ctrl-,"]
+        ["ctrl-n", "ctrl-k", "ctrl-b", "ctrl-,", "ctrl-shift-m"]
     };
     cx.bind_keys([
         KeyBinding::new(new_chat, NewChat, Some("ChatQuay")),
         KeyBinding::new(search, Search, Some("ChatQuay")),
         KeyBinding::new(sidebar, ToggleSidebar, Some("ChatQuay")),
         KeyBinding::new(settings, OpenSettings, Some("ChatQuay")),
+        KeyBinding::new(model, SelectModel, Some("ChatQuay")),
         KeyBinding::new("escape", ClosePanel, Some("ChatQuay")),
     ]);
 }
@@ -152,6 +160,7 @@ impl Desktop {
             |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     this.draft_changed(window, cx);
+                    cx.notify();
                 } else if matches!(
                     event,
                     InputEvent::PressEnter {
@@ -751,7 +760,7 @@ impl Desktop {
             .map(|chat| chat.model.clone())
             .or_else(|| self.model.clone());
         let Some(model) = model else {
-            self.open_provider(None, window, cx);
+            self.open_models(window, cx);
             return;
         };
         let assistant = self
@@ -1501,40 +1510,72 @@ impl Desktop {
                     consumed
                 }
             });
-        let model = self
-            .selected
-            .as_ref()
-            .map(|c| &c.model)
-            .or(self.model.as_ref());
         let empty_providers = self.workspace.providers.is_empty();
-        let model_label = model.map(|m| m.name.clone()).unwrap_or_else(|| {
-            if empty_providers {
-                self.t("Add provider", "添加服务商")
-            } else {
-                self.t("Choose model", "选择模型")
-            }
-            .into()
+        let model = self.current_model().and_then(|model| {
+            self.workspace
+                .providers
+                .iter()
+                .find(|provider| provider.id == model.provider)
+                .map(|provider| (model, provider))
         });
+        let model_label = model
+            .map(|(model, _)| model.name.as_str())
+            .unwrap_or_else(|| {
+                if empty_providers {
+                    self.t("Add provider…", "添加服务商…")
+                } else {
+                    self.t("Choose model", "选择模型")
+                }
+            })
+            .to_owned();
+        let model_tooltip = model
+            .map(|(model, provider)| format!("{} · {}", model.name, provider.name))
+            .unwrap_or_else(|| model_label.clone());
+        let has_message = !self.composer.read(cx).value().trim().is_empty()
+            || !self.draft.files.is_empty()
+            || !self.draft.retained.is_empty();
+        let send_label = if self.draft.edit.is_some() {
+            self.t("Send edit", "发送修改")
+        } else {
+            self.t("Send", "发送")
+        };
         let send = match self.current_reply() {
             Some(live) => icon("stop", IconName::Square)
-                .label(self.t("Stop", "停止"))
+                .outline()
+                .label(if live.stopping {
+                    self.t("Stopping…", "正在停止…")
+                } else {
+                    self.t("Stop", "停止")
+                })
                 .disabled(live.stopping)
                 .on_click(cx.listener(|this, _, _, cx| this.stop_reply(cx))),
             None => Button::new("send")
                 .small()
                 .primary()
                 .icon(IconName::ArrowUp)
-                .label(self.t("Send", "发送"))
-                .disabled(preparing || self.reply_limit_reached())
+                .label(send_label)
+                .tooltip(if self.reply_limit_reached() {
+                    self.t("Two replies are in progress", "已有两条回复正在生成")
+                } else if cfg!(target_os = "macos") {
+                    "⌘↵"
+                } else {
+                    "Ctrl+Enter"
+                })
+                .disabled(preparing || !has_message || self.reply_limit_reached())
                 .on_click(cx.listener(|this, _, window, cx| this.send(None, window, cx))),
         };
-        vcol()
-            .w_full()
-            .max_w(theme::READING_WIDTH)
-            .mx_auto()
-            .px_5()
+        conversation_column()
             .pb_4()
-            .gap_2()
+            .gap_3()
+            .when(self.chat_request.is_none() && self.path.is_some(), |col| {
+                col.child(
+                    div()
+                        .text_2xl()
+                        .font_semibold()
+                        .pb_1()
+                        .child(self.t("New chat", "新对话")),
+                )
+            })
             .when_some(
                 self.issue.as_deref().or_else(|| {
                     self.chat_request
@@ -1558,14 +1599,10 @@ impl Desktop {
                     .relative()
                     .p_3()
                     .gap_2()
-                    .rounded_xl()
+                    .rounded(theme.radius_lg)
                     .border_1()
-                    .border_color(if focused {
-                        theme.foreground.opacity(0.65)
-                    } else {
-                        theme.input
-                    })
-                    .bg(theme.popover)
+                    .border_color(if focused { theme.ring } else { theme.input })
+                    .bg(theme.group_box)
                     .when_some(project, |col, project| {
                         let id = project.id.clone();
                         col.child(
@@ -1641,28 +1678,39 @@ impl Desktop {
                     .child(composer)
                     .child(
                         hrow()
-                            .justify_between()
                             .gap_2()
+                            .border_t_1()
+                            .border_color(theme.border)
+                            .pt_2()
                             .child(
                                 hrow()
                                     .gap_1()
-                                    .min_w_0()
+                                    .flex_shrink_0()
                                     .child(
-                                        icon_button(
-                                            "attach",
-                                            IconName::Plus,
-                                            self.t("Attach", "附件"),
-                                        )
-                                        .disabled(preparing)
-                                        .on_click(
-                                            cx.listener(|this, _, window, cx| {
+                                        Button::new("attach")
+                                            .small()
+                                            .ghost()
+                                            .icon(Icon::default().path("icons/paperclip.svg"))
+                                            .accessibility_label(
+                                                self.t("Attach files…", "添加附件…"),
+                                            )
+                                            .tooltip(self.t("Attach files…", "添加附件…"))
+                                            .disabled(preparing)
+                                            .on_click(cx.listener(|this, _, window, cx| {
                                                 this.attach(window, cx)
-                                            }),
-                                        ),
+                                            })),
                                     )
                                     .child(
                                         button("chat-tools", self.tools_label())
-                                            .icon(IconName::Settings)
+                                            .icon(
+                                                Icon::default()
+                                                    .path("icons/sliders-horizontal.svg"),
+                                            )
+                                            .aria_expanded(matches!(
+                                                self.panel,
+                                                Some(Panel::Tools(_))
+                                            ))
+                                            .selected(matches!(self.panel, Some(Panel::Tools(_))))
                                             .disabled(preparing)
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.panel = Some(Panel::Tools(
@@ -1675,23 +1723,38 @@ impl Desktop {
                             .child(
                                 hrow()
                                     .gap_1()
+                                    .flex_1()
                                     .min_w_0()
+                                    .justify_end()
                                     .child(
-                                        button("model", model_label)
-                                            .dropdown_caret(true)
-                                            .max_w(px(250.))
-                                            .overflow_hidden()
+                                        Button::new("model")
+                                            .small()
+                                            .ghost()
+                                            .when(empty_providers, |button| {
+                                                button.outline().icon(IconName::Plus)
+                                            })
+                                            .dropdown_caret(!empty_providers)
+                                            .min_w_0()
+                                            .max_w(rems(16.))
+                                            .tooltip_with_action(
+                                                model_tooltip.clone(),
+                                                &SelectModel,
+                                                Some("ChatQuay"),
+                                            )
+                                            .accessibility_label(model_tooltip)
+                                            .child(div().min_w_0().truncate().child(model_label))
+                                            .aria_expanded(matches!(
+                                                self.panel,
+                                                Some(Panel::Models(_))
+                                            ))
+                                            .selected(matches!(self.panel, Some(Panel::Models(_))))
                                             .disabled(preparing)
                                             .debug_selector(|| "composer-model".into())
-                                            .on_click(cx.listener(move |this, _, window, cx| {
-                                                if empty_providers {
-                                                    this.open_provider(None, window, cx);
-                                                } else {
-                                                    this.open_models(window, cx);
-                                                }
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_models(window, cx)
                                             })),
                                     )
-                                    .child(send),
+                                    .child(send.flex_shrink_0()),
                             ),
                     )
                     .when_some(popover, |col, panel| {
@@ -1702,7 +1765,7 @@ impl Desktop {
                                 .right_0()
                                 .mb_2()
                                 .w_full()
-                                .max_w(px(428.))
+                                .max_w(rems(27.))
                                 .child(panel),
                         )
                     }),
@@ -1769,7 +1832,9 @@ impl Render for Desktop {
                     .min_w_0()
                     .truncate()
                     .font_semibold()
-                    .child(title),
+                    .when(!starting_chat || self.path.is_none(), |text| {
+                        text.child(title)
+                    }),
             )
             .when_some(chat, |row, chat| {
                 row.child(
@@ -1802,6 +1867,11 @@ impl Render for Desktop {
             }))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
                 this.open_settings(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectModel, window, cx| {
+                if this.panel.is_none() || matches!(this.panel, Some(Panel::Models(_))) {
+                    this.open_models(window, cx);
+                }
             }))
             .on_action(cx.listener(|this, _: &ClosePanel, window, cx| {
                 if this.panel.is_some() {
@@ -1877,6 +1947,10 @@ fn hrow() -> Div {
 }
 fn vcol() -> Div {
     div().flex().flex_col()
+}
+
+fn conversation_column() -> Div {
+    vcol().w_full().max_w(theme::READING_WIDTH).mx_auto().px_5()
 }
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {

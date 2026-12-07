@@ -61,6 +61,7 @@ pub(super) struct ModelPicker {
     index: Option<usize>,
     scroll: ScrollHandle,
     manual_provider: Option<Id>,
+    saved_filter: SharedString,
 }
 
 pub(super) struct ProviderForm {
@@ -399,9 +400,6 @@ impl Desktop {
         match command {
             Command::New => self.open(None, None, window, cx),
             Command::Sidebar => self.toggle_sidebar(window, cx),
-            Command::Models if self.workspace.providers.is_empty() => {
-                self.open_provider(None, window, cx)
-            }
             Command::Models => self.open_models(window, cx),
             Command::Assistants if self.selected.is_none() => self.panel = Some(Panel::Assistants),
             Command::Assistants => {}
@@ -428,7 +426,17 @@ impl Desktop {
     }
 
     pub(super) fn open_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_model_picker(None, window, cx);
+        if self.path.is_none() || self.draft_reading || self.preparing.contains(&self.chat_request)
+        {
+            return;
+        }
+        if matches!(self.panel, Some(Panel::Models(_))) {
+            self.close_panel(window, cx);
+        } else if self.workspace.providers.is_empty() {
+            self.open_provider(None, window, cx);
+        } else {
+            self.open_model_picker(None, window, cx);
+        }
     }
 
     fn open_model_picker(
@@ -475,11 +483,12 @@ impl Desktop {
             index: None,
             scroll: ScrollHandle::new(),
             manual_provider: None,
+            saved_filter: SharedString::default(),
         }));
         cx.notify();
     }
 
-    fn current_model(&self) -> Option<&Model> {
+    pub(super) fn current_model(&self) -> Option<&Model> {
         self.selected
             .as_ref()
             .map(|chat| &chat.model)
@@ -488,21 +497,30 @@ impl Desktop {
 
     fn filtered_models(&self, term: &str) -> Vec<(Model, &str)> {
         let term = term.trim().to_lowercase();
-        let temporary = self.current_model().and_then(|model| {
-            self.workspace
-                .providers
-                .iter()
-                .find(|provider| {
+        self.workspace
+            .providers
+            .iter()
+            .flat_map(|provider| {
+                let term = term.as_str();
+                let provider_matches =
+                    term.is_empty() || provider.name.to_lowercase().contains(term);
+                let temporary = self.current_model().filter(|model| {
                     provider.id == model.provider && !provider.models.contains(&model.name)
-                })
-                .map(|provider| (model.clone(), provider.name.as_str()))
-        });
-        self.models()
-            .chain(temporary)
-            .filter(|(model, provider)| {
-                term.is_empty()
-                    || model.name.to_lowercase().contains(&term)
-                    || provider.to_lowercase().contains(&term)
+                });
+                provider
+                    .models
+                    .iter()
+                    .chain(temporary.map(|model| &model.name))
+                    .filter(move |name| provider_matches || name.to_lowercase().contains(term))
+                    .map(|name| {
+                        (
+                            Model {
+                                provider: provider.id.clone(),
+                                name: name.clone(),
+                            },
+                            provider.name.as_str(),
+                        )
+                    })
             })
             .collect()
     }
@@ -530,10 +548,16 @@ impl Desktop {
             self.t("Filter models", "筛选模型")
         };
         if let Some(Panel::Models(picker)) = &mut self.panel {
+            if manual {
+                picker.saved_filter = picker.input.read(cx).value();
+            }
             picker.manual_provider = provider;
             picker.index = None;
             picker.input.update(cx, |input, cx| {
                 input.set_placeholder(hint, window, cx);
+                if !manual {
+                    input.set_value(std::mem::take(&mut picker.saved_filter), window, cx);
+                }
                 input.focus(window, cx);
             });
             cx.notify();
@@ -1316,41 +1340,85 @@ impl Desktop {
                 title = Some(if picker.retry.is_some() {
                     self.t("Retry with another model", "换模型重试")
                 } else if self.selected.is_some() {
-                    self.t("Model for the next message", "为下一条消息选择模型")
+                    self.t("Model for next message", "下一条消息的模型")
                 } else {
                     self.t("Choose model", "选择模型")
                 });
                 let models = self.filtered_models(&picker.input.read(cx).value());
                 let count = models.len();
-                let selected = picker.index.or_else(|| self.model_index(&models));
+                let selected = picker
+                    .index
+                    .or_else(|| self.model_index(&models))
+                    .or((count > 0).then_some(0));
                 let rows =
                     vcol()
                         .id("model-results")
                         .track_scroll(&picker.scroll)
                         .overflow_y_scroll()
-                        .max_h(px(350.))
-                        .gap_1()
-                        .children(models.into_iter().enumerate().map(
-                            |(index, (model, provider))| {
-                                option_row(
-                                    ("model", index),
-                                    model.name.clone(),
-                                    selected == Some(index),
-                                    &theme,
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(theme.muted_foreground)
-                                        .child(provider.to_owned()),
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.choose_model(model.clone(), window, cx)
-                                    },
-                                ))
+                        .max_h(rems(19.))
+                        .children(models.iter().enumerate().map(
+                            |(index, (model, provider_name))| {
+                                let group_start =
+                                    index == 0 || models[index - 1].0.provider != model.provider;
+                                let current = self.current_model() == Some(model);
+                                let model = model.clone();
+                                let name = model.name.clone();
+                                let full_name = format!("{} · {}", name, provider_name);
+                                vcol()
+                                    .when(group_start, |col| {
+                                        col.child(
+                                            div()
+                                                .px_2()
+                                                .pt_2()
+                                                .pb_1()
+                                                .text_xs()
+                                                .font_medium()
+                                                .text_color(theme.muted_foreground)
+                                                .child(provider_name.to_string()),
+                                        )
+                                    })
+                                    .child(
+                                        Button::new((
+                                            ElementId::from(SharedString::from(
+                                                model.provider.clone(),
+                                            )),
+                                            SharedString::from(name.clone()),
+                                        ))
+                                        .small()
+                                        .ghost()
+                                        .w_full()
+                                        .selected(selected == Some(index))
+                                        .tooltip(full_name.clone())
+                                        .accessibility_label(full_name)
+                                        .child(
+                                            hrow()
+                                                .w_full()
+                                                .min_w_0()
+                                                .gap_2()
+                                                .child(
+                                                    div().flex_1().min_w_0().truncate().child(name),
+                                                )
+                                                .child(div().w_4().when(current, |slot| {
+                                                    slot.child(Icon::new(IconName::Check).small())
+                                                })),
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                this.choose_model(model.clone(), window, cx)
+                                            }),
+                                        ),
+                                    )
                             },
-                        ));
+                        ))
+                        .when(count == 0, |list| {
+                            list.child(
+                                div()
+                                    .px_2()
+                                    .py_3()
+                                    .text_color(theme.muted_foreground)
+                                    .child(self.t("No matching models", "没有匹配的模型")),
+                            )
+                        });
                 vcol()
                     .id("model-picker")
                     .gap_2()
@@ -1379,6 +1447,9 @@ impl Desktop {
                         hrow()
                             .gap_2()
                             .flex_wrap()
+                            .border_t_1()
+                            .border_color(theme.border)
+                            .pt_2()
                             .when(!self.workspace.providers.is_empty(), |row| {
                                 row.child(
                                     button("manual-model", self.t("Enter model ID", "输入模型 ID"))
