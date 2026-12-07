@@ -128,6 +128,30 @@ fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
             assert_eq!(anchor.offset_in_item, px(12.));
             assert!(view.history.list.bounds_for_item(anchor.item_ix).is_some());
         });
+        let start = std::time::Instant::now();
+        for _ in 0..10 {
+            cx.update(|window, cx| {
+                view.update(cx, |view, cx| {
+                    view.history.list.scroll_to(ListOffset {
+                        item_ix: 7,
+                        offset_in_item: px(12.),
+                    });
+                    view.page(false, window, cx);
+                })
+            });
+            cx.run_until_parked();
+            cx.update(|_, cx| {
+                let view = view.read(cx);
+                assert!(view.history.list.item_count() <= 256);
+                assert_eq!(view.history.list.logical_scroll_top().item_ix, 7 + PAGE);
+            });
+        }
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert!(view.history.newer);
+            assert!(!view.history.list.is_following_tail());
+        });
+        println!("10 offscreen history prepends: {:?}", start.elapsed());
     });
 }
 
@@ -145,4 +169,36 @@ fn db_provider(db: &Store) -> Model {
         provider: provider.id,
         name: "fixture".into(),
     }
+}
+
+#[gpui_kit::test]
+fn composer_keeps_newlines_and_keyboard_model_filter_selects(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let mut provider = db.provider(&model.provider).unwrap();
+    provider.models.push("second-model".into());
+    db.save_provider(&mut provider).unwrap();
+    with_desktop(cx, path, move |view, cx| {
+        cx.simulate_input("hi");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("world");
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                assert_eq!(view.composer.read(cx).value(), "hi\nworld");
+                assert!(!view.preparing);
+                view.open_models(window, cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.simulate_input("second");
+        cx.simulate_keystrokes("enter");
+        cx.update(|_, cx| {
+            let state = view.read(cx);
+            assert_eq!(state.model.as_ref().unwrap().name, "second-model");
+            assert!(state.panel.is_none());
+            assert_eq!(state.composer.read(cx).value(), "hi\nworld");
+        });
+    });
 }

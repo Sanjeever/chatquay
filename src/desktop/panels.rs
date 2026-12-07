@@ -6,7 +6,7 @@ use super::*;
 pub(super) enum Panel {
     Search(SearchPanel),
     Settings,
-    Models,
+    Models(ModelPicker),
     Assistants,
     Provider(ProviderForm),
     Assistant(AssistantForm),
@@ -24,8 +24,16 @@ pub(super) struct SearchPanel {
     work: Option<Task<()>>,
     results: Vec<Hit>,
     index: usize,
+    scroll: ScrollHandle,
     query: String,
     more: bool,
+}
+
+pub(super) struct ModelPicker {
+    input: Entity<InputState>,
+    _subscription: Subscription,
+    index: Option<usize>,
+    scroll: ScrollHandle,
 }
 
 pub(super) struct ProviderForm {
@@ -203,6 +211,7 @@ impl Desktop {
             work: None,
             results: Vec::new(),
             index: 0,
+            scroll: ScrollHandle::new(),
             query: String::new(),
             more: false,
         }));
@@ -219,6 +228,7 @@ impl Desktop {
             search.results.clear();
             search.more = false;
             search.index = 0;
+            search.scroll.set_offset(point(px(0.), px(0.)));
         }
         search.work.take();
         let Some(path) = self.path.clone().filter(|_| !query.is_empty()) else {
@@ -309,7 +319,7 @@ impl Desktop {
             Command::Models if self.workspace.providers.is_empty() => {
                 self.open_provider(None, window, cx)
             }
-            Command::Models => self.panel = Some(Panel::Models),
+            Command::Models => self.open_models(window, cx),
             Command::Assistants if self.selected.is_none() => self.panel = Some(Panel::Assistants),
             Command::Assistants => {}
             Command::Theme => self.toggle_theme(window, cx),
@@ -332,6 +342,63 @@ impl Desktop {
             Command::Export => self.export(window, cx),
         }
         cx.notify();
+    }
+
+    pub(super) fn open_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hint = self.t("Filter models", "筛选模型");
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
+        let subscription =
+            cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                let Some(Panel::Models(picker)) = &mut this.panel else {
+                    return;
+                };
+                match event {
+                    InputEvent::Change => {
+                        picker.index = Some(0);
+                        picker.scroll.set_offset(point(px(0.), px(0.)));
+                        cx.notify();
+                    }
+                    InputEvent::PressEnter { .. } => {
+                        let term = picker.input.read(cx).value();
+                        let index = picker.index;
+                        let models = this.filtered_models(&term);
+                        let index = index.or_else(|| this.model_index(&models)).unwrap_or(0);
+                        let model = models.into_iter().nth(index).map(|(model, _)| model);
+                        if let Some(model) = model {
+                            this.choose_model(model, window, cx);
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        input.update(cx, |input, cx| input.focus(window, cx));
+        self.panel = Some(Panel::Models(ModelPicker {
+            input,
+            _subscription: subscription,
+            index: None,
+            scroll: ScrollHandle::new(),
+        }));
+        cx.notify();
+    }
+
+    fn filtered_models(&self, term: &str) -> Vec<(Model, &str)> {
+        let term = term.trim().to_lowercase();
+        self.models()
+            .filter(|(model, provider)| {
+                term.is_empty()
+                    || model.name.to_lowercase().contains(&term)
+                    || provider.to_lowercase().contains(&term)
+            })
+            .collect()
+    }
+
+    fn model_index(&self, models: &[(Model, &str)]) -> Option<usize> {
+        let current = self
+            .selected
+            .as_ref()
+            .map(|chat| &chat.model)
+            .or(self.model.as_ref())?;
+        models.iter().position(|(model, _)| model == current)
     }
 
     pub(super) fn open_provider(
@@ -881,6 +948,7 @@ impl Desktop {
                 let total = commands.len() + search.results.len() + usize::from(search.more);
                 let list = vcol()
                     .id("search-results")
+                    .track_scroll(&search.scroll)
                     .overflow_y_scroll()
                     .max_h(px(360.))
                     .gap_1()
@@ -941,6 +1009,7 @@ impl Desktop {
                             "down" => search.index = (search.index + 1) % total,
                             _ => return,
                         }
+                        search.scroll.scroll_to_item(search.index);
                         cx.stop_propagation();
                         cx.notify();
                     }))
@@ -1043,32 +1112,63 @@ impl Desktop {
                     )
                     .into_any_element()
             }
-            Panel::Models => {
+            Panel::Models(picker) => {
                 title = Some(self.t("Choose model", "选择模型"));
-                let current = self
-                    .selected
-                    .as_ref()
-                    .map(|c| &c.model)
-                    .or(self.model.as_ref());
+                let models = self.filtered_models(&picker.input.read(cx).value());
+                let count = models.len();
+                let selected = picker.index.or_else(|| self.model_index(&models));
+                let rows =
+                    vcol()
+                        .id("model-results")
+                        .track_scroll(&picker.scroll)
+                        .overflow_y_scroll()
+                        .max_h(px(350.))
+                        .gap_1()
+                        .children(models.into_iter().enumerate().map(
+                            |(index, (model, provider))| {
+                                option_row(
+                                    ("model", index),
+                                    model.name.clone(),
+                                    selected == Some(index),
+                                    &theme,
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .child(provider.to_owned()),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.choose_model(model.clone(), window, cx)
+                                    },
+                                ))
+                            },
+                        ));
                 vcol()
-                    .gap_1()
-                    .children(self.models().enumerate().map(|(index, (model, provider))| {
-                        option_row(
-                            ("model", index),
-                            model.name.clone(),
-                            current == Some(&model),
-                            &theme,
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(provider.to_owned()),
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| this.choose_model(model.clone(), window, cx),
-                        ))
+                    .id("model-picker")
+                    .gap_2()
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                        let Some(Panel::Models(picker)) = &mut this.panel else {
+                            return;
+                        };
+                        if count == 0 {
+                            return;
+                        }
+                        let index = match event.keystroke.key.as_str() {
+                            "up" => selected.and_then(|i| i.checked_sub(1)).unwrap_or(count - 1),
+                            "down" => selected.map_or(0, |i| (i + 1) % count),
+                            _ => return,
+                        };
+                        picker.index = Some(index);
+                        picker.scroll.scroll_to_item(index);
+                        cx.stop_propagation();
+                        cx.notify();
                     }))
+                    .child(
+                        Input::new(&picker.input).aria_label(self.t("Filter models", "筛选模型")),
+                    )
+                    .child(rows)
                     .child(
                         button("add-provider", self.t("Add provider", "添加服务商")).on_click(
                             cx.listener(|this, _, window, cx| this.open_provider(None, window, cx)),
@@ -1104,9 +1204,10 @@ impl Desktop {
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.assistant = Some(id.clone());
-                                if let Some(model) = model
-                                    .clone()
-                                    .filter(|m| this.models().any(|(available, _)| &available == m))
+                                if this.model.is_none()
+                                    && let Some(model) = model.clone().filter(|m| {
+                                        this.models().any(|(available, _)| &available == m)
+                                    })
                                 {
                                     this.model = Some(model);
                                 }
@@ -1457,6 +1558,16 @@ impl Desktop {
                                             text: message.text().into(),
                                             files: Vec::new(),
                                             edit: Some(seq),
+                                            retained: message
+                                                .parts
+                                                .iter()
+                                                .enumerate()
+                                                .filter_map(|(index, part)| {
+                                                    part.name().map(|name| {
+                                                        (index, SharedString::from(name.to_owned()))
+                                                    })
+                                                })
+                                                .collect(),
                                         },
                                         window,
                                         cx,

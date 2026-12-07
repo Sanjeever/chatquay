@@ -62,6 +62,7 @@ struct Draft {
     text: SharedString,
     files: Vec<Attachment>,
     edit: Option<i64>,
+    retained: Vec<(usize, SharedString)>,
 }
 
 #[derive(Clone)]
@@ -155,15 +156,19 @@ impl Desktop {
         let composer = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 8)
-                .submit_on_enter(true)
                 .input_action(TextInputAction::Send)
         });
         cx.subscribe_in(
             &composer,
             window,
             |this, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { shift: false, .. })
-                    && this.panel.is_none()
+                if matches!(
+                    event,
+                    InputEvent::PressEnter {
+                        secondary: true,
+                        ..
+                    }
+                ) && this.panel.is_none()
                 {
                     this.send(None, window, cx);
                 }
@@ -379,8 +384,10 @@ impl Desktop {
 
     fn save_draft(&mut self, cx: &App) {
         self.draft.text = self.composer.read(cx).value();
-        self.drafts
-            .insert(self.chat_request.clone(), std::mem::take(&mut self.draft));
+        let draft = std::mem::take(&mut self.draft);
+        if !draft.text.is_empty() || !draft.files.is_empty() || draft.edit.is_some() {
+            self.drafts.insert(self.chat_request.clone(), draft);
+        }
     }
 
     fn set_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
@@ -498,7 +505,11 @@ impl Desktop {
             return;
         }
         let text = self.composer.read(cx).value();
-        if turn.is_none() && text.trim().is_empty() && self.draft.files.is_empty() {
+        if turn.is_none()
+            && text.trim().is_empty()
+            && self.draft.files.is_empty()
+            && self.draft.retained.is_empty()
+        {
             return;
         }
         let model = self
@@ -519,6 +530,12 @@ impl Desktop {
             .unwrap_or_default();
         let files = self.draft.files.clone();
         let edit = self.draft.edit;
+        let retained = self
+            .draft
+            .retained
+            .iter()
+            .map(|(index, _)| *index)
+            .collect();
         let consumed = turn.is_none();
         let epoch = self.epoch;
         let id = self.chat_request.clone();
@@ -540,7 +557,11 @@ impl Desktop {
                             parts.push(file.read()?);
                         }
                         if let Some(seq) = edit {
-                            Turn::Edit { seq, parts }
+                            Turn::Edit {
+                                seq,
+                                parts,
+                                retained,
+                            }
                         } else {
                             Turn::Send(parts)
                         }
@@ -678,7 +699,7 @@ impl Desktop {
                     return;
                 };
                 live.preview_pending = false;
-                let (mut markdown, extensions, atoms) = prepared;
+                let (mut markdown, extensions, atoms, _) = prepared;
                 if atoms > 0 && cx.theme().is_dark() == dark {
                     markdown.push_str(&live.text[len..]);
                     live.extensions = Some(extensions.parser_revision(len as u64));
@@ -1177,19 +1198,41 @@ impl Desktop {
                                 )),
                         )
                     })
-                    .when(!self.draft.files.is_empty(), |col| {
-                        col.child(hrow().flex_wrap().gap_1().children(
-                            self.draft.files.iter().enumerate().map(|(i, file)| {
-                                button(("attachment", i), format!("{} ×", file.name(self.zh())))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if i < this.draft.files.len() {
-                                            this.draft.files.remove(i);
-                                        }
-                                        cx.notify();
+                    .when(
+                        !self.draft.files.is_empty() || !self.draft.retained.is_empty(),
+                        |col| {
+                            col.child(
+                                hrow()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .children(self.draft.retained.iter().map(|(index, name)| {
+                                        let index = *index;
+                                        button(("retained", index), format!("{name} ×")).on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.draft.retained.retain(|(i, _)| *i != index);
+                                                cx.notify();
+                                            }),
+                                        )
                                     }))
-                            }),
-                        ))
-                    })
+                                    .children(self.draft.files.iter().enumerate().map(
+                                        |(i, file)| {
+                                            button(
+                                                ("attachment", i),
+                                                format!("{} ×", file.name(self.zh())),
+                                            )
+                                            .on_click(
+                                                cx.listener(move |this, _, _, cx| {
+                                                    if i < this.draft.files.len() {
+                                                        this.draft.files.remove(i);
+                                                    }
+                                                    cx.notify();
+                                                }),
+                                            )
+                                        },
+                                    )),
+                            )
+                        },
+                    )
                     .child(composer)
                     .child(
                         hrow()
@@ -1217,8 +1260,7 @@ impl Desktop {
                                             if empty_providers {
                                                 this.open_provider(None, window, cx);
                                             } else {
-                                                this.panel = Some(Panel::Models);
-                                                cx.notify();
+                                                this.open_models(window, cx);
                                             }
                                         },
                                     ))),

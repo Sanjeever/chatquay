@@ -27,7 +27,11 @@ pub struct Hit {
 
 pub enum Turn {
     Send(Vec<Part>),
-    Edit { seq: i64, parts: Vec<Part> },
+    Edit {
+        seq: i64,
+        parts: Vec<Part>,
+        retained: Vec<usize>,
+    },
     Regenerate(i64),
     Continue,
 }
@@ -44,11 +48,13 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
         let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
         ensure!(
-            version <= 1,
+            version <= 2,
             "Workspace was created by a newer ChatQuay version"
         );
-        if version == 0 {
-            db.execute_batch("PRAGMA journal_mode=WAL;")?;
+        if version < 2 {
+            if version == 0 {
+                db.execute_batch("PRAGMA journal_mode=WAL;")?;
+            }
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let current: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
             if current == 0 {
@@ -68,6 +74,22 @@ impl Store {
                     PRIMARY KEY(kind,id)) WITHOUT ROWID;
                 CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id=1), data TEXT NOT NULL);
                 PRAGMA user_version=1;",
+                )?;
+            }
+            if current < 2 {
+                tx.execute_batch(
+                    "ALTER TABLE messages ADD COLUMN view_parts TEXT;
+                    UPDATE messages SET view_parts=(
+                        SELECT json_group_array(json(CASE
+                            WHEN json_type(value,'$.Image') IS NOT NULL THEN json_set(value,'$.Image.data','')
+                            WHEN json_type(value,'$.Document') IS NOT NULL THEN json_set(value,'$.Document.text','')
+                            ELSE value END))
+                        FROM json_each(messages.parts)
+                    ) WHERE EXISTS(
+                        SELECT 1 FROM json_each(messages.parts)
+                        WHERE json_type(value,'$.Image') IS NOT NULL OR json_type(value,'$.Document') IS NOT NULL
+                    );
+                    PRAGMA user_version=2;",
                 )?;
             }
             tx.commit()?;
@@ -223,7 +245,9 @@ impl Store {
         model: Option<Model>,
         title: &str,
     ) -> Result<Chat> {
-        let tx = self.0.transaction()?;
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let original = chat_by_id(&tx, source)?;
         let chat = Chat {
             id: id(),
@@ -234,7 +258,8 @@ impl Store {
         };
         insert_chat(&tx, &chat)?;
         tx.execute(
-            "INSERT INTO messages SELECT ?2,seq,role,parts,body,usage FROM messages
+            "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts)
+            SELECT ?2,seq,role,parts,body,usage,view_parts FROM messages
             WHERE chat=?1 AND seq<=?3",
             params![source, chat.id, through],
         )?;
@@ -249,7 +274,9 @@ impl Store {
         assistant: Assistant,
         turn: Turn,
     ) -> Result<Prepared> {
-        let tx = self.0.transaction()?;
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut settings = read_settings(&tx)?;
         let mut chat = if let Some(id) = chat {
             chat_by_id(&tx, id)?
@@ -281,10 +308,22 @@ impl Store {
                 ensure!(!parts.is_empty(), "Write a message or attach a file");
                 parts
             }
-            Turn::Edit { seq, mut parts } => {
+            Turn::Edit {
+                seq,
+                mut parts,
+                retained,
+            } => {
                 let previous = message_at(&tx, &chat.id, seq)?;
                 ensure!(previous.role == Role::User, "Choose a user message");
-                parts.extend(previous.parts.into_iter().filter(|p| p.name().is_some()));
+                let mut previous: Vec<_> = previous.parts.into_iter().map(Some).collect();
+                for index in retained {
+                    let part = previous
+                        .get_mut(index)
+                        .and_then(Option::take)
+                        .filter(|part| part.name().is_some())
+                        .context("Attachment no longer exists")?;
+                    parts.push(part);
+                }
                 ensure!(!parts.is_empty(), "Write a message or attach a file");
                 replace_suffix(&tx, &chat.id, seq)?;
                 parts
@@ -359,10 +398,44 @@ impl Store {
         newer: bool,
         limit: usize,
     ) -> Result<Vec<Message>> {
-        let sql = if newer {
-            "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
-        } else {
-            "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+        self.read_page(chat, boundary, newer, limit, false)
+    }
+
+    pub fn timeline(
+        &self,
+        chat: &str,
+        boundary: i64,
+        newer: bool,
+        limit: usize,
+    ) -> Result<Vec<Message>> {
+        self.read_page(chat, boundary, newer, limit, true)
+    }
+
+    pub fn message(&self, chat: &str, seq: i64) -> Result<Message> {
+        message_at(&self.0, chat, seq)
+    }
+
+    fn read_page(
+        &self,
+        chat: &str,
+        boundary: i64,
+        newer: bool,
+        limit: usize,
+        timeline: bool,
+    ) -> Result<Vec<Message>> {
+        let sql = match (newer, timeline) {
+            (true, false) => {
+                "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+            }
+            (false, false) => {
+                "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+            }
+            (true, true) => {
+                "SELECT seq,role,coalesce(view_parts,parts),usage FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+            }
+            (false, true) => {
+                "SELECT seq,role,coalesce(view_parts,parts),usage FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+            }
         };
         let mut stmt = self.0.prepare_cached(sql)?;
         let mut messages: Vec<_> = stmt
@@ -400,6 +473,7 @@ impl Store {
     }
 
     pub fn export(&self, chat: &str, mut out: impl Write) -> Result<()> {
+        let snapshot = self.0.unchecked_transaction()?;
         let title = self.chat(chat)?.title;
         writeln!(out, "# {title}\n")?;
         let mut after = 0;
@@ -447,6 +521,7 @@ impl Store {
             }
         }
         images.copy_to(out)?;
+        snapshot.commit()?;
         Ok(())
     }
 }
@@ -561,11 +636,40 @@ fn append(
     parts: Vec<Part>,
     usage: Usage,
 ) -> Result<Message> {
+    let source = serde_json::to_string(&parts)?;
+    let view_parts = if parts.iter().any(|part| part.name().is_some()) {
+        use std::borrow::Cow;
+        let view: Vec<_> = parts
+            .iter()
+            .map(|part| match part {
+                Part::Image { name, mime, .. } => Cow::Owned(Part::Image {
+                    name: name.clone(),
+                    mime: mime.clone(),
+                    data: String::new(),
+                }),
+                Part::Document { name, .. } => Cow::Owned(Part::Document {
+                    name: name.clone(),
+                    text: String::new(),
+                }),
+                _ => Cow::Borrowed(part),
+            })
+            .collect();
+        Some(serde_json::to_string(&view)?)
+    } else {
+        None
+    };
     let seq = db.query_row(
-        "INSERT INTO messages SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5 FROM messages WHERE chat=?1 RETURNING seq",
-        params![chat,u8::from(role == Role::Assistant),serde_json::to_string(&parts)?,
-            search_body(&parts),serde_json::to_string(&usage)?],
-        |row| row.get(0)
+        "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts)
+        SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5,?6 FROM messages WHERE chat=?1 RETURNING seq",
+        params![
+            chat,
+            u8::from(role == Role::Assistant),
+            source,
+            search_body(&parts),
+            serde_json::to_string(&usage)?,
+            view_parts
+        ],
+        |row| row.get(0),
     )?;
     Ok(Message {
         seq,

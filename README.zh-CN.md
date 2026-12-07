@@ -19,7 +19,7 @@ cargo test --locked --all-targets --features desktop-test
 
 1. 输入消息后选择**添加服务商**。选择 Chat Completions、Responses 或 Messages，填写 HTTP(S) 基础地址或完整端点、模型 ID 和可选 API 密钥。可通过**发现模型**从服务商获取模型列表。
 2. 新对话可以选择模型和助手。在**设置 → 助手**保存常用系统提示词、首选模型、采样参数和上下文预算。首次发送时会为该对话保存模型和助手配置快照。
-3. 按 Enter 发送，Shift+Enter 换行。支持 UTF-8 文档及 PNG、JPEG、WebP、GIF 图片。可拖入文件或粘贴剪贴板图片。点击**停止**会保留已收到的回复。
+3. Windows 按 Ctrl+Enter 发送，macOS 按 ⌘Enter 发送。支持 UTF-8 文档及 PNG、JPEG、WebP、GIF 图片。可拖入文件或粘贴剪贴板图片。点击**停止**会保留已收到的回复。
 
 消息菜单支持复制 Markdown、编辑提问、重新生成、创建分支和删除后续消息。在已有对话中切换模型会创建带历史的分支。若分支末尾是用户消息，可用所选模型回答。对话菜单支持置顶、重命名、生成标题预览、导出 Markdown 和删除。
 

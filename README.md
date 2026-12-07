@@ -19,7 +19,7 @@ The packaging scripts produce a portable Windows x64 ZIP or an architecture-spec
 
 1. Write a message and select **Add provider**. Choose Chat Completions, Responses or Messages. Enter the HTTP(S) base URL or full endpoint, model IDs and an optional API key. **Discover models** can populate the list from the provider.
 2. Pick a model and assistant in a new conversation. Save reusable prompts, preferred models, sampling parameters and context budgets in **Settings → Assistants**. ChatQuay snapshots the selected model and assistant on the first send.
-3. Press Enter to send and Shift+Enter for a new line. Attach UTF-8 documents or PNG, JPEG, WebP and GIF images. Drop files into the composer or paste an image from the clipboard. **Stop** saves the reply received so far.
+3. Press Ctrl+Enter on Windows or ⌘Enter on macOS to send. Attach UTF-8 documents or PNG, JPEG, WebP and GIF images. Drop files into the composer or paste an image from the clipboard. **Stop** saves the reply received so far.
 
 Use the message menu to copy Markdown, edit a question, regenerate a reply, branch or delete later messages. Choosing a different model in an existing conversation branches its history. A branch ending in a user message can request an answer with the selected model. The conversation menu supports pinning, renaming, title suggestions, Markdown export and deletion.
 

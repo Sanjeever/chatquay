@@ -76,10 +76,10 @@ pub fn prepare(markdown: &str, dark: bool) -> Document {
                 }
             }
             Event::Text(text) => {
-                if let Some((_, true, source)) = &mut code {
-                    if source.len() <= 16_384 {
-                        source.push_str(&text[..text.floor_char_boundary(16_385 - source.len())]);
-                    }
+                if let Some((_, true, source)) = &mut code
+                    && source.len() <= 16_384
+                {
+                    source.push_str(&text[..text.floor_char_boundary(16_385 - source.len())]);
                 }
             }
             Event::InlineMath(text) => fragments.push(Fragment {
@@ -264,7 +264,7 @@ fn diagram(source: &str, dark: bool) -> Option<RgbaImage> {
     RgbaImage::from_raw(width, height, data)
 }
 
-pub fn attachment(data: &str) -> Option<RgbaImage> {
+pub fn attachment(data: &str, edge: u32) -> Option<RgbaImage> {
     let bytes = STANDARD.decode(data).ok()?;
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -275,5 +275,5 @@ pub fn attachment(data: &str) -> Option<RgbaImage> {
     limits.max_alloc = Some(64 * 1024 * 1024);
     reader.limits(limits);
     let image = reader.decode().ok()?;
-    Some(image.thumbnail(1200, 900).into_rgba8())
+    Some(image.thumbnail(edge, edge).into_rgba8())
 }

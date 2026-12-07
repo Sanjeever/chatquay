@@ -279,6 +279,7 @@ pub struct Round {
     pub calls: BTreeMap<u64, Call>,
     pub usage: Usage,
     pub complete: bool,
+    pub terminal: bool,
     output: BTreeMap<u64, Value>,
 }
 
@@ -291,6 +292,7 @@ impl Round {
     ) -> Result<()> {
         if bytes == b"[DONE]" {
             self.complete |= api == Api::Chat;
+            self.terminal |= api == Api::Chat;
             return Ok(());
         }
         if bytes.iter().all(u8::is_ascii_whitespace) {
@@ -355,6 +357,7 @@ impl Round {
                     }
                     "response.completed" => {
                         self.complete = true;
+                        self.terminal = true;
                         self.usage(&value["response"]["usage"]);
                     }
                     _ => {}
@@ -414,7 +417,10 @@ impl Round {
                     }
                     "message_start" => self.usage(&value["message"]["usage"]),
                     "message_delta" => self.usage(&value["usage"]),
-                    "message_stop" => self.complete = true,
+                    "message_stop" => {
+                        self.complete = true;
+                        self.terminal = true;
+                    }
                     _ => {}
                 }
             }

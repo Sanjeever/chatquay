@@ -17,6 +17,6 @@ The SSE framer works on bytes so UTF-8 can arrive across network reads. Text and
 
 ## Viewport
 
-The viewport reads 32 messages at a time. Its bounded window holds at most 256 history rows, with pages loaded on either side as the user scrolls. GPUI’s variable-height list measures the viewport and a small overdraw region, retains measurements, and anchors scroll to an item and an offset within it. Prepending updates item indices without changing the visible message. Tail following pauses when the user scrolls away and resumes when the user jumps to the latest reply.
+The viewport reads 32 messages at a time. Its bounded window holds at most 256 history rows, with pages loaded on either side as the user scrolls. The timeline omits attachment payloads. The rich row worker loads image bytes when a message enters the viewport’s rendering region. GPUI’s variable-height list retains measurements and anchors scroll to an item and an offset within it. Prepending updates item indices without changing the visible message. Tail following pauses when the user scrolls away and resumes when the user jumps to the latest reply.
 
 Markdown deltas go to GPUI Kit’s incremental text view. Background workers prepare visible rich rows and decode raster attachments. Completed formulas are typeset with RaTeX. Mermaid diagrams are laid out locally and rasterized with resvg. Markdown image resource loading is disabled. Copy and export use the original message text.

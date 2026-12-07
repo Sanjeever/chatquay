@@ -243,6 +243,7 @@ impl Generation {
                             if batch.text.len() + batch.reasoning.len() >= BATCH_BYTES {
                                 flush(&mut batch,deltas).await;
                             }
+                            if round.terminal { break; }
                         } else {
                             parser.finish(consume)?;
                             break;
@@ -250,6 +251,7 @@ impl Generation {
                     }
                 }
             }
+            drop(response);
             flush(&mut batch, deltas).await;
             answer.usage.input = answer.usage.input.saturating_add(round.usage.input);
             answer.usage.output = answer.usage.output.saturating_add(round.usage.output);

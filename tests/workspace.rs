@@ -92,6 +92,7 @@ fn long_history_search_branch_edit_export_and_cascade() {
             Turn::Edit {
                 seq: 999,
                 parts: vec![Part::Text("替换".into())],
+                retained: Vec::new(),
             },
         )
         .unwrap();
@@ -181,6 +182,58 @@ fn sse_frames_and_tool_replay_across_protocols() {
         assert_eq!(result[field], "one");
         assert!(result.to_string().contains("fixture-result"));
     }
+}
+
+#[test]
+fn timeline_omits_attachment_bodies_and_fork_keeps_full_parts() {
+    let (_dir, _path, mut store, _, model) = fixture("http://127.0.0.1/v1".into());
+    let parts = vec![
+        Part::Text("带附件".into()),
+        Part::Document {
+            name: "notes.txt".into(),
+            text: "私有正文".into(),
+        },
+        Part::Image {
+            name: "image.png".into(),
+            mime: "image/png".into(),
+            data: "AQID".into(),
+        },
+    ];
+    let chat = store
+        .prepare(None, model, Assistant::default(), Turn::Send(parts.clone()))
+        .unwrap()
+        .chat;
+    let preview = store.timeline(&chat.id, 0, true, 1).unwrap().remove(0);
+    assert_eq!(preview.text(), "带附件");
+    assert!(
+        matches!(&preview.parts[1],Part::Document {name,text} if name == "notes.txt" && text.is_empty())
+    );
+    assert!(
+        matches!(&preview.parts[2],Part::Image {name,data,..} if name == "image.png" && data.is_empty())
+    );
+    assert_eq!(store.search("私有正文", 0).unwrap()[0].seq, Some(1));
+    let branch = store.fork(&chat.id, 1, None, "复制").unwrap();
+    assert_eq!(store.message(&branch.id, 1).unwrap().parts, parts);
+    let mut output = Vec::new();
+    store.export(&branch.id, &mut output).unwrap();
+    let output = String::from_utf8(output).unwrap();
+    assert!(output.contains("私有正文") && output.contains("data:image/png;base64,AQID"));
+    store
+        .prepare(
+            Some(&branch.id),
+            branch.model,
+            Assistant::default(),
+            Turn::Edit {
+                seq: 1,
+                parts: Vec::new(),
+                retained: vec![2],
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        store.message(&branch.id, 1).unwrap().parts,
+        [parts[2].clone()]
+    );
 }
 
 async fn request(stream: &mut tokio::net::TcpStream) -> Vec<u8> {

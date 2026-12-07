@@ -17,6 +17,7 @@ use super::*;
 const HISTORY_WINDOW: usize = 256;
 const RICH_ROWS: usize = 40;
 const RICH_WORKERS: usize = 2;
+const RICH_BYTES: usize = 64 * 1024 * 1024;
 
 pub struct History {
     pub list: ListState,
@@ -29,6 +30,7 @@ pub struct History {
     visible: Range<usize>,
     rich: HashMap<i64, RowBody>,
     pending: HashSet<(u64, i64)>,
+    failed: HashSet<i64>,
     revision: u64,
     render_queue: HashSet<usize>,
     render_scheduled: bool,
@@ -63,6 +65,7 @@ impl History {
             visible: 0..0,
             rich: HashMap::new(),
             pending: HashSet::new(),
+            failed: HashSet::new(),
             revision: 0,
             render_queue: HashSet::new(),
             render_scheduled: false,
@@ -72,14 +75,14 @@ impl History {
 
     pub fn read(store: &Store, id: &str, locate: Option<i64>) -> Result<Page> {
         let boundary = locate.unwrap_or(i64::MAX);
-        let mut rows = store.page(id, boundary, false, PAGE + 1)?;
+        let mut rows = store.timeline(id, boundary, false, PAGE + 1)?;
         let older = rows.len() > PAGE;
         if older {
             rows.remove(0);
         }
         let mut newer = false;
         if let Some(seq) = locate {
-            let mut tail = store.page(id, seq.saturating_sub(1), true, PAGE + 1)?;
+            let mut tail = store.timeline(id, seq.saturating_sub(1), true, PAGE + 1)?;
             newer = tail.len() > PAGE;
             tail.truncate(PAGE);
             rows.extend(tail);
@@ -90,6 +93,7 @@ impl History {
     pub fn clear_rich(&mut self) {
         self.revision += 1;
         self.rich.clear();
+        self.failed.clear();
         self.list.remeasure();
     }
 
@@ -213,6 +217,8 @@ impl History {
         let rows = &self.rows;
         self.rich
             .retain(|seq, _| rows.binary_search_by_key(seq, |m| m.seq).is_ok());
+        self.failed
+            .retain(|seq| rows.binary_search_by_key(seq, |m| m.seq).is_ok());
     }
 }
 
@@ -248,7 +254,7 @@ impl Desktop {
         self.db(
             window,
             cx,
-            move |store| store.page(&id, boundary, newer, PAGE + 1),
+            move |store| store.timeline(&id, boundary, newer, PAGE + 1),
             move |this, result, _, _| {
                 if this.epoch != epoch {
                     return;
@@ -271,12 +277,27 @@ impl Desktop {
         let seq = row.seq;
         if self.history.pending.len() >= RICH_WORKERS
             || self.history.rich.contains_key(&seq)
+            || self.history.failed.contains(&seq)
             || !self.history.pending.insert((revision, seq))
         {
             return;
         }
         let dark = cx.theme().is_dark();
-        let work = cx.background_spawn(async move { RowBody::prepare(&row, dark) });
+        let workspace = self.path.clone().zip(self.chat_request.clone());
+        let work = cx.background_spawn(async move {
+            if row
+                .parts
+                .iter()
+                .any(|part| matches!(part, Part::Image { .. }))
+                && let Some((path, id)) = workspace
+            {
+                return Ok::<_, anyhow::Error>(RowBody::prepare(
+                    &Store::open(&path)?.message(&id, seq)?,
+                    dark,
+                ));
+            }
+            Ok(RowBody::prepare(&row, dark))
+        });
         cx.spawn_in(window, async move |this, cx| {
             let body = work.await;
             this.update_in(cx, |this, _, cx| {
@@ -287,17 +308,33 @@ impl Desktop {
                         .rows
                         .binary_search_by_key(&seq, |message| message.seq)
                 {
-                    if this.history.rich.len() >= RICH_ROWS {
+                    let body = match body {
+                        Ok(body) => body,
+                        Err(error) => {
+                            this.history.failed.insert(seq);
+                            this.issue = Some(error.to_string());
+                            cx.notify();
+                            return;
+                        }
+                    };
+                    let mut bytes = this
+                        .history
+                        .rich
+                        .values()
+                        .map(|body| body.bytes)
+                        .sum::<usize>()
+                        + body.bytes;
+                    while this.history.rich.len() >= RICH_ROWS || bytes > RICH_BYTES {
                         let rows = &this.history.rows;
-                        let visible = &this.history.visible;
-                        let middle = (visible.start + visible.end) / 2;
-                        if let Some(key) = this.history.rich.keys().copied().max_by_key(|key| {
+                        let anchor = this.history.list.logical_scroll_top().item_ix;
+                        let Some(key) = this.history.rich.keys().copied().max_by_key(|key| {
                             rows.binary_search_by_key(key, |m| m.seq)
                                 .unwrap_or(0)
-                                .abs_diff(middle)
-                        }) {
-                            this.history.rich.remove(&key);
-                        }
+                                .abs_diff(anchor)
+                        }) else {
+                            break;
+                        };
+                        bytes -= this.history.rich.remove(&key).expect("cached row").bytes;
                     }
                     this.history.rich.insert(seq, body);
                     this.history.list.remeasure_items(pos..pos + 1);
@@ -311,20 +348,7 @@ impl Desktop {
 
     pub(super) fn render_history(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.history.rows.is_empty() && !self.history.live {
-            return vcol()
-                .flex_1()
-                .justify_center()
-                .items_center()
-                .when(!self.history.loading, |column| {
-                    column.child(
-                        div()
-                            .font_semibold()
-                            .text_size(px(24.))
-                            .text_color(cx.theme().muted_foreground)
-                            .child(self.t("New conversation", "新对话")),
-                    )
-                })
-                .into_any_element();
+            return div().flex_1().into_any_element();
         }
         let view = cx.weak_entity();
         let list = list(self.history.list.clone(), move |index, window, cx| {
@@ -418,7 +442,7 @@ impl Desktop {
                         .when_some(live.extensions.clone(), |view, extensions| {
                             view.markdown_extensions(extensions)
                         })
-                        .stream_fade(!self.workspace.settings.reduce_motion),
+                        .stream_fade(!self.workspace.settings.reduce_motion && !cx.reduce_motion()),
                 )
                 .into_any_element();
         };
@@ -427,7 +451,10 @@ impl Desktop {
         let compact = role == Role::User;
         // Schedule at the next safe point. The list may lay out the same row
         // more than once in a frame; request_rich deduplicates it.
-        if !self.history.rich.contains_key(&seq) {
+        if !self.history.rich.contains_key(&seq)
+            && !self.history.failed.contains(&seq)
+            && !self.history.pending.contains(&(self.history.revision, seq))
+        {
             self.history.render_queue.insert(index);
             if !self.history.render_scheduled {
                 self.history.render_scheduled = true;
@@ -438,7 +465,9 @@ impl Desktop {
                         let offset = this.history.list.logical_scroll_top().item_ix;
                         let mut queued: Vec<_> = this.history.render_queue.drain().collect();
                         queued.sort_unstable_by_key(|index| index.abs_diff(offset));
-                        for index in queued {
+                        for index in queued.into_iter().filter(|index| {
+                            *index >= offset.saturating_sub(6) && *index <= offset + 26
+                        }) {
                             if this.history.pending.len() >= RICH_WORKERS {
                                 break;
                             }
@@ -549,43 +578,49 @@ struct RowBody {
     state: Option<Entity<TextViewState>>,
     extensions: MarkdownExtensions,
     pictures: Arc<Vec<Picture>>,
+    bytes: usize,
 }
 
 impl RowBody {
     fn prepare(row: &Message, dark: bool) -> Self {
         let text = row.text();
-        let (markdown, extensions) = if row.role == Role::Assistant {
-            let (markdown, extensions, _) = prepare_markdown(&text, dark);
-            (markdown, extensions)
+        let (markdown, extensions, _, rich_bytes) = if row.role == Role::Assistant {
+            prepare_markdown(&text, dark)
         } else {
-            (escape_markdown(&text), markdown_extensions())
+            (escape_markdown(&text), markdown_extensions(), 0, 0)
         };
-        let pictures = row
-            .parts
-            .iter()
-            .filter_map(|part| {
-                if let Part::Image { data, name, .. } = part {
-                    return rich::attachment(data)
-                        .map(|rgba| Picture::from_pixels(name.clone().into(), rgba, 1.));
-                }
-                None
+        let images = row.parts.iter().filter_map(|part| match part {
+            Part::Image { data, name, .. } => Some((data, name)),
+            _ => None,
+        });
+        let count = images.clone().count().max(1);
+        let edge = (1600. / (count as f32).sqrt()).clamp(32., 640.) as u32;
+        let pictures: Vec<_> = images
+            .filter_map(|(data, name)| {
+                rich::attachment(data, edge)
+                    .map(|rgba| Picture::from_pixels(name.clone().into(), rgba, 2.))
             })
-            .take(4)
             .collect();
+        let bytes =
+            markdown.len() + rich_bytes + pictures.iter().map(Picture::bytes).sum::<usize>();
         Self {
             markdown: markdown.into(),
             state: None,
             extensions,
             pictures: Arc::new(pictures),
+            bytes,
         }
     }
 }
 
-pub(super) fn prepare_markdown(text: &str, dark: bool) -> (String, MarkdownExtensions, usize) {
+pub(super) fn prepare_markdown(
+    text: &str,
+    dark: bool,
+) -> (String, MarkdownExtensions, usize, usize) {
     let rich::Document { markdown, atoms } = rich::prepare(text, dark);
     let count = atoms.len();
     if count == 0 {
-        return (markdown, markdown_extensions(), count);
+        return (markdown, markdown_extensions(), 0, 0);
     }
     let assets = Arc::new(
         atoms
@@ -597,10 +632,11 @@ pub(super) fn prepare_markdown(text: &str, dark: bool) -> (String, MarkdownExten
             })
             .collect::<Vec<_>>(),
     );
+    let bytes = assets.iter().map(Picture::bytes).sum();
     let extensions = markdown_extensions()
         .plugin(RichInline(assets.clone()))
         .plugin(RichBlock(assets));
-    (markdown, extensions, count)
+    (markdown, extensions, count, bytes)
 }
 
 fn escape_markdown(text: &str) -> String {
@@ -652,9 +688,13 @@ struct Picture {
 }
 
 impl Picture {
+    fn bytes(&self) -> usize {
+        self.data.as_bytes(0).map_or(0, <[u8]>::len)
+    }
+
     fn from_pixels(label: SharedString, mut rgba: image::RgbaImage, scale: f32) -> Self {
         let (width, height) = rgba.dimensions();
-        for color in rgba.chunks_exact_mut(4) {
+        for color in rgba.as_chunks_mut::<4>().0 {
             color.swap(0, 2);
         }
         let data = Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
