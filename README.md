@@ -13,7 +13,7 @@ pnpm run dev
 pnpm run test
 ```
 
-The packaging scripts produce a portable Windows x64 ZIP or an architecture-specific macOS app ZIP. The test suite uses an offscreen desktop and local fixtures. [Build and packaging instructions](docs/en/DEVELOPMENT.md)
+`pnpm run package` produces a portable Windows x64 ZIP or an architecture-specific macOS app ZIP. The test suite uses an offscreen desktop and local fixtures. [Build and packaging instructions](docs/en/DEVELOPMENT.md)
 
 The Windows executable requires the x64 Visual C++ v14 Redistributable. [Microsoft download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
 

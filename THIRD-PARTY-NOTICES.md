@@ -11,4 +11,4 @@ ChatQuay’s original application code is available under the [MIT License](LICE
 - The SQLite engine is in the public domain. macOS Keychain and Windows Credential Manager are operating-system services. [SQLite copyright](https://www.sqlite.org/copyright.html)
 - pnpm, used for developer commands, is distributed under the MIT License. [pnpm license](https://github.com/pnpm/pnpm/blob/main/LICENSE)
 
-Cargo.lock records the exact dependency versions. The package scripts include `dependency-licenses.html` generated against the locked Windows and macOS dependency graph, along with the licenses for the bundled fonts and icons.
+Cargo.lock records the exact dependency versions. The ZIP packages include `dependency-licenses.html` generated against the locked Windows and macOS dependency graph, along with the licenses for the bundled fonts and icons.

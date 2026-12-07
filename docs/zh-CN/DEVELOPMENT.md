@@ -17,13 +17,13 @@ pnpm run build
 
 ## Windows 和 macOS 打包
 
-先用 `cargo install cargo-about --version 0.9.3 --locked --features cli` 安装许可证生成器，再从仓库根目录运行平台脚本。
+先用 `cargo install cargo-about --version 0.9.3 --locked --features cli` 安装许可证生成器，再从仓库根目录运行 `pnpm run package`。打包目标由当前 Rust 工具链的主机架构决定。Windows 使用系统 `tar.exe` 生成 ZIP。
 
-| 平台 | 命令 | 产物 |
-| --- | --- | --- |
-| Windows x64，PowerShell 7 | `pwsh -File scripts/package-windows.ps1` | `dist/ChatQuay-win-x64.zip` |
-| macOS，Apple Silicon | `bash scripts/package-macos.sh` | `dist/ChatQuay-mac-arm64.zip` |
-| macOS，Intel | `bash scripts/package-macos.sh` | `dist/ChatQuay-mac-x86_64.zip` |
+| 平台 | 产物 |
+| --- | --- |
+| Windows x64 | `dist/ChatQuay-win-x64.zip` |
+| macOS，Apple Silicon | `dist/ChatQuay-mac-arm64.zip` |
+| macOS，Intel | `dist/ChatQuay-mac-x86_64.zip` |
 
 脚本构建发布版程序，暂存图标和许可证，并运行 `--smoke-test`。测试使用临时 SQLite 工作区和回环 HTTP 服务验证模型发现、流式回复、公式及 Mermaid 离线渲染。macOS 包使用临时签名。公开分发 macOS 应用时需使用 Developer ID 签名并完成公证。Windows 包包含免安装程序和许可证声明。
 

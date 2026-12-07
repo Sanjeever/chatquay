@@ -17,13 +17,13 @@ Use `pnpm run fmt` to apply Rust formatting.
 
 ## Windows and macOS packages
 
-Install the pinned license generator once with `cargo install cargo-about --version 0.9.3 --locked --features cli`. Run the platform script from the repository root.
+Install the pinned license generator once with `cargo install cargo-about --version 0.9.3 --locked --features cli`. Run `pnpm run package` from the repository root. Packaging uses the installed Rust toolchain’s host architecture. Windows uses the system `tar.exe` to create the ZIP.
 
-| Platform | Command | Package |
-| --- | --- | --- |
-| Windows x64, PowerShell 7 | `pwsh -File scripts/package-windows.ps1` | `dist/ChatQuay-win-x64.zip` |
-| macOS, Apple Silicon | `bash scripts/package-macos.sh` | `dist/ChatQuay-mac-arm64.zip` |
-| macOS, Intel | `bash scripts/package-macos.sh` | `dist/ChatQuay-mac-x86_64.zip` |
+| Platform | Package |
+| --- | --- |
+| Windows x64 | `dist/ChatQuay-win-x64.zip` |
+| macOS, Apple Silicon | `dist/ChatQuay-mac-arm64.zip` |
+| macOS, Intel | `dist/ChatQuay-mac-x86_64.zip` |
 
 Packaging builds the release binary, stages the icon and license notices, and invokes `--smoke-test` with a disposable SQLite profile and loopback HTTP service. It verifies model discovery, streamed replies, and offline formula and Mermaid rendering. The macOS package is ad-hoc signed. Public macOS distribution requires Developer ID signing and notarization. The Windows package contains a portable executable and notices.
 
