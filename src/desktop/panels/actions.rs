@@ -104,10 +104,9 @@ impl Desktop {
         if matches!(
             action,
             ConversationAction::Move | ConversationAction::Summary | ConversationAction::Delete
-        ) {
-            if self.chat_busy(&Some(chat.id.clone())) {
-                return;
-            }
+        ) && self.chat_busy(&Some(chat.id.clone()))
+        {
+            return;
         }
         match action {
             ConversationAction::Pin => self.pin(chat, window, cx),

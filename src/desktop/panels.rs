@@ -1840,16 +1840,17 @@ impl Desktop {
             .when_some(foot, |col, foot| col.child(foot));
         if attached_to_composer {
             let height = window.viewport_size().height;
+            let rem = window.rem_size();
             let available = if self.chat_request.is_none() {
-                height * 0.5 - px(80.)
+                height * 0.5 - rems(5.).to_pixels(rem)
             } else {
-                height - px(215.)
+                height - rems(13.5).to_pixels(rem)
             };
             return Some(
                 panel
                     .debug_selector(|| "composer-popover".into())
                     .w_full()
-                    .max_h(available.clamp(px(122.), px(400.)))
+                    .max_h(available.clamp(rems(8.).to_pixels(rem), rems(25.).to_pixels(rem)))
                     .rounded(theme.radius_lg)
                     .border_1()
                     .border_color(theme.border)

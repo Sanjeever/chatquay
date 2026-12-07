@@ -309,7 +309,6 @@ impl Desktop {
                         provider.name.clone(),
                         metadata,
                         true,
-                        &theme,
                         cx.listener(move |this, _, window, cx| {
                             this.open_provider(Some(profile.clone()), window, cx)
                         }),
@@ -332,7 +331,6 @@ impl Desktop {
                             .map(|model| model.name.clone())
                             .unwrap_or_default(),
                         false,
-                        &theme,
                         cx.listener(move |this, _, window, cx| {
                             this.open_assistant(Some(profile.clone()), window, cx)
                         }),
@@ -366,10 +364,10 @@ impl Desktop {
         name: String,
         metadata: String,
         providers: bool,
-        theme: &gpui_kit::component::Theme,
         edit: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
+        let theme = cx.theme();
         hrow()
             .id(SharedString::from(id.clone()))
             .py_2()

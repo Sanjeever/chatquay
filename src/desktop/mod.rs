@@ -1321,6 +1321,7 @@ impl Desktop {
                                     Button::new("open")
                                         .small()
                                         .ghost()
+                                        .selected(selected)
                                         .accessibility_label(title.clone())
                                         .flex_1()
                                         .min_w_0()
@@ -1709,8 +1710,11 @@ impl Desktop {
                         |col| {
                             col.child(
                                 hrow()
+                                    .id("draft-attachments")
                                     .flex_wrap()
                                     .gap_1()
+                                    .max_h(rems(5.))
+                                    .overflow_y_scroll()
                                     .children(self.draft.retained.iter().map(|(index, name)| {
                                         let index = *index;
                                         button(("retained", index), format!("{name} ×"))
