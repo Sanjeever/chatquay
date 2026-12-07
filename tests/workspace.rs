@@ -605,6 +605,87 @@ async fn project_material_only_reaches_the_project_conversation() {
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn context_summary_replaces_the_prompt_prefix_and_preserves_the_timeline() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let body = String::from_utf8(request(&mut socket).await).unwrap();
+        assert!(body.contains("\"stream\":false") && body.contains("original answer"));
+        assert!(!body.contains("follow-up question"));
+        let reply = r#"{"choices":[{"message":{"content":"condensed facts"}}]}"#;
+        socket.write_all(format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+            reply.len()
+        ).as_bytes()).await.unwrap();
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let body = String::from_utf8(request(&mut socket).await).unwrap();
+        assert!(body.contains("condensed facts") && body.contains("follow-up question"));
+        assert!(!body.contains("original answer"));
+        socket.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"Done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n").await.unwrap();
+    });
+    let (_dir, path, mut store, provider, model) = fixture(url);
+    let chat = store
+        .prepare(
+            None,
+            model.clone(),
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("original question".into())]),
+        )
+        .unwrap()
+        .chat;
+    store
+        .append_answer(
+            &chat.id,
+            vec![Part::Text("original answer".into())],
+            Usage::default(),
+            ReplySource {
+                provider: provider.name,
+                model: model.name.clone(),
+            },
+        )
+        .unwrap();
+    let next = store
+        .prepare(
+            Some(&chat.id),
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("follow-up question".into())]),
+        )
+        .unwrap();
+    timeout(Duration::from_secs(10), async {
+        let summary = chatquay::generation::summarize_context(
+            path.clone(),
+            chat.clone(),
+            2,
+            false,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            (summary.through, summary.text.as_str()),
+            (2, "condensed facts")
+        );
+        let reply = chatquay::generation::start(&tokio::runtime::Handle::current(), path, &next);
+        let result = reply.task.await.unwrap().unwrap();
+        assert!(result.issue.is_none());
+        task.await.unwrap();
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        store.message(&chat.id, 2).unwrap().text(),
+        "original answer"
+    );
+    assert_eq!(store.message(&chat.id, 4).unwrap().text(), "Done");
+    store.truncate_after(&chat.id, 1).unwrap();
+    assert!(store.context_summary(&chat).unwrap().is_none());
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stopping_one_live_conversation_leaves_the_other_running() {
     let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", server.local_addr().unwrap());

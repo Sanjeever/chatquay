@@ -5,6 +5,7 @@ mod i18n;
 mod panels;
 mod projects;
 mod smoke;
+mod summary;
 #[cfg(all(test, feature = "desktop-test"))]
 mod tests;
 mod theme;
@@ -126,6 +127,7 @@ pub(super) struct Desktop {
     live: HashMap<Id, Live>,
     epoch: u64,
     title_jobs: HashMap<Id, CancellationToken>,
+    summary_jobs: HashMap<Id, CancellationToken>,
 }
 
 impl Desktop {
@@ -184,6 +186,9 @@ impl Desktop {
                 for live in this.live.values_mut() {
                     live.stopping = true;
                     live.stop.cancel();
+                }
+                for job in this.summary_jobs.values() {
+                    job.cancel();
                 }
                 cx.notify();
                 this.is_idle()
@@ -260,6 +265,7 @@ impl Desktop {
             live: HashMap::new(),
             epoch: 0,
             title_jobs: HashMap::new(),
+            summary_jobs: HashMap::new(),
         }
     }
 

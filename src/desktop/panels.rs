@@ -1,4 +1,4 @@
-use chatquay::store::{Hit, PAGE};
+use chatquay::store::{ContextSummary, Hit, PAGE};
 use gpui_kit::component::input::{Input, InputState};
 
 use super::projects::{ProjectForm, ProjectView};
@@ -23,6 +23,11 @@ pub(super) enum Panel {
     Project(ProjectView),
     EditProject(ProjectForm),
     MoveToProject(Id),
+    SummaryLoading(Id),
+    ContextSummary {
+        chat: Chat,
+        summary: Option<ContextSummary>,
+    },
     WorkspaceFiles {
         pending: bool,
         saved: Option<PathBuf>,
@@ -1691,6 +1696,7 @@ impl Desktop {
                 let remove = chat.id.clone();
                 let export = chat.clone();
                 let project_chat = chat.id.clone();
+                let summary_chat = chat.clone();
                 let busy = self.chat_busy(&Some(chat.id.clone()));
                 vcol()
                     .items_start()
@@ -1729,6 +1735,13 @@ impl Desktop {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.panel = Some(Panel::MoveToProject(project_chat.clone()));
                                 cx.notify();
+                            })),
+                    )
+                    .child(
+                        button("context-summary", self.t("Context summary", "上下文摘要"))
+                            .disabled(busy)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_context_summary(summary_chat.clone(), window, cx);
                             })),
                     )
                     .child(
@@ -1791,6 +1804,18 @@ impl Desktop {
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
                                     this.open_model_picker(Some(seq), window, cx);
+                                },
+                            )),
+                        )
+                        .child(
+                            button(
+                                "summarize-through",
+                                self.t("Summarize through this reply", "摘要截至此回复的内容"),
+                            )
+                            .disabled(!editable)
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.summarize_through(seq, window, cx);
                                 },
                             )),
                         )
@@ -1961,6 +1986,48 @@ impl Desktop {
             Panel::WorkspaceFiles { pending, saved } => {
                 title = Some(self.t("Workspace files", "工作区文件"));
                 self.workspace_files(*pending, saved.as_ref(), cx)
+            }
+            Panel::SummaryLoading(id) => {
+                title = Some(self.t("Context summary", "上下文摘要"));
+                vcol()
+                    .gap_2()
+                    .child(if self.summary_jobs.contains_key(id) {
+                        self.t("Generating summary…", "正在生成摘要…")
+                    } else {
+                        self.t("Loading…", "正在加载…")
+                    })
+                    .when_some(self.summary_jobs.get(id), |col, stop| {
+                        let stop = stop.clone();
+                        col.child(button("stop-summary", self.t("Stop", "停止")).on_click(
+                            move |_, _, cx| {
+                                stop.cancel();
+                                cx.refresh_windows();
+                            },
+                        ))
+                    })
+                    .into_any_element()
+            }
+            Panel::ContextSummary { chat, summary } => {
+                title = Some(self.t("Context summary", "上下文摘要"));
+                if let Some(summary) = summary {
+                    let chat = chat.clone();
+                    vcol()
+                        .gap_2()
+                        .items_start()
+                        .child(div().whitespace_normal().child(summary.text.clone()))
+                        .child(
+                            button("remove-summary", self.t("Remove summary", "移除摘要"))
+                                .disabled(self.chat_busy(&Some(chat.id.clone())))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.clear_context_summary(chat.clone(), window, cx);
+                                })),
+                        )
+                        .into_any_element()
+                } else {
+                    div()
+                        .child(self.t("No context summary", "暂无上下文摘要"))
+                        .into_any_element()
+                }
             }
             Panel::Confirm(action) => {
                 let label = match action {

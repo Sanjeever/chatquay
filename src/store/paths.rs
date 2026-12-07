@@ -117,11 +117,20 @@ pub(super) fn branch(db: &Connection, chat: &str, origin: i64, before: i64) -> R
          WHERE chat=?1 AND path=?2 AND seq<?4",
         params![chat, origin, path, before],
     )?;
+    db.execute(
+        "INSERT INTO context_summaries SELECT chat,?3,through,text FROM context_summaries
+         WHERE chat=?1 AND path=?2 AND through<?4",
+        params![chat, origin, path, before],
+    )?;
     set_active(db, chat, path)?;
     Ok(path)
 }
 
 pub(super) fn truncate(db: &Connection, chat: &str, path: i64, through: i64) -> Result<()> {
+    db.execute(
+        "DELETE FROM context_summaries WHERE chat=?1 AND path=?2 AND through>?3",
+        params![chat, path, through],
+    )?;
     db.execute(
         "DELETE FROM path_messages WHERE chat=?1 AND path=?2 AND seq>?3",
         params![chat, path, through],

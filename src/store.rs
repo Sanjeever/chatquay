@@ -10,12 +10,14 @@ mod backup;
 mod drafts;
 mod paths;
 mod projects;
+mod summaries;
 
 pub use drafts::{StoredAttachment, StoredDraft};
 pub use projects::{Project, ProjectEntry, ProjectFile};
+pub use summaries::ContextSummary;
 
 pub const PAGE: usize = 32;
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 pub struct Store(Connection);
 
@@ -139,6 +141,9 @@ impl Store {
             }
             if current < 6 {
                 tx.execute_batch(projects::MIGRATE)?;
+            }
+            if current < 7 {
+                tx.execute_batch(summaries::MIGRATE)?;
             }
             tx.commit()?;
         }
@@ -340,6 +345,11 @@ impl Store {
         tx.execute(
             "INSERT INTO path_messages SELECT chat,1,seq,seq FROM message_nodes WHERE chat=?1",
             [&chat.id],
+        )?;
+        tx.execute(
+            "INSERT INTO context_summaries SELECT ?3,1,through,text FROM context_summaries
+             WHERE chat=?1 AND path=?2 AND through<=?4",
+            params![source, original.path, chat.id, through],
         )?;
         tx.commit()?;
         Ok(chat)

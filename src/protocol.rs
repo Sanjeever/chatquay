@@ -114,6 +114,15 @@ impl Sse {
 }
 
 pub fn history(store: &Store, chat: &Chat, api: Api) -> Result<Vec<Value>> {
+    history_after(store, chat, api, 0)
+}
+
+pub(crate) fn history_after(
+    store: &Store,
+    chat: &Chat,
+    api: Api,
+    through: i64,
+) -> Result<Vec<Value>> {
     let prompt = &chat.assistant.prompt;
     let mut remaining =
         i64::from(chat.assistant.context_limit.unwrap_or(32_000)) * 4 - prompt.len() as i64;
@@ -125,6 +134,9 @@ pub fn history(store: &Store, chat: &Chat, api: Api) -> Result<Vec<Value>> {
             break;
         }
         for message in page.into_iter().rev() {
+            if message.seq <= through {
+                break 'history;
+            }
             before = message.seq;
             let role = if message.role == Role::User {
                 "user"
