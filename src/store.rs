@@ -10,6 +10,7 @@ mod backup;
 mod drafts;
 mod paths;
 mod projects;
+mod search;
 mod summaries;
 
 pub use drafts::{StoredAttachment, StoredDraft};
@@ -17,7 +18,7 @@ pub use projects::{Project, ProjectEntry, ProjectFile};
 pub use summaries::ContextSummary;
 
 pub const PAGE: usize = 32;
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 
 pub struct Store(Connection);
 
@@ -174,6 +175,9 @@ impl Store {
                     "ALTER TABLE chats ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
                     PRAGMA user_version=8;",
                 )?;
+            }
+            if current < 9 {
+                tx.execute_batch(search::MIGRATE)?;
             }
             tx.commit()?;
         }
@@ -722,31 +726,6 @@ impl Store {
             }
         }
         Ok(messages)
-    }
-
-    pub fn search(&self, term: &str, offset: usize) -> Result<Vec<Hit>> {
-        let term = term.trim();
-        if term.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut stmt = self.0.prepare_cached(
-            "SELECT id,title,seq,excerpt FROM (
-                SELECT id,title,NULL AS seq,'' AS excerpt,pinned,updated FROM chats WHERE instr(lower(title),lower(?1))>0
-                UNION ALL
-                SELECT c.id,c.title,m.seq,substr(m.body,max(1,instr(lower(m.body),lower(?1))-32),120),c.pinned,c.updated
-                FROM messages m JOIN chats c ON c.id=m.chat WHERE instr(lower(m.body),lower(?1))>0
-            ) ORDER BY pinned DESC,updated DESC,id DESC,seq DESC LIMIT 64 OFFSET ?2"
-        )?;
-        Ok(stmt
-            .query_map(params![term, offset], |r| {
-                Ok(Hit {
-                    chat: r.get(0)?,
-                    title: r.get(1)?,
-                    seq: r.get(2)?,
-                    excerpt: r.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn export(&self, chat: &str, mut out: impl Write) -> Result<()> {

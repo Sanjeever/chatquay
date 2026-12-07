@@ -375,6 +375,68 @@ fn backup_restores_an_independent_workspace_with_project_material_and_drafts() {
 }
 
 #[test]
+fn indexed_search_treats_punctuation_literally_and_tracks_active_paths() {
+    let (_dir, _, mut store, provider, model) = fixture("http://127.0.0.1/v1".into());
+    let chat = store
+        .prepare(
+            None,
+            model.clone(),
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    let source = ReplySource {
+        provider: provider.name,
+        model: model.name.clone(),
+    };
+    store
+        .append_answer(
+            &chat.id,
+            vec![Part::Text(
+                "边界检索 with \"Quoted OR text\" and suffix".into(),
+            )],
+            Usage::default(),
+            source.clone(),
+        )
+        .unwrap();
+    for term in ["边界", "边界检索", "\"quoted OR text\""] {
+        let hits = store.search(term, 0).unwrap();
+        assert_eq!(hits[0].seq, Some(2));
+        assert!(hits[0].excerpt.contains("边界检索"));
+    }
+    let branch = store
+        .prepare(
+            Some(&chat.id),
+            model,
+            Assistant::default(),
+            Turn::Regenerate {
+                seq: 2,
+                model: None,
+            },
+        )
+        .unwrap()
+        .chat;
+    store
+        .append_answer_on(
+            &chat.id,
+            branch.path,
+            vec![Part::Text("另外一种回答".into())],
+            Usage::default(),
+            source,
+        )
+        .unwrap();
+    assert!(store.search("边界检索", 0).unwrap().is_empty());
+    assert_eq!(store.search("另外一种", 0).unwrap()[0].seq, Some(2));
+    store.switch_path(&chat.id, chat.path).unwrap();
+    assert_eq!(store.search("边界检索", 0).unwrap()[0].seq, Some(2));
+    store.truncate_after(&chat.id, 1).unwrap();
+    assert!(store.search("边界检索", 0).unwrap().is_empty());
+    store.delete(&chat.id).unwrap();
+    assert!(store.search("另外一种", 0).unwrap().is_empty());
+}
+
+#[test]
 fn sse_frames_and_tool_replay_across_protocols() {
     let mut sse = Sse::default();
     let mut events = Vec::new();
