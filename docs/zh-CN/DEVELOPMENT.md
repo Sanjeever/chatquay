@@ -21,6 +21,8 @@ cargo build --locked --release --bin chatquay
 
 脚本构建发布版程序，暂存图标和许可证，并运行 `--smoke-test`，验证使用临时 SQLite 工作区。macOS 包使用临时签名。公开分发 macOS 应用时需使用 Developer ID 签名并完成公证。Windows 包包含免安装程序和许可证声明。
 
+Windows 程序动态加载 Microsoft v14 运行库。在干净的 Windows 系统启动前，需安装 x64 Visual C++ Redistributable。[Microsoft 下载](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)
+
 ## 验证
 
 - `cargo test --locked --no-default-features` 运行核心测试。回环服务覆盖跨读边界的 UTF-8、流式合批、协议工具回传及取消后保存正文。SQLite 测试构造 2,048 条消息，验证分页、搜索、分支和导出。

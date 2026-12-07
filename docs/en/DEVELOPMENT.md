@@ -21,6 +21,8 @@ Install the pinned license generator once with `cargo install cargo-about --vers
 
 Packaging builds the release binary, stages the icon and license notices, and invokes `--smoke-test` with a disposable SQLite profile. The macOS package is ad-hoc signed. Public macOS distribution requires Developer ID signing and notarization. The Windows package contains a portable executable and notices.
 
+The Windows build dynamically loads Microsoft's v14 runtime. Install the x64 Visual C++ Redistributable on a clean Windows system before launching the package. [Microsoft download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
 ## Verification
 
 - `cargo test --locked --no-default-features` runs the portable core tests. Loopback fixtures exercise split UTF-8, streaming batches, protocol tool replay and cancellation with persisted text. The SQLite fixture seeds 2,048 messages and verifies paging, search, branching and export.

@@ -15,6 +15,8 @@ cargo test --locked --all-targets --features desktop-test
 
 The packaging scripts produce a portable Windows x64 ZIP or an architecture-specific macOS app ZIP. The test suite uses an offscreen desktop and local fixtures. [Build and packaging instructions](docs/en/DEVELOPMENT.md)
 
+The Windows executable requires the x64 Visual C++ v14 Redistributable. [Microsoft download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
 ## Chat
 
 1. Write a message and select **Add provider**. Choose Chat Completions, Responses or Messages. Enter the HTTP(S) base URL or full endpoint, model IDs and an optional API key. **Discover models** can populate the list from the provider.

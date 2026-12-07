@@ -15,6 +15,8 @@ cargo test --locked --all-targets --features desktop-test
 
 打包脚本生成免安装的 Windows x64 ZIP，或按架构生成 macOS 应用 ZIP。测试使用离屏界面和本地测试数据。[构建和打包说明](docs/zh-CN/DEVELOPMENT.md)
 
+Windows 程序需要 x64 Visual C++ v14 Redistributable。[Microsoft 下载](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)
+
 ## 聊天
 
 1. 输入消息后选择**添加服务商**。选择 Chat Completions、Responses 或 Messages，填写 HTTP(S) 基础地址或完整端点、模型 ID 和可选 API 密钥。可通过**发现模型**从服务商获取模型列表。
