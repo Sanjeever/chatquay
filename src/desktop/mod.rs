@@ -118,6 +118,8 @@ pub(super) struct Desktop {
     history: History,
     locations: HashMap<Id, Location>,
     panel: Option<Panel>,
+    settings_focus: FocusHandle,
+    settings_return_focus: Option<FocusHandle>,
     details_return_focus: Option<FocusHandle>,
     issue: Option<String>,
     replies: HashMap<Id, String>,
@@ -257,6 +259,8 @@ impl Desktop {
             history,
             locations: HashMap::new(),
             panel: None,
+            settings_focus: cx.focus_handle(),
+            settings_return_focus: None,
             details_return_focus: None,
             issue: None,
             replies: HashMap::new(),
@@ -468,6 +472,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.panel = None;
+        self.settings_return_focus = None;
         self.details_return_focus = None;
         self.sidebar_overlay = false;
         self.issue = None;
@@ -1431,11 +1436,9 @@ impl Desktop {
                         )
                         .flex_1()
                         .tooltip_with_action(self.t("Settings", "设置"), &OpenSettings, None)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.sidebar_overlay = false;
-                            this.panel = Some(Panel::Settings);
-                            cx.notify();
-                        })),
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_settings(window, cx)),
+                        ),
                     ),
             )
     }
@@ -1797,9 +1800,8 @@ impl Render for Desktop {
             .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
                 this.toggle_sidebar(window, cx);
             }))
-            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
-                this.panel = Some(Panel::Settings);
-                cx.notify();
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.open_settings(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ClosePanel, window, cx| {
                 if this.panel.is_some() {

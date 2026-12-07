@@ -188,8 +188,13 @@ fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update(|_, cx| {
             assert!(view.read(cx).zh());
-            assert!(view.read(cx).panel.is_none());
+            assert!(matches!(
+                view.read(cx).panel,
+                Some(super::Panel::Preferences(_))
+            ));
         });
+        cx.simulate_keystrokes("escape");
+        cx.update(|_, cx| assert!(view.read(cx).panel.is_none()));
     });
     with_desktop(cx, path, |view, cx| {
         cx.update(|_, cx| assert!(view.read(cx).zh()));
@@ -720,6 +725,8 @@ fn add_provider_is_editable_from_composer_and_settings(cx: &mut TestAppContext) 
         let save = cx.debug_bounds("panel-save").unwrap().center();
         cx.simulate_click(save, Modifiers::none());
         cx.run_until_parked();
+        assert!(cx.debug_bounds("settings-add-provider").is_some());
+        cx.simulate_keystrokes("escape");
         cx.update(|_, cx| assert!(view.read(cx).panel.is_none()));
         let workspace = Store::open(&path).unwrap().workspace().unwrap();
         assert_eq!(workspace.providers.len(), 1);

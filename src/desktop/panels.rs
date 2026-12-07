@@ -1,12 +1,18 @@
+mod settings;
+
 use chatquay::store::{ContextSummary, Hit, PAGE};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{
+    checkbox::Checkbox,
+    input::{Input, InputState},
+};
 
 use super::projects::{ProjectForm, ProjectView};
 use super::*;
+use settings::SettingsPage;
 
 pub(super) enum Panel {
     Search(SearchPanel),
-    Settings,
+    Settings(SettingsPage),
     Models(ModelPicker),
     Tools(ChatOptions),
     Assistants,
@@ -60,8 +66,15 @@ pub(super) struct ModelPicker {
 pub(super) struct ProviderForm {
     provider: Provider,
     fields: Fields,
-    pending: bool,
+    operation: Option<ProviderOperation>,
     remove_key: bool,
+    in_settings: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProviderOperation {
+    Save,
+    Discover,
 }
 
 pub(super) struct AssistantForm {
@@ -204,6 +217,17 @@ impl Desktop {
     pub(super) fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(panel) = self.panel.take() {
             self.issue = None;
+            if let Some(page) = panel.settings_page() {
+                if matches!(
+                    panel,
+                    Panel::Provider(_) | Panel::Assistant(_) | Panel::Confirm(_)
+                ) {
+                    self.navigate_settings(page, window, cx);
+                } else {
+                    self.leave_settings(window, cx);
+                }
+                return;
+            }
             let focus = self.details_return_focus.take();
             if matches!(panel, Panel::Details(_))
                 && let Some(focus) = focus
@@ -387,7 +411,7 @@ impl Desktop {
                 settings.reduce_motion = !settings.reduce_motion;
                 self.update_settings(settings, String::new(), false, window, cx);
             }
-            Command::Settings => self.panel = Some(Panel::Settings),
+            Command::Settings => self.open_settings(window, cx),
             Command::Rename => {
                 if let Some(chat) = self.selected.clone() {
                     self.open_rename(chat, window, cx);
@@ -548,6 +572,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.issue = None;
+        let in_settings = self.panel.as_ref().and_then(Panel::settings_page).is_some();
         let provider = existing.unwrap_or_else(|| Provider {
             id: id(),
             name: String::new(),
@@ -568,8 +593,9 @@ impl Desktop {
         self.panel = Some(Panel::Provider(ProviderForm {
             provider,
             fields,
-            pending: false,
+            operation: None,
             remove_key: false,
+            in_settings,
         }));
         cx.notify();
     }
@@ -592,11 +618,15 @@ impl Desktop {
         let Some(Panel::Provider(form)) = &mut self.panel else {
             return;
         };
+        if form.operation.is_some() {
+            return;
+        }
         let (mut provider, key) = Self::provider_draft(form, cx);
         let remove_key = form.remove_key;
         let id = provider.id.clone();
         let select_model = self.chat_request.is_none() && self.model.is_none();
-        form.pending = true;
+        let editor = form.fields.inputs[0].1.clone();
+        form.operation = Some(ProviderOperation::Save);
         self.issue = None;
         self.db(
             window,
@@ -615,8 +645,7 @@ impl Desktop {
                 Ok((provider, db.workspace()?))
             },
             move |this, result, window, cx| {
-                let visible =
-                    matches!(&this.panel,Some(Panel::Provider(form)) if form.provider.id == id);
+                let visible = matches!(&this.panel, Some(Panel::Provider(form)) if form.fields.inputs[0].1 == editor);
                 match result {
                     Ok((provider, workspace)) => {
                         this.workspace = workspace;
@@ -638,9 +667,9 @@ impl Desktop {
                         if let Some(Panel::Provider(form)) = &mut this.panel
                             && visible
                         {
-                            form.pending = false;
+                            form.operation = None;
+                            this.issue = Some(error.to_string());
                         }
-                        this.issue = Some(error.to_string());
                     }
                 }
             },
@@ -651,10 +680,13 @@ impl Desktop {
         let Some(Panel::Provider(form)) = &mut self.panel else {
             return;
         };
+        if form.operation.is_some() {
+            return;
+        }
         let (provider, key) = Self::provider_draft(form, cx);
         let remove_key = form.remove_key;
-        let id = provider.id.clone();
-        form.pending = true;
+        let editor = form.fields.inputs[0].1.clone();
+        form.operation = Some(ProviderOperation::Discover);
         self.issue = None;
         let task = self.runtime.spawn(async move {
             let key = if key.is_empty() && !remove_key {
@@ -671,10 +703,10 @@ impl Desktop {
                 let Some(Panel::Provider(form)) = &mut this.panel else {
                     return;
                 };
-                if form.provider.id != id {
+                if form.fields.inputs[0].1 != editor {
                     return;
                 }
-                form.pending = false;
+                form.operation = None;
                 match result {
                     Ok(models) => {
                         let current = form.fields.value("models", cx);
@@ -762,21 +794,30 @@ impl Desktop {
             }
         };
         form.pending = true;
+        let id = assistant.id.clone();
         self.issue = None;
         self.db(
             window,
             cx,
             move |db| db.save_assistant(&assistant),
-            |this, result, window, cx| match result {
-                Ok(()) => {
-                    this.panel = Some(Panel::Settings);
-                    this.refresh(window, cx);
-                }
-                Err(error) => {
-                    if let Some(Panel::Assistant(form)) = &mut this.panel {
-                        form.pending = false;
+            move |this, result, window, cx| {
+                let visible =
+                    matches!(&this.panel, Some(Panel::Assistant(form)) if form.assistant.id == id);
+                match result {
+                    Ok(()) => {
+                        if visible {
+                            this.navigate_settings(SettingsPage::Assistants, window, cx);
+                        }
+                        this.refresh(window, cx);
                     }
-                    this.issue = Some(error.to_string());
+                    Err(error) => {
+                        if let Some(Panel::Assistant(form)) = &mut this.panel
+                            && visible
+                        {
+                            form.pending = false;
+                            this.issue = Some(error.to_string());
+                        }
+                    }
                 }
             },
         );
@@ -871,7 +912,7 @@ impl Desktop {
                     this.workspace.settings = settings;
                     this.apply_preferences(window, cx);
                     if close && matches!(this.panel, Some(Panel::Preferences(_))) {
-                        this.close_panel(window, cx);
+                        this.open_preferences(window, cx);
                     }
                 }
                 Err(error) => {
@@ -1028,9 +1069,17 @@ impl Desktop {
         );
     }
 
-    fn confirm(&mut self, action: Confirm, window: &Window, cx: &mut Context<Self>) {
+    fn confirm(&mut self, action: Confirm, window: &mut Window, cx: &mut Context<Self>) {
         let done = action.clone();
-        self.panel = None;
+        self.panel = match action {
+            Confirm::Profile(true, _) => Some(Panel::Settings(SettingsPage::Providers)),
+            Confirm::Profile(false, _) => Some(Panel::Settings(SettingsPage::Assistants)),
+            _ => None,
+        };
+        if self.panel.is_some() {
+            self.settings_focus.focus(window, cx);
+        }
+        self.issue = None;
         self.db(
             window,
             cx,
@@ -1089,6 +1138,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let panel = self.panel.as_ref()?;
+        let settings_page = panel.settings_page();
         let is_details = matches!(panel, Panel::Details(_));
         let attached_to_composer = matches!(panel, Panel::Models(_) | Panel::Tools(_));
         let theme = cx.theme().clone();
@@ -1201,118 +1251,9 @@ impl Desktop {
                     .child(list)
                     .into_any_element()
             }
-            Panel::Settings => {
-                title = Some(self.t("Settings", "设置"));
-                foot = Some(
-                    hrow()
-                        .justify_between()
-                        .child(
-                            button("workspace-files", self.t("Workspace files", "工作区文件"))
-                                .disabled(self.path.is_none())
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.panel = Some(Panel::WorkspaceFiles {
-                                        pending: false,
-                                        saved: None,
-                                    });
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            button("preferences", self.t("Preferences", "偏好设置"))
-                                .debug_selector(|| "settings-preferences".into())
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.open_preferences(window, cx)
-                                })),
-                        ),
-                );
-                vcol()
-                    .gap_3()
-                    .child(
-                        hrow()
-                            .justify_between()
-                            .child(div().font_semibold().child(self.t("Providers", "服务商")))
-                            .child(
-                                button("add-provider", self.t("Add provider", "添加服务商"))
-                                    .debug_selector(|| "settings-add-provider".into())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_provider(None, window, cx)
-                                    })),
-                            ),
-                    )
-                    .children(self.workspace.providers.iter().map(|provider| {
-                        let edit = provider.clone();
-                        let id = provider.id.clone();
-                        hrow()
-                            .justify_between()
-                            .child(
-                                option_row(
-                                    SharedString::from(id.clone()),
-                                    provider.name.clone(),
-                                    false,
-                                    &theme,
-                                )
-                                .flex_1()
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.open_provider(Some(edit.clone()), window, cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                button("delete-provider", self.t("Delete", "删除")).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.panel = Some(Panel::Confirm(Confirm::Profile(
-                                            true,
-                                            id.clone(),
-                                        )));
-                                        cx.notify();
-                                    }),
-                                ),
-                            )
-                    }))
-                    .child(
-                        hrow()
-                            .justify_between()
-                            .child(div().font_semibold().child(self.t("Assistants", "助手")))
-                            .child(
-                                button("add-assistant", self.t("Add assistant", "添加助手"))
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_assistant(None, window, cx)
-                                    })),
-                            ),
-                    )
-                    .children(self.workspace.assistants.iter().map(|assistant| {
-                        let edit = assistant.clone();
-                        let id = assistant.id.clone();
-                        hrow()
-                            .justify_between()
-                            .child(
-                                option_row(
-                                    SharedString::from(id.clone()),
-                                    assistant.name.clone(),
-                                    false,
-                                    &theme,
-                                )
-                                .flex_1()
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.open_assistant(Some(edit.clone()), window, cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                button("delete-assistant", self.t("Delete", "删除")).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.panel = Some(Panel::Confirm(Confirm::Profile(
-                                            false,
-                                            id.clone(),
-                                        )));
-                                        cx.notify();
-                                    }),
-                                ),
-                            )
-                    }))
-                    .into_any_element()
+            Panel::Settings(page) => {
+                title = Some(page.label(self.zh()));
+                self.settings_collection(*page, cx)
             }
             Panel::Tools(options) => {
                 title = Some(self.t("Conversation tools", "对话工具"));
@@ -1505,20 +1446,20 @@ impl Desktop {
                     .into_any_element()
             }
             Panel::Provider(form) => {
-                title = Some(self.t("Provider", "服务商"));
+                let pending = form.operation.is_some();
+                title = Some(if form.provider.name.is_empty() {
+                    self.t("Add provider", "添加服务商")
+                } else {
+                    self.t("Edit provider", "编辑服务商")
+                });
                 foot = Some(
-                    hrow()
-                        .justify_between()
-                        .child(
-                            button("discover", self.t("Discover models", "发现模型"))
-                                .disabled(form.pending)
-                                .on_click(
-                                    cx.listener(|this, _, window, cx| this.discover(window, cx)),
-                                ),
-                        )
-                        .child(save(self.t("Save", "保存"), form.pending).on_click(
-                            cx.listener(|this, _, window, cx| this.save_provider(window, cx)),
-                        )),
+                    hrow().justify_end().child(
+                        save(self.t("Save", "保存"), pending)
+                            .loading(form.operation == Some(ProviderOperation::Save))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.save_provider(window, cx)),
+                            ),
+                    ),
                 );
                 let protocols = [
                     (Api::Chat, "Chat Completions"),
@@ -1537,6 +1478,7 @@ impl Desktop {
                                 Button::new(label)
                                     .small()
                                     .selected(form.provider.api == api)
+                                    .disabled(pending)
                                     .label(label)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if let Some(Panel::Provider(form)) = &mut this.panel {
@@ -1551,31 +1493,57 @@ impl Desktop {
                         form.fields
                             .field("key", self.t("New API key", "新 API 密钥")),
                     )
-                    .child(
-                        toggle(
-                            "clear-key",
-                            self.t("Remove saved key", "移除已保存密钥"),
-                            form.remove_key,
+                    .when(!form.provider.name.is_empty(), |col| {
+                        col.child(
+                            Checkbox::new("clear-key")
+                                .label(self.t("Remove saved key", "移除已保存密钥"))
+                                .checked(form.remove_key)
+                                .disabled(pending)
+                                .on_change(cx.listener(|this, checked, _, cx| {
+                                    if let Some(Panel::Provider(form)) = &mut this.panel {
+                                        form.remove_key = *checked;
+                                        cx.notify();
+                                    }
+                                })),
                         )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(Panel::Provider(form)) = &mut this.panel {
-                                form.remove_key = !form.remove_key;
-                                cx.notify();
-                            }
-                        })),
+                    })
+                    .child(
+                        hrow()
+                            .justify_between()
+                            .border_t_1()
+                            .border_color(theme.border)
+                            .pt_2()
+                            .child(div().font_semibold().child(self.t("Models", "模型")))
+                            .child(
+                                Button::new("discover")
+                                    .small()
+                                    .outline()
+                                    .label(self.t("Discover models", "发现模型"))
+                                    .disabled(pending)
+                                    .loading(form.operation == Some(ProviderOperation::Discover))
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| {
+                                            this.discover(window, cx)
+                                        }),
+                                    ),
+                            ),
                     )
+                    .child(form.fields.field(
+                        "models",
+                        self.t("Model IDs, one per line", "模型 ID，每行一个"),
+                    ))
                     .child(
                         form.fields
-                            .field("effort", self.t("Reasoning effort", "推理强度")),
-                    )
-                    .child(
-                        form.fields
-                            .field("models", self.t("Models, one per line", "模型，每行一个")),
+                            .field("effort", self.t("Default reasoning effort", "默认推理强度")),
                     )
                     .into_any_element()
             }
             Panel::Assistant(form) => {
-                title = Some(self.t("Assistant", "助手"));
+                title = Some(if form.assistant.name.is_empty() {
+                    self.t("Add assistant", "添加助手")
+                } else {
+                    self.t("Edit assistant", "编辑助手")
+                });
                 foot = Some(hrow().justify_end().child(
                     save(self.t("Save", "保存"), form.pending).on_click(
                         cx.listener(|this, _, window, cx| this.save_assistant(window, cx)),
@@ -1645,7 +1613,7 @@ impl Desktop {
                     .into_any_element()
             }
             Panel::Preferences(form) => {
-                title = Some(self.t("Preferences", "偏好设置"));
+                title = Some(SettingsPage::Preferences.label(self.zh()));
                 foot = Some(hrow().justify_end().child(
                     save(self.t("Save", "保存"), form.pending).on_click(
                         cx.listener(|this, _, window, cx| this.save_preferences(window, cx)),
@@ -1653,6 +1621,7 @@ impl Desktop {
                 ));
                 vcol()
                     .gap_3()
+                    .child(div().font_semibold().child(self.t("Appearance", "外观")))
                     .child(field(
                         self.t("Language", "语言"),
                         hrow()
@@ -1708,6 +1677,14 @@ impl Desktop {
                                 cx.notify();
                             }
                         })),
+                    )
+                    .child(
+                        div()
+                            .border_t_1()
+                            .border_color(theme.border)
+                            .pt_3()
+                            .font_semibold()
+                            .child(self.t("Integrations", "集成")),
                     )
                     .child(field(
                         self.t("Web search", "网页搜索"),
@@ -2063,7 +2040,7 @@ impl Desktop {
                 self.project_picker(Some(chat), cx)
             }
             Panel::WorkspaceFiles { pending, saved } => {
-                title = Some(self.t("Workspace files", "工作区文件"));
+                title = Some(SettingsPage::Workspace.label(self.zh()));
                 self.workspace_files(*pending, saved.as_ref(), cx)
             }
             Panel::SummaryLoading(id) => {
@@ -2142,6 +2119,9 @@ impl Desktop {
                     .into_any_element()
             }
         };
+        if let Some(page) = settings_page {
+            return Some(self.render_settings(page, title, content, foot, cx));
+        }
         let panel = vcol()
             .id("panel")
             .occlude()
@@ -2230,7 +2210,7 @@ impl Desktop {
                         .occlude()
                         .absolute()
                         .inset_0()
-                        .bg(rgb(0x000000).opacity(0.34))
+                        .bg(theme.overlay)
                         .on_click(cx.listener(|this, _, window, cx| this.close_panel(window, cx))),
                 )
                 .child(
