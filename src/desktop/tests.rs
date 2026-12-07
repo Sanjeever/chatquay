@@ -113,6 +113,72 @@ fn chinese_composer_ime_and_draft_restore(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn saved_drafts_restore_and_auto_save_for_each_conversation(cx: &mut TestAppContext) {
+    use chatquay::store::{StoredAttachment, StoredDraft};
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    let attachment = dir.path().join("notes.txt");
+    db.save_drafts(vec![
+        (
+            None,
+            StoredDraft {
+                text: "新对话草稿".into(),
+                ..Default::default()
+            },
+        ),
+        (
+            Some(chat.id.clone()),
+            StoredDraft {
+                text: "原草稿".into(),
+                files: vec![StoredAttachment::File(attachment.clone())],
+                ..Default::default()
+            },
+        ),
+    ])
+    .unwrap();
+    with_desktop(cx, path.clone(), |view, cx| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                assert_eq!(view.composer.read(cx).value(), "新对话草稿");
+                view.open(Some(chat.id.clone()), None, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                assert_eq!(view.composer.read(cx).value(), "原草稿");
+                assert!(matches!(&view.draft.files[0], super::Attachment::File(path) if *path == attachment));
+                view.composer.update(cx, |input, cx| input.set_value("更新后的草稿", window, cx));
+                view.draft_changed(window, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.run_until_parked();
+        let saved = Store::open(&path)
+            .unwrap()
+            .draft(Some(&chat.id))
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.text, "更新后的草稿");
+        assert_eq!(db.draft(None).unwrap().unwrap().text, "新对话草稿");
+    });
+}
+
+#[gpui_kit::test]
 fn editing_requires_confirmation_and_restores_the_unsent_draft(cx: &mut TestAppContext) {
     use super::{Attachment, panels::Panel};
 

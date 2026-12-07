@@ -6,10 +6,13 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::model::*;
 
+mod drafts;
 mod paths;
 
+pub use drafts::{StoredAttachment, StoredDraft};
+
 pub const PAGE: usize = 32;
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 pub struct Store(Connection);
 
@@ -126,6 +129,9 @@ impl Store {
             }
             if current < 4 {
                 tx.execute_batch(paths::MIGRATE)?;
+            }
+            if current < 5 {
+                tx.execute_batch(drafts::MIGRATE)?;
             }
             tx.commit()?;
         }

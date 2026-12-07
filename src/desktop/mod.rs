@@ -1,3 +1,4 @@
+mod drafts;
 mod history;
 mod i18n;
 mod panels;
@@ -13,7 +14,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use chatquay::model::Role;
 use chatquay::{
     generation::{self, Delta, Outcome, RunningReply},
@@ -34,6 +34,7 @@ use gpui_kit::component::{
 use tokio_util::sync::CancellationToken;
 
 use self::{
+    drafts::{Attachment, Draft},
     history::{History, Location},
     panels::Panel,
 };
@@ -61,59 +62,6 @@ pub fn bind(cx: &mut App) {
 
 pub use smoke::run as smoke;
 pub(super) use theme::load_fonts;
-
-#[derive(Clone, Default)]
-struct Draft {
-    text: SharedString,
-    files: Vec<Attachment>,
-    edit: Option<i64>,
-    retained: Vec<(usize, SharedString)>,
-    previous: Option<Box<Draft>>,
-}
-
-#[derive(Clone)]
-enum Attachment {
-    File(PathBuf),
-    Clipboard(gpui::Image),
-}
-
-impl Attachment {
-    fn name(&self, chinese: bool) -> SharedString {
-        match self {
-            Self::File(path) => path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-                .into(),
-            Self::Clipboard(_) => tr(chinese, "Pasted image", "粘贴的图片").into(),
-        }
-    }
-
-    fn read(self) -> Result<Part> {
-        match self {
-            Self::File(path) => Part::attachment(&path),
-            Self::Clipboard(image) => {
-                let mime = match image.format {
-                    gpui::ImageFormat::Png => "image/png",
-                    gpui::ImageFormat::Jpeg => "image/jpeg",
-                    gpui::ImageFormat::Gif => "image/gif",
-                    gpui::ImageFormat::Webp => "image/webp",
-                    _ => anyhow::bail!("Unsupported clipboard image format"),
-                };
-                anyhow::ensure!(
-                    image.bytes.len() <= 16 * 1024 * 1024,
-                    "Attachment exceeds 16 MiB"
-                );
-                Ok(Part::Image {
-                    name: "clipboard".into(),
-                    mime: mime.into(),
-                    data: STANDARD.encode(&image.bytes),
-                })
-            }
-        }
-    }
-}
 
 struct Live {
     id: Id,
@@ -153,6 +101,10 @@ pub(super) struct Desktop {
     composer: Entity<TextareaState>,
     draft: Draft,
     drafts: HashMap<Option<Id>, Draft>,
+    draft_reading: bool,
+    draft_changes: HashMap<Option<Id>, Draft>,
+    draft_saving: bool,
+    draft_timer: Option<Task<()>>,
     selected: Option<Chat>,
     chat_request: Option<Id>,
     model: Option<Model>,
@@ -189,7 +141,9 @@ impl Desktop {
             &composer,
             window,
             |this, _, event: &InputEvent, window, cx| {
-                if matches!(
+                if matches!(event, InputEvent::Change) {
+                    this.draft_changed(window, cx);
+                } else if matches!(
                     event,
                     InputEvent::PressEnter {
                         secondary: true,
@@ -213,18 +167,23 @@ impl Desktop {
         .detach();
         let history = History::new(cx.weak_entity());
         let weak = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
+        window.on_window_should_close(cx, move |window, cx| {
             weak.update(cx, |this, cx| {
-                if this.live.is_empty() && this.preparing.is_empty() {
+                if this.path.is_none() {
                     return true;
                 }
+                if this.closing {
+                    return false;
+                }
                 this.closing = true;
+                this.draft_changed(window, cx);
+                this.flush_drafts(window, cx);
                 for live in this.live.values_mut() {
                     live.stopping = true;
                     live.stop.cancel();
                 }
                 cx.notify();
-                false
+                this.is_idle()
             })
             .unwrap_or(true)
         });
@@ -233,16 +192,25 @@ impl Desktop {
                 Some(path) => path,
                 None => data_path()?,
             };
-            let workspace = Store::open(&path)?.workspace()?;
-            Ok::<_, anyhow::Error>((path, workspace))
+            let store = Store::open(&path)?;
+            let workspace = store.workspace()?;
+            let draft = store
+                .draft(None)
+                .and_then(|draft| draft.map(Draft::load).transpose());
+            Ok::<_, anyhow::Error>((path, workspace, draft))
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = opening.await;
             this.update_in(cx, |this, window, cx| {
                 match result {
-                    Ok((path, workspace)) => {
+                    Ok((path, workspace, draft)) => {
                         this.path = Some(path);
                         this.workspace = workspace;
+                        match draft {
+                            Ok(Some(draft)) => this.set_draft(draft, window, cx),
+                            Ok(None) => {}
+                            Err(error) => this.issue = Some(error.to_string()),
+                        }
                         this.restore_defaults();
                         this.apply_preferences(window, cx);
                     }
@@ -260,6 +228,10 @@ impl Desktop {
             composer,
             draft: Draft::default(),
             drafts: HashMap::new(),
+            draft_reading: false,
+            draft_changes: HashMap::new(),
+            draft_saving: false,
+            draft_timer: None,
             selected: None,
             chat_request: None,
             model: None,
@@ -416,9 +388,7 @@ impl Desktop {
     fn save_draft(&mut self, cx: &App) {
         self.draft.text = self.composer.read(cx).value();
         let draft = std::mem::take(&mut self.draft);
-        if !draft.text.is_empty() || !draft.files.is_empty() || draft.edit.is_some() {
-            self.drafts.insert(self.chat_request.clone(), draft);
-        }
+        self.drafts.insert(self.chat_request.clone(), draft);
     }
 
     fn set_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
@@ -454,11 +424,13 @@ impl Desktop {
             window,
             cx,
         );
+        self.draft_changed(window, cx);
     }
 
     fn restore_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let previous = self.draft.previous.take().map(|draft| *draft);
         self.set_draft(previous.unwrap_or_default(), window, cx);
+        self.draft_changed(window, cx);
         cx.notify();
     }
 
@@ -480,9 +452,17 @@ impl Desktop {
                     self.locations.remove(previous);
                 }
             }
-            self.save_draft(cx);
-            let draft = self.drafts.remove(&chat).unwrap_or_default();
-            self.set_draft(draft, window, cx);
+            if !self.draft_reading {
+                self.save_draft(cx);
+            }
+            self.draft_reading = false;
+            self.chat_request = chat.clone();
+            let draft = self.drafts.remove(&chat);
+            let load = draft.is_none() && self.path.is_some();
+            self.set_draft(draft.unwrap_or_default(), window, cx);
+            if load && let Some(id) = chat.clone() {
+                self.load_chat_draft(id, window, cx);
+            }
         }
         self.chat_request = chat.clone();
         self.epoch += 1;
@@ -637,8 +617,15 @@ impl Desktop {
         cx.notify();
     }
 
+    fn is_idle(&self) -> bool {
+        self.live.is_empty()
+            && self.preparing.is_empty()
+            && !self.draft_saving
+            && self.draft_changes.is_empty()
+    }
+
     fn close_when_idle(&self, window: &mut Window) -> bool {
-        if self.closing && self.preparing.is_empty() && self.live.is_empty() {
+        if self.closing && self.is_idle() {
             window.remove_window();
             return true;
         }
@@ -708,6 +695,7 @@ impl Desktop {
         if self.chat_busy(&self.chat_request)
             || self.reply_limit_reached()
             || self.closing
+            || self.draft_reading
             || self.path.is_none()
         {
             return;
@@ -796,20 +784,22 @@ impl Desktop {
                             this.history.reset();
                             this.load_history(prepared.chat.id.clone(), None, window, cx);
                         } else if consumed {
-                            if let Some(previous) =
-                                this.drafts.remove(&source).and_then(|draft| draft.previous)
-                            {
-                                this.drafts.insert(source, *previous);
-                            }
+                            let previous = this
+                                .drafts
+                                .remove(&source)
+                                .and_then(|draft| draft.previous)
+                                .map(|draft| *draft)
+                                .unwrap_or_default();
+                            this.draft_changes.insert(source.clone(), previous.clone());
+                            this.drafts.insert(source, previous);
                         }
+                        this.flush_drafts(window, cx);
                         this.begin(prepared, window, cx);
                         this.refresh(window, cx);
                     }
                     Err(error) => {
                         if this.closing {
-                            if this.preparing.is_empty() && this.live.is_empty() {
-                                window.remove_window();
-                            }
+                            this.close_when_idle(window);
                         } else if shown {
                             if error.is::<EditNeedsConfirmation>() {
                                 this.panel = Some(Panel::ReplaceMessages);
@@ -960,9 +950,7 @@ impl Desktop {
         let id = &prepared.chat.id;
         self.live.remove(id);
         if self.closing {
-            if self.preparing.is_empty() && self.live.is_empty() {
-                window.remove_window();
-            }
+            self.close_when_idle(window);
             return;
         }
         let shown = self.chat_request.as_ref() == Some(id);
@@ -1118,15 +1106,17 @@ impl Desktop {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = picker.await;
-            this.update_in(cx, |this, _, cx| {
+            this.update_in(cx, |this, window, cx| {
                 if this.epoch != epoch {
                     return;
                 }
                 match result {
-                    Ok(Ok(Some(files))) => this
-                        .draft
-                        .files
-                        .extend(files.into_iter().map(Attachment::File)),
+                    Ok(Ok(Some(files))) => {
+                        this.draft
+                            .files
+                            .extend(files.into_iter().map(Attachment::File));
+                        this.draft_changed(window, cx);
+                    }
                     Ok(Err(error)) => this.issue = Some(error.to_string()),
                     _ => {}
                 }
@@ -1354,7 +1344,9 @@ impl Desktop {
 
     fn composer(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
-        let preparing = self.preparing.contains(&self.chat_request);
+        let preparing = self.preparing.contains(&self.chat_request)
+            || self.draft_reading
+            || self.path.is_none();
         let composer = Textarea::new(&self.composer)
             .appearance(false)
             .bordered(false)
@@ -1362,13 +1354,13 @@ impl Desktop {
             .aria_label(self.t("Message", "消息"))
             .on_paste({
                 let view = cx.weak_entity();
-                move |clipboard, _, cx| {
+                move |clipboard, window, cx| {
                     let files: Vec<_> = clipboard
                         .entries
                         .iter()
                         .flat_map(|item| match item {
                             ClipboardEntry::Image(image) => {
-                                vec![Attachment::Clipboard(image.clone())]
+                                vec![Attachment::Clipboard(Arc::new(image.clone()))]
                             }
                             ClipboardEntry::ExternalPaths(paths) => paths
                                 .paths()
@@ -1383,6 +1375,7 @@ impl Desktop {
                     if consumed {
                         view.update(cx, |this, cx| {
                             this.draft.files.extend(files);
+                            this.draft_changed(window, cx);
                             cx.notify();
                         })
                         .ok();
@@ -1463,12 +1456,15 @@ impl Desktop {
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.popover)
-                    .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
-                        this.draft
-                            .files
-                            .extend(files.paths().iter().cloned().map(Attachment::File));
-                        cx.notify();
-                    }))
+                    .when(!preparing, |col| {
+                        col.on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                            this.draft
+                                .files
+                                .extend(files.paths().iter().cloned().map(Attachment::File));
+                            this.draft_changed(window, cx);
+                            cx.notify();
+                        }))
+                    })
                     .when(self.draft.edit.is_some(), |col| {
                         col.child(
                             hrow()
@@ -1494,8 +1490,9 @@ impl Desktop {
                                     .children(self.draft.retained.iter().map(|(index, name)| {
                                         let index = *index;
                                         button(("retained", index), format!("{name} ×"))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                            .on_click(cx.listener(move |this, _, window, cx| {
                                                 this.draft.retained.retain(|(i, _)| *i != index);
+                                                this.draft_changed(window, cx);
                                                 cx.notify();
                                             }))
                                             .disabled(preparing)
@@ -1506,9 +1503,10 @@ impl Desktop {
                                                 ("attachment", i),
                                                 format!("{} ×", file.name(self.zh())),
                                             )
-                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                            .on_click(cx.listener(move |this, _, window, cx| {
                                                 if i < this.draft.files.len() {
                                                     this.draft.files.remove(i);
+                                                    this.draft_changed(window, cx);
                                                 }
                                                 cx.notify();
                                             }))
