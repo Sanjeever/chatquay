@@ -28,14 +28,10 @@ fn launch(handle: tokio::runtime::Handle) {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            desktop::bind(cx);
-            let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
-                include_bytes!("../assets/Geist.ttf").as_slice().into(),
-                include_bytes!("../assets/GeistMono.ttf").as_slice().into(),
-            ];
-            if let Err(error) = cx.text_system().add_fonts(fonts) {
+            if let Err(error) = desktop::load_fonts(cx) {
                 eprintln!("ChatQuay could not load bundled fonts: {error}");
             }
+            desktop::bind(cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

@@ -15,7 +15,7 @@ mkdir -p "$app/Contents/MacOS" "$resources/licenses"
 install -m 755 target/release/chatquay "$app/Contents/MacOS/ChatQuay"
 cp assets/chatquay.icns "$resources/ChatQuay.icns"
 cp LICENSE THIRD-PARTY-NOTICES.md "$resources/"
-cp licenses/{Geist-OFL,Geist-LICENSE,KaTeX-OFL,Lucide}.txt "$resources/licenses/"
+cp licenses/{Geist-OFL,Geist-LICENSE,SourceSerif4-OFL,KaTeX-OFL,Lucide}.txt "$resources/licenses/"
 cargo about generate --locked --fail --output-file "$resources/dependency-licenses.html" .github/license-notices.hbs
 
 cp assets/Info.plist "$app/Contents/Info.plist"

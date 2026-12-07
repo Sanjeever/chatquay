@@ -13,7 +13,7 @@ try {
     Copy-Item -LiteralPath LICENSE,THIRD-PARTY-NOTICES.md -Destination $stage -Force
     $licenses = Join-Path $stage 'licenses'
     New-Item -ItemType Directory -Force $licenses | Out-Null
-    Copy-Item -LiteralPath licenses/Geist-OFL.txt,licenses/Geist-LICENSE.txt,licenses/KaTeX-OFL.txt,licenses/Lucide.txt -Destination $licenses -Force
+    Copy-Item -LiteralPath licenses/Geist-OFL.txt,licenses/Geist-LICENSE.txt,licenses/SourceSerif4-OFL.txt,licenses/KaTeX-OFL.txt,licenses/Lucide.txt -Destination $licenses -Force
     cargo about generate --locked --fail --output-file (Join-Path $stage 'dependency-licenses.html') .github/license-notices.hbs
 
     $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden

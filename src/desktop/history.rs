@@ -444,12 +444,17 @@ impl Desktop {
             };
             return vcol()
                 .w_full()
-                .max_w(px(850.))
+                .max_w(theme::READING_WIDTH)
                 .mx_auto()
-                .px_6()
-                .py_3()
+                .px_5()
+                .py_4()
                 .gap_2()
-                .child(div().font_semibold().child(self.t("Assistant", "助手")))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(self.t("Assistant", "助手")),
+                )
                 .when(!live.reasoning.is_empty(), |col| {
                     let expanded = live.reasoning_view.is_some();
                     col.child(
@@ -489,7 +494,7 @@ impl Desktop {
                     )
                 })
                 .child(
-                    styled_markdown(&live.view, self.zh())
+                    styled_markdown(&live.view, self.zh(), true)
                         .when_some(live.extensions.clone(), |view, extensions| {
                             view.markdown_extensions(extensions)
                         })
@@ -544,7 +549,9 @@ impl Desktop {
             vcol()
                 .gap_2()
                 .when(!content.is_empty(), |col| {
-                    col.child(styled_markdown(state, chinese).markdown_extensions(extensions))
+                    col.child(
+                        styled_markdown(state, chinese, !compact).markdown_extensions(extensions),
+                    )
                 })
                 .children(
                     pictures
@@ -561,7 +568,13 @@ impl Desktop {
                 })
                 .unwrap_or_default();
             let end = plain.floor_char_boundary(8 * 1024);
-            vcol().child(div().whitespace_normal().child(plain[..end].to_owned()))
+            vcol().child(
+                div()
+                    .whitespace_normal()
+                    .text_size(px(16.))
+                    .line_height(px(26.))
+                    .child(plain[..end].to_owned()),
+            )
         };
         let row_message = message.clone();
         let label = message.source.as_ref().map_or_else(
@@ -584,17 +597,18 @@ impl Desktop {
             .any(|part| matches!(part, Part::Reasoning(_) | Part::Tool { .. }))
             || message.usage.total > 0;
         let details_message = message.clone();
+        let copy_message = message.clone();
         vcol()
             .id(("message", seq as u64))
             .relative()
             .w_full()
-            .max_w(px(850.))
+            .max_w(theme::READING_WIDTH)
             .mx_auto()
-            .px_6()
-            .py_3()
+            .px_5()
+            .py_4()
             .gap_2()
             .when(self.history.highlights(seq), |row| {
-                row.rounded_md().bg(theme.primary.opacity(0.09)).child(
+                row.rounded_md().bg(theme.ring.opacity(0.09)).child(
                     div()
                         .absolute()
                         .left_2()
@@ -602,42 +616,70 @@ impl Desktop {
                         .bottom_3()
                         .w(px(3.))
                         .rounded_full()
-                        .bg(theme.primary),
+                        .bg(theme.ring),
+                )
+            })
+            .when(!compact, |col| {
+                col.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(label),
                 )
             })
             .child(
-                hrow()
-                    .gap_1()
-                    .justify_between()
-                    .child(div().min_w_0().truncate().font_semibold().child(label))
-                    .child(
-                        hrow()
-                            .gap_1()
-                            .when(details, |row| {
-                                row.child(button("details", self.t("Details", "详情")).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.panel = Some(Panel::Details(details_message.clone()));
-                                        cx.notify();
-                                    }),
-                                ))
-                            })
-                            .child(
-                                icon("message-actions", IconName::Ellipsis)
-                                    .label(self.t("Actions", "操作"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.panel = Some(Panel::MessageMenu(row_message.clone()));
-                                        cx.notify();
-                                    })),
-                            ),
-                    ),
+                hrow().when(compact, |row| row.justify_end()).child(
+                    body.when(!compact, |col| col.w_full())
+                        .when(compact, |col| {
+                            col.max_w(relative(0.88))
+                                .rounded_xl()
+                                .bg(theme.secondary)
+                                .px_4()
+                                .py_2()
+                        }),
+                ),
             )
-            .child(body.when(compact, |col| col.rounded_lg().bg(theme.secondary).p_3()))
             .children(attachments.map(|name| {
                 div()
+                    .when(compact, |label| label.text_right())
                     .text_xs()
                     .text_color(theme.muted_foreground)
                     .child(name)
             }))
+            .child(
+                hrow()
+                    .gap_1()
+                    .when(compact, |row| row.justify_end())
+                    .child(
+                        icon("copy-message", IconName::Copy)
+                            .label(self.t("Copy", "复制"))
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                    copy_message.text(),
+                                ));
+                            }),
+                    )
+                    .when(details, |row| {
+                        row.child(
+                            button("details", self.t("Details", "详情"))
+                                .ghost()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.panel = Some(Panel::Details(details_message.clone()));
+                                    cx.notify();
+                                })),
+                        )
+                    })
+                    .child(
+                        icon("message-actions", IconName::Ellipsis)
+                            .label(self.t("Actions", "操作"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.panel = Some(Panel::MessageMenu(row_message.clone()));
+                                cx.notify();
+                            })),
+                    ),
+            )
             .into_any_element()
     }
 
@@ -737,8 +779,11 @@ fn markdown_extensions() -> MarkdownExtensions {
     MarkdownExtensions::default().raw_html(false)
 }
 
-fn styled_markdown(state: &Entity<TextViewState>, chinese: bool) -> TextView {
+fn styled_markdown(state: &Entity<TextViewState>, chinese: bool, reply: bool) -> TextView {
     TextView::new(state)
+        .text_size(px(16.))
+        .line_height(px(26.))
+        .when(reply && !chinese, |view| view.font_family("Source Serif 4"))
         .selectable(true)
         .markdown_extensions(markdown_extensions())
         .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))

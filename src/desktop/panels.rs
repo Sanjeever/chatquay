@@ -317,7 +317,7 @@ impl Desktop {
         self.close_panel(window, cx);
         match command {
             Command::New => self.open(None, None, window, cx),
-            Command::Sidebar => self.sidebar = !self.sidebar,
+            Command::Sidebar => self.toggle_sidebar(window, cx),
             Command::Models if self.workspace.providers.is_empty() => {
                 self.open_provider(None, window, cx)
             }
@@ -1004,10 +1004,11 @@ impl Desktop {
 
     pub(super) fn render_panel(
         &mut self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let panel = self.panel.as_ref()?;
+        let is_details = matches!(panel, Panel::Details(_));
         let theme = cx.theme().clone();
         let mut title = None;
         let mut foot = None;
@@ -1756,6 +1757,13 @@ impl Desktop {
                 title = Some(self.t("Reply details", "回复详情"));
                 vcol()
                     .gap_3()
+                    .when_some(message.source.as_ref(), |col, source| {
+                        col.child(
+                            div()
+                                .text_color(theme.muted_foreground)
+                                .child(source.to_string()),
+                        )
+                    })
                     .children(message.parts.iter().filter_map(|part| {
                         match part {
                             Part::Reasoning(text) => Some(field(
@@ -1877,6 +1885,58 @@ impl Desktop {
                     .into_any_element()
             }
         };
+        let panel = vcol()
+            .id("panel")
+            .occlude()
+            .relative()
+            .min_h_0()
+            .gap_3()
+            .bg(theme.popover)
+            .p_4()
+            .when_some(title, |col, title| {
+                col.child(
+                    hrow()
+                        .justify_between()
+                        .child(div().font_semibold().text_base().child(title))
+                        .child(
+                            icon("close-panel", IconName::Close)
+                                .label(self.t("Close", "关闭"))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.close_panel(window, cx)),
+                                ),
+                        ),
+                )
+            })
+            .child(
+                vcol()
+                    .id("panel-scroll")
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(content),
+            )
+            .when_some(self.issue.as_deref(), |col, issue| {
+                col.child(
+                    div()
+                        .text_color(theme.danger)
+                        .child(i18n::issue(issue, self.zh()).into_owned()),
+                )
+            })
+            .when_some(foot, |col, foot| col.child(foot));
+        if is_details {
+            let docked = window.viewport_size().width >= px(1200.);
+            return Some(
+                panel
+                    .w(px(330.))
+                    .h_full()
+                    .flex_shrink_0()
+                    .border_l_1()
+                    .border_color(theme.border)
+                    .when(!docked, |panel| {
+                        panel.absolute().right_0().top_0().shadow_lg()
+                    })
+                    .into_any_element(),
+            );
+        }
         Some(
             div()
                 .absolute()
@@ -1896,50 +1956,14 @@ impl Desktop {
                         .on_click(cx.listener(|this, _, window, cx| this.close_panel(window, cx))),
                 )
                 .child(
-                    vcol()
-                        .id("panel")
-                        .occlude()
-                        .relative()
+                    panel
                         .max_w(px(620.))
                         .w_full()
                         .max_h(relative(0.91))
-                        .min_h_0()
-                        .gap_3()
                         .rounded_xl()
                         .border_1()
                         .border_color(theme.border)
-                        .bg(theme.background)
-                        .shadow_lg()
-                        .p_4()
-                        .when_some(title, |col, title| {
-                            col.child(
-                                hrow()
-                                    .justify_between()
-                                    .child(div().font_semibold().text_base().child(title))
-                                    .child(
-                                        icon("close-panel", IconName::Close)
-                                            .label(self.t("Close", "关闭"))
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.close_panel(window, cx)
-                                            })),
-                                    ),
-                            )
-                        })
-                        .child(
-                            vcol()
-                                .id("panel-scroll")
-                                .min_h_0()
-                                .overflow_y_scroll()
-                                .child(content),
-                        )
-                        .when_some(self.issue.as_deref(), |col, issue| {
-                            col.child(
-                                div()
-                                    .text_color(theme.danger)
-                                    .child(i18n::issue(issue, self.zh()).into_owned()),
-                            )
-                        })
-                        .when_some(foot, |col, foot| col.child(foot)),
+                        .shadow_lg(),
                 )
                 .into_any_element(),
         )

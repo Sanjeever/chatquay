@@ -22,6 +22,7 @@ fn with_desktop(
         .unwrap();
     let (view, window) = cx.update(|app| {
         gpui_kit::init(app);
+        super::load_fonts(app).unwrap();
         bind(app);
         let mut view = None;
         let window = app
