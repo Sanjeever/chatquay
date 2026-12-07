@@ -123,6 +123,17 @@ fn sidebar_search_opens_the_recent_conversation_without_running_a_command(cx: &m
         cx.update(|_, cx| {
             assert_eq!(view.read(cx).chat_request.as_ref(), Some(&chat.id));
         });
+        cx.dispatch_action(super::NewChat);
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-k"
+        } else {
+            "ctrl-k"
+        });
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(view.read(cx).chat_request.as_ref(), Some(&chat.id));
+        });
     });
 }
 

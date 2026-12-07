@@ -1,7 +1,8 @@
 mod actions;
+mod search;
 mod settings;
 
-use chatquay::store::{ContextSummary, Hit, PAGE};
+use chatquay::store::{ContextSummary, PAGE};
 use gpui_kit::component::{
     checkbox::Checkbox,
     input::{Input, InputState},
@@ -9,6 +10,7 @@ use gpui_kit::component::{
 
 use super::projects::{ProjectForm, ProjectView};
 use super::*;
+use search::SearchPanel;
 use settings::SettingsPage;
 
 pub(super) enum Panel {
@@ -38,19 +40,6 @@ pub(super) enum Panel {
         pending: bool,
         saved: Option<PathBuf>,
     },
-}
-
-pub(super) struct SearchPanel {
-    input: Entity<InputState>,
-    _subscription: Subscription,
-    work: Option<Task<()>>,
-    results: Vec<Hit>,
-    index: usize,
-    scroll: ScrollHandle,
-    query: String,
-    more: bool,
-    commands: bool,
-    loading: bool,
 }
 
 pub(super) struct ModelPicker {
@@ -180,39 +169,6 @@ impl Fields {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Command {
-    New,
-    Sidebar,
-    Models,
-    Assistants,
-    Theme,
-    Motion,
-    Settings,
-    Rename,
-    Pin,
-    Export,
-}
-
-impl Command {
-    fn label(self, zh: bool, pinned: bool, reduced: bool) -> &'static str {
-        match self {
-            Self::New => tr(zh, "New conversation", "新对话"),
-            Self::Sidebar => tr(zh, "Toggle sidebar", "切换侧栏"),
-            Self::Models => tr(zh, "Choose model", "选择模型"),
-            Self::Assistants => tr(zh, "Choose assistant", "选择助手"),
-            Self::Theme => tr(zh, "Toggle light and dark", "切换浅色与深色"),
-            Self::Motion if reduced => tr(zh, "Enable animations", "启用动画"),
-            Self::Motion => tr(zh, "Reduce motion", "减少动态效果"),
-            Self::Settings => tr(zh, "Open settings", "打开设置"),
-            Self::Rename => tr(zh, "Rename conversation", "重命名对话"),
-            Self::Pin if pinned => tr(zh, "Unpin conversation", "取消置顶"),
-            Self::Pin => tr(zh, "Pin conversation", "置顶对话"),
-            Self::Export => tr(zh, "Export Markdown", "导出 Markdown"),
-        }
-    }
-}
-
 impl Desktop {
     pub(super) fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         self.remember_panel_focus(window, cx);
@@ -258,195 +214,6 @@ impl Desktop {
             self.composer
                 .update(cx, |input, cx| input.focus(window, cx));
         }
-    }
-
-    pub(super) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_search_panel(true, window, cx);
-    }
-
-    pub(super) fn open_conversation_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_search_panel(false, window, cx);
-    }
-
-    fn open_search_panel(&mut self, commands: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(&self.panel, Some(Panel::Search(search)) if search.commands == commands) {
-            self.close_panel(window, cx);
-            return;
-        }
-        if self.panel.as_ref().and_then(Panel::settings_page).is_some() {
-            self.leave_settings(window, cx);
-        }
-        self.remember_panel_focus(window, cx);
-        let hint = if commands {
-            self.t("Search conversations and commands", "搜索对话和命令")
-        } else {
-            self.t("Search titles and messages", "搜索标题和消息")
-        };
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
-        let subscription = cx.subscribe_in(
-            &input,
-            window,
-            |this, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => this.search(false, window, cx),
-                InputEvent::PressEnter { .. } => this.activate_search(window, cx),
-                _ => {}
-            },
-        );
-        input.update(cx, |input, cx| input.focus(window, cx));
-        self.panel = Some(Panel::Search(SearchPanel {
-            input,
-            _subscription: subscription,
-            work: None,
-            results: if commands {
-                Vec::new()
-            } else {
-                recent_hits(&self.workspace.chats, self.zh())
-            },
-            index: 0,
-            scroll: ScrollHandle::new(),
-            query: String::new(),
-            more: false,
-            commands,
-            loading: false,
-        }));
-        cx.notify();
-    }
-
-    fn search(&mut self, more: bool, window: &Window, cx: &mut Context<Self>) {
-        let chinese = self.zh();
-        let Some(Panel::Search(search)) = &mut self.panel else {
-            return;
-        };
-        let query = search.input.read(cx).value().trim().to_string();
-        if !more {
-            search.query = query.clone();
-            search.results = if query.is_empty() && !search.commands {
-                recent_hits(&self.workspace.chats, chinese)
-            } else {
-                Vec::new()
-            };
-            search.more = false;
-            search.index = 0;
-            search.scroll.set_offset(point(px(0.), px(0.)));
-        }
-        search.work.take();
-        search.loading = false;
-        let Some(path) = self.path.clone().filter(|_| !query.is_empty()) else {
-            cx.notify();
-            return;
-        };
-        let offset = search.results.len();
-        search.loading = true;
-        search.work = Some(cx.spawn_in(window, async move |view, cx| {
-            if !more {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(120))
-                    .await;
-            }
-            let term = query.clone();
-            let result = cx
-                .background_spawn(async move { Store::open(&path)?.search(&term, offset) })
-                .await;
-            view.update_in(cx, |this, _, cx| {
-                let Some(Panel::Search(search)) = &mut this.panel else {
-                    return;
-                };
-                if search.query != query {
-                    return;
-                }
-                search.loading = false;
-                match result {
-                    Ok(mut results) => {
-                        search.more = results.len() == 64;
-                        search.results.append(&mut results);
-                    }
-                    Err(error) => this.issue = Some(error.to_string()),
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
-    }
-
-    fn commands(&self, query: &str) -> Vec<(Command, &'static str)> {
-        let mut commands = vec![
-            Command::New,
-            Command::Sidebar,
-            Command::Models,
-            Command::Assistants,
-            Command::Theme,
-            Command::Motion,
-            Command::Settings,
-        ];
-        if self.selected.is_some() {
-            commands.extend([Command::Rename, Command::Pin, Command::Export]);
-        }
-        let query = query.to_lowercase();
-        let pinned = self.selected.as_ref().is_some_and(|chat| chat.pinned);
-        commands
-            .into_iter()
-            .filter_map(|command| {
-                let label = command.label(self.zh(), pinned, self.workspace.settings.reduce_motion);
-                label
-                    .to_lowercase()
-                    .contains(&query)
-                    .then_some((command, label))
-            })
-            .collect()
-    }
-
-    fn activate_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Search(search)) = &self.panel else {
-            return;
-        };
-        let commands = if search.commands {
-            self.commands(&search.query)
-        } else {
-            Vec::new()
-        };
-        if let Some(&(command, _)) = commands.get(search.index) {
-            self.command(command, window, cx);
-        } else if let Some(hit) = search
-            .results
-            .get(search.index.saturating_sub(commands.len()))
-        {
-            self.open(Some(hit.chat.clone()), hit.seq, window, cx);
-        } else if search.more {
-            self.search(true, window, cx);
-        }
-    }
-
-    fn command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_panel(window, cx);
-        match command {
-            Command::New => self.open(None, None, window, cx),
-            Command::Sidebar => self.toggle_sidebar(window, cx),
-            Command::Models => self.open_models(window, cx),
-            Command::Assistants if self.selected.is_none() => {
-                self.show_panel(Panel::Assistants, window, cx)
-            }
-            Command::Assistants => {}
-            Command::Theme => self.toggle_theme(window, cx),
-            Command::Motion => {
-                let mut settings = self.workspace.settings.clone();
-                settings.reduce_motion = !settings.reduce_motion;
-                self.update_settings(settings, String::new(), false, window, cx);
-            }
-            Command::Settings => self.open_settings(window, cx),
-            Command::Rename => {
-                if let Some(chat) = self.selected.clone() {
-                    self.open_rename(chat, window, cx);
-                }
-            }
-            Command::Pin => {
-                if let Some(chat) = self.selected.clone() {
-                    self.pin(chat, window, cx);
-                }
-            }
-            Command::Export => self.export(window, cx),
-        }
-        cx.notify();
     }
 
     pub(super) fn open_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1193,117 +960,16 @@ impl Desktop {
     ) -> Option<AnyElement> {
         let panel = self.panel.as_ref()?;
         let settings_page = panel.settings_page();
+        let is_search = matches!(panel, Panel::Search(_));
         let is_details = matches!(panel, Panel::Details(_));
         let attached_to_composer = matches!(panel, Panel::Models(_) | Panel::Tools(_));
         let theme = cx.theme().clone();
-        let mut title = None;
+        let title;
         let mut foot = None;
         let content = match panel {
             Panel::Search(search) => {
-                let commands = if search.commands {
-                    self.commands(&search.query)
-                } else {
-                    Vec::new()
-                };
-                let selected = search.index;
-                let total = commands.len() + search.results.len() + usize::from(search.more);
-                let list = vcol()
-                    .id("search-results")
-                    .track_scroll(&search.scroll)
-                    .overflow_y_scroll()
-                    .max_h(px(360.))
-                    .gap_1()
-                    .children(
-                        commands
-                            .into_iter()
-                            .enumerate()
-                            .map(|(index, (command, label))| {
-                                option_row(("command", index), label, selected == index, &theme)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.command(command, window, cx)
-                                    }))
-                            }),
-                    )
-                    .children(search.results.iter().enumerate().map(|(index, hit)| {
-                        let id = hit.chat.clone();
-                        let seq = hit.seq;
-                        let position =
-                            total - search.results.len() - usize::from(search.more) + index;
-                        option_row(
-                            ("hit", index),
-                            hit.title.clone(),
-                            selected == position,
-                            &theme,
-                        )
-                        .when(!hit.excerpt.is_empty(), |row| {
-                            row.child(
-                                div()
-                                    .text_xs()
-                                    .truncate()
-                                    .text_color(theme.muted_foreground)
-                                    .child(hit.excerpt.clone()),
-                            )
-                        })
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| this.open(Some(id.clone()), seq, window, cx),
-                        ))
-                    }))
-                    .when(search.more, |list| {
-                        list.child(
-                            button("more-results", self.t("More results", "更多结果")).on_click(
-                                cx.listener(|this, _, window, cx| this.search(true, window, cx)),
-                            ),
-                        )
-                    });
-                vcol()
-                    .id("search-panel")
-                    .gap_3()
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                        let Some(Panel::Search(search)) = &mut this.panel else {
-                            return;
-                        };
-                        if total == 0 {
-                            return;
-                        }
-                        match event.keystroke.key.as_str() {
-                            "up" => search.index = search.index.checked_sub(1).unwrap_or(total - 1),
-                            "down" => search.index = (search.index + 1) % total,
-                            _ => return,
-                        }
-                        search.scroll.scroll_to_item(search.index);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }))
-                    .child(Input::new(&search.input).aria_label(self.t("Search", "搜索")))
-                    .when(
-                        !search.commands && search.query.is_empty() && !search.results.is_empty(),
-                        |col| {
-                            col.child(
-                                div()
-                                    .px_2()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child(self.t("Recent conversations", "最近对话")),
-                            )
-                        },
-                    )
-                    .when(total == 0, |col| {
-                        col.child(
-                            div()
-                                .px_2()
-                                .pb_2()
-                                .text_color(theme.muted_foreground)
-                                .child(if search.loading {
-                                    self.t("Searching…", "正在搜索…")
-                                } else if search.query.is_empty() {
-                                    self.t("No conversations", "暂无对话")
-                                } else {
-                                    self.t("No matches", "没有匹配结果")
-                                }),
-                        )
-                    })
-                    .child(list)
-                    .into_any_element()
+                title = Some(self.t("Search", "搜索"));
+                self.render_search(search, cx)
             }
             Panel::Settings(page) => {
                 title = Some(page.label(self.zh()));
@@ -1507,7 +1173,6 @@ impl Desktop {
                             "default-assistant",
                             self.t("Default assistant", "默认助手"),
                             self.assistant.is_none(),
-                            &theme,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.assistant = None;
@@ -1521,7 +1186,6 @@ impl Desktop {
                             SharedString::from(id.clone()),
                             assistant.name.clone(),
                             self.assistant.as_ref() == Some(&id),
-                            &theme,
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -2137,8 +1801,9 @@ impl Desktop {
                 .inset_0()
                 .flex()
                 .justify_center()
-                .items_center()
                 .p_4()
+                .when(is_search, |surface| surface.items_start().pt_12())
+                .when(!is_search, |surface| surface.items_center())
                 .child(
                     div()
                         .id("modal-backdrop")
@@ -2162,23 +1827,6 @@ impl Desktop {
                 .into_any_element(),
         )
     }
-}
-
-fn recent_hits(chats: &[Chat], chinese: bool) -> Vec<Hit> {
-    chats
-        .iter()
-        .take(12)
-        .map(|chat| Hit {
-            chat: chat.id.clone(),
-            title: if chat.title.is_empty() {
-                tr(chinese, "New conversation", "新对话").into()
-            } else {
-                chat.title.clone()
-            },
-            seq: None,
-            excerpt: String::new(),
-        })
-        .collect()
 }
 
 fn numeric(value: Option<impl ToString>) -> String {
@@ -2221,20 +1869,13 @@ fn toggle(id: &'static str, label: &'static str, checked: bool) -> Button {
         .when(checked, |button| button.icon(IconName::Check))
 }
 
-fn option_row(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    selected: bool,
-    theme: &gpui_kit::component::Theme,
-) -> Stateful<Div> {
-    vcol()
-        .id(id)
-        .px_2()
-        .py_1p5()
-        .rounded_md()
-        .cursor_pointer()
-        .min_w_0()
-        .when(selected, |row| row.bg(theme.secondary))
-        .hover(|row| row.bg(theme.secondary))
-        .child(div().truncate().child(label.into()))
+fn option_row(id: impl Into<ElementId>, label: impl Into<SharedString>, selected: bool) -> Button {
+    let label = label.into();
+    Button::new(id)
+        .small()
+        .ghost()
+        .w_full()
+        .selected(selected)
+        .accessibility_label(label.clone())
+        .child(div().w_full().min_w_0().truncate().text_left().child(label))
 }
