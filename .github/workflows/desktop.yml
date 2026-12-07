@@ -3,41 +3,41 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  build:
+  verify:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            arch: clang_64
           - os: windows-2022
-            arch: win64_msvc2022_64
+            artifact: ChatQuay-win-x64
+          - os: macos-15
+            artifact: ChatQuay-mac-arm64
+          - os: macos-15-intel
+            artifact: ChatQuay-mac-x86_64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: 3
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Initialize Rust
+        run: rustup show
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Core and offscreen desktop tests
+        run: cargo test --locked --all-targets --features desktop-test
+      - name: Install license generator
+        run: cargo install cargo-about --version 0.9.3 --locked --features cli
+      - name: Package and smoke-test Windows
         if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/package-windows.ps1
+      - name: Package and smoke-test macOS
+        if: runner.os == 'macOS'
+        run: bash ./scripts/package-macos.sh
+      - uses: actions/upload-artifact@v4
         with:
-          arch: x64
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          arch: ${{ matrix.arch }}
-          modules: qtimageformats
-          cache: true
-      - name: Configure
-        run: pnpm configure
-      - name: Build
-        run: pnpm build --parallel 3
-      - name: Test
-        env:
-          QT_FORCE_STDERR_LOGGING: '1'
-        run: pnpm test
-      - name: Stage runtime
-        run: pnpm stage
-      - name: Run installed application
-        run: pnpm smoke
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}.zip
+          if-no-files-found: error

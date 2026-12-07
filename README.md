@@ -1,53 +1,36 @@
 # ChatQuay
 
-ChatQuay is an MIT-licensed desktop LLM client for macOS and Windows, written in C++20 and Qt Quick. Messages render in native Qt text documents. Conversations, assistants and provider settings live in a local SQLite database.
+ChatQuay is an MIT-licensed native LLM chat client for Windows and macOS, built with Rust and GPUI Kit. It stores conversations, assistants and provider settings in a local SQLite workspace. API keys live in the operating system’s credential store.
 
-[简体中文](README.zh-CN.md) · [Architecture](docs/en/ARCHITECTURE.md) · [Development](docs/en/DEVELOPMENT.md)
+[简体中文](README.zh-CN.md) · [Development](docs/en/DEVELOPMENT.md) · [Architecture](docs/en/ARCHITECTURE.md)
 
 ## Build and run
 
-The developer commands use Node.js and the pnpm version pinned in `package.json`. CI uses Node.js 24. The native build requires a C++20 compiler, stable Rust with Cargo, CMake 3.24+, Ninja and a shared Qt 6.8+ desktop SDK. On macOS, install the native tools and Qt modules with Homebrew.
+Install Rust with rustup. The repository pins Rust 1.100.1. On Windows, install the Visual Studio C++ build tools and Windows SDK. On macOS, install Xcode or its command-line developer tools.
 
 ```sh
-brew install rust cmake ninja qtbase qtdeclarative qttools qtshadertools qttranslations qtimageformats qtsvg
+cargo run --locked
+cargo test --locked --all-targets --features desktop-test
 ```
 
-On Windows, use the Visual Studio 2022 x64 developer shell. Set `CMAKE_PREFIX_PATH` to the matching Qt MSVC kit and add its `bin` directory to `PATH`. Install Qt Quick Controls, SVG, the SQLite driver, Linguist Tools, Translations and Image Formats.
-
-From the repository root on either platform, run
-
-```sh
-pnpm dev
-```
-
-This configures `build/dev` on the first run, builds incrementally, stages the runtime in `dist/` and launches ChatQuay. For individual steps, use `pnpm configure`, `pnpm build`, `pnpm test`, `pnpm stage` and `pnpm smoke`. The smoke test runs the staged application.
-
-The first configure downloads pinned sources for JKQTMathText, MD4C and Dagre. For an offline build, set `FETCHCONTENT_SOURCE_DIR_JKQTPLOTTER`, `FETCHCONTENT_SOURCE_DIR_MD4C` and `FETCHCONTENT_SOURCE_DIR_DAGRE` to the corresponding unpacked source directories and prefetch the renderer dependencies with `cargo fetch --locked --manifest-path src/desktop/mermaid/Cargo.toml`. Keep the installed directory together when moving the app.
+The packaging scripts produce a portable Windows x64 ZIP or an architecture-specific macOS app ZIP. The test suite uses an offscreen desktop and local fixtures. [Build and packaging instructions](docs/en/DEVELOPMENT.md)
 
 ## Chat
 
-1. Write your question and choose **Add provider** in the composer. Your draft is ready to send after saving. To manage existing connections, open **Settings → Providers**. Choose Chat Completions, Responses or Messages and enter an HTTP or HTTPS base URL, model ID and optional API key. The matching full endpoint URL also works.
-2. In the composer of a new conversation, choose the assistant and model independently. The model selector lists models by provider. Under **Settings → Assistants**, save reusable system prompts, preferred models, sampling parameters and context budgets. ChatQuay snapshots the selection on the first send.
-3. Send text, UTF-8 documents or PNG, JPEG, WebP and GIF attachments. Replies stream incrementally. Stop keeps the partial answer. The message menu supports copying, editing, regeneration and truncation.
+1. Write a message and select **Add provider**. Choose Chat Completions, Responses or Messages. Enter the HTTP(S) base URL or full endpoint, model IDs and an optional API key. **Discover models** can populate the list from the provider.
+2. Pick a model and assistant in a new conversation. Save reusable prompts, preferred models, sampling parameters and context budgets in **Settings → Assistants**. ChatQuay snapshots the selected model and assistant on the first send.
+3. Press Enter to send and Shift+Enter for a new line. Attach UTF-8 documents or PNG, JPEG, WebP and GIF images. Drop files into the composer or paste an image from the clipboard. **Stop** saves the reply received so far.
 
-Reasoning, tool results and token usage are retained alongside the answer. The native Markdown view supports lists, tables, headings, links and highlighted code fences. The history list loads the newest 32 messages and fetches older pages on demand.
+Use the message menu to copy Markdown, edit a question, regenerate a reply, branch or delete later messages. Choosing a different model in an existing conversation branches its history. A branch ending in a user message can request an answer with the selected model. The conversation menu supports pinning, renaming, title suggestions, Markdown export and deletion.
 
-Assistant replies render `$…$` inline math and display math enclosed in `$$…$$` or `\[…\]` offline, including fractions, roots, sums and matrices. Fenced `mermaid` blocks render flowcharts, sequence, class, state and entity relationship diagrams, Gantt and pie charts, mind maps, Git graphs, user journeys, timelines and quadrant charts. Right-click a formula or diagram to copy its source. Copying a reply or exporting Markdown preserves the original markup.
+Use **Ctrl+K** on Windows or **⌘K** on macOS to search titles, message text and commands. A message result opens its surrounding history. **Ctrl+B** or **⌘B** toggles the sidebar. **Ctrl+,** or **⌘,** opens settings. ChatQuay retains drafts when switching conversations and keeps streaming while you browse.
 
-- Press `Ctrl+K` (`⌘K` on macOS) to open or close search and commands. The search button appears in the workspace header when the sidebar is hidden. Search conversation titles and message text or run commands such as starting a conversation, toggling the sidebar (`Ctrl+B` / `⌘B`), switching themes or motion preferences, choosing a model, renaming, pinning, exporting Markdown or opening settings (`Ctrl+,` / `⌘,`). Use the arrow keys and Enter to select a result. Use the sidebar row menu to pin, rename or delete a conversation.
-- New conversations initially show an excerpt of your message or the attachment name. After the first reply, a separate background request asks the same model to name the conversation using short excerpts of the exchange. If naming fails, the initial title stays in place. For an existing conversation, choose **Rename → Generate title** to preview a suggestion, edit it, and select **Save**.
-- One reply can run at a time. Browse history, search or prepare another draft with attachments while waiting. Use the active reply button in the composer to return to the conversation and stop generation.
-- Choose another model in the composer of an existing conversation to continue its full history in a new conversation. To branch at an earlier point, choose **New conversation from here** on a message. When branching from a question, click **Answer with selected model**.
-- Drop local files into the composer or paste a screenshot. Hover over a code block or place the text cursor in it to reveal its copy button. The same action is available on right-click. **Export Markdown** in the conversation menu saves the full transcript with document contents and embedded images. Reasoning and tool traces stay in the local database.
+Replies support selectable Markdown, syntax-highlighted code, tables, explicit HTTP(S) links, inline and display math, and fenced Mermaid diagrams. Right-click a rendered equation or diagram to copy its source. The reply details show reasoning, tool results and token usage. Markdown export preserves reply markup and includes user documents and images.
 
-## Tools and preferences
+The local time tool is available during a turn. **Settings → Preferences** enables Tavily or Brave search and a local MCP stdio server. The MCP executable and arguments come from your configuration. Preferences also control English or Simplified Chinese, system/light/dark appearance, and reduced motion.
 
-The time tool works locally. Web search supports Tavily and Brave. Enable a local MCP server by entering its executable and arguments, one per line. A user-initiated generation starts the configured stdio process, discovers its tools and can call them automatically for up to eight rounds. Tool results are available during that generation. Later turns use conversation text and attachments.
+## Data
 
-English is the initial language. Simplified Chinese and the system, light and dark themes are available in Preferences, and the sidebar footer includes a quick light/dark theme toggle. A saved language from an earlier installation takes precedence. **Reduce motion** turns off ChatQuay’s interface transitions. ChatQuay also follows the operating system’s motion preference.
+ChatQuay stores its Rust workspace in `workspace-v1.sqlite`. Set `CHATQUAY_DATA_DIR` to use a separate profile. The database path and credential namespace are separate from the earlier Qt release. [Storage details](docs/en/ARCHITECTURE.md)
 
-## Existing data
-
-ChatQuay opens the existing `chatquay.db` in place. On macOS the directory is `~/Library/Application Support/ChatQuay`. On Windows it is `%LOCALAPPDATA%\ChatQuay`. The native client understands all three historical EF migrations, message part formats and assistant snapshots. API keys continue to use macOS Keychain or Windows Credential Manager. To run with a separate profile, set `CHATQUAY_DATA_DIR` before launching. Credential targets still belong to the OS user.
-
-ChatQuay source uses the [MIT License](LICENSE). Qt and its dependencies retain their own licenses. [Third-party notices](THIRD-PARTY-NOTICES.md)
+[MIT License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)

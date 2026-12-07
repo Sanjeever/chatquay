@@ -1,27 +1,23 @@
 # ChatQuay 开发代理指南
 
-同步维护本文件和 AGENTS.md。ChatQuay 是面向 macOS 和 Windows 的独立 MIT 授权项目。代码和资源应独立实现，引入依赖前核对许可证并更新 THIRD-PARTY-NOTICES.md。
+同步维护本文件和 AGENTS.md。ChatQuay 是面向 Windows 和 macOS 的独立 MIT 授权项目。使用独立实现的代码和资源。依赖变更时核对许可证并更新 THIRD-PARTY-NOTICES.md。
 
 ## 模块边界
 
-- 使用 C++20、CMake 3.24+ 和 Qt 6.8+ 动态库。Qt Quick 和 GUI 依赖位于 `src/desktop`，对话业务、SQLite、服务商协议及工具位于 `src/native`。
-- QML 调用控制器。数据库、文件和网络 I/O 在工作线程执行。历史消息分页读取，流式文本按增量提交。保留取消和保存部分回复的行为。
-- 保留 SQLite 历史迁移 ID、外键、序号、UTC ticks、消息 JSON 和设置键。按现有约定迁移，并用旧数据验证。
-- 密钥存放在 macOS 钥匙串或 Windows 凭据管理器，沿用原凭据名称与编码。诊断信息不得包含密钥、请求正文、工具输出或对话。
-- 用户配置的服务商端点支持任意主机的 HTTP 和 HTTPS 地址。拒绝携带凭据的重定向，限制原生 Markdown 加载资源。用户点击 HTTP(S) 链接后再交给系统浏览器。
-- 用户发起生成时才启动已配置的 MCP 可执行程序，并按参数列表调用。工具在核心层执行，限制调用轮次。
-- 首次启动使用英文。界面使用 qsTr 并同步维护 zh_CN.ts。标识符、注释和提交信息使用英文，用户文档中英同步。
+- 使用 rust-toolchain.toml 固定的 Rust 工具链，提交 Cargo.lock。GPUI Kit 和平台界面适配位于 `src/desktop` 和 `src/main.rs`。存储、服务商协议、生成、工具和离线渲染位于库中。
+- SQLite、文件、网络和排版工作放在后台。历史消息分页读取。保留变高消息、可见滚动锚点、尾部跟随、取消和已接收的部分回复。
+- 为 Rust 工作区数据库设置版本，使用事务保持写入一致。Qt 版工作区和凭据保留独立文件及命名空间。
+- 凭据保存在 macOS 钥匙串或 Windows 凭据管理器。诊断信息不得包含凭据、请求正文、对话或工具结果。
+- 服务商端点支持用户配置的 HTTP 和 HTTPS 地址，拒绝重定向。界面从内存加载生成的富媒体和用户附件。用户主动点击后再打开 HTTP(S) 链接。
+- 用户发起生成时才按配置启动 MCP 程序及参数。限制工具轮次、调用数、子进程 I/O 和结果大小。
+- 首次启动使用英文。同步维护简体中文界面文字和双语文档。标识符、注释及提交信息使用英文。
 
 ## 构建与验证
 
-使用匹配的编译器与 Qt SDK，在已初始化的终端执行以下命令。
-
 ```sh
-pnpm configure
-pnpm build
-pnpm test
-pnpm stage
-pnpm smoke
+cargo fmt --all -- --check
+cargo test --locked --all-targets --features desktop-test
+cargo build --locked --release --bin chatquay
 ```
 
-按变更范围运行对应 Qt Test 或 CTest 目标。自动化验证使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。界面测试优先离屏执行。构建产物和凭据留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。
+测试使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。GPUI 测试平台离屏运行。使用打包脚本验证暂存的可执行文件。数据和打包产物留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。

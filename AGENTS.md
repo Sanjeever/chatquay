@@ -1,27 +1,23 @@
 # ChatQuay agent guide
 
-Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-licensed implementation for macOS and Windows. Use original code and assets. Review the license and update THIRD-PARTY-NOTICES.md before introducing a dependency.
+Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-licensed implementation for Windows and macOS. Use original code and assets. Verify dependency licenses and update THIRD-PARTY-NOTICES.md when they change.
 
 ## Boundaries
 
-- Use C++20, CMake 3.24+ and shared Qt 6.8+. Keep Qt Quick and GUI dependencies in `src/desktop`. The portable workspace, SQLite, provider protocols and tools live in `src/native`.
-- QML calls the controller. Keep database, file and network access off the GUI thread. Queue bounded pages and incremental text updates. Preserve cancellation and partial answers.
-- Preserve historical SQLite migration IDs, foreign keys, sequence ordering, UTC ticks, content JSON and settings keys. Follow existing migration conventions and verify against older data.
-- Store secrets in macOS Keychain or Windows Credential Manager using the established targets and encodings. Keep keys, request bodies, tool output and conversations out of diagnostics.
-- Accept HTTP and HTTPS for user-configured provider endpoints on any host. Refuse credential-bearing redirects. Keep native Markdown resource loading restricted. Open HTTP(S) links through explicit user actions.
-- Launch only the configured MCP executable and arguments for a user-initiated generation. Keep tool calls bounded and execute them in the core.
-- English is the initial UI language. Use qsTr and maintain the zh_CN.ts catalog. Write English identifiers, comments and commit messages. Keep bilingual user documentation aligned.
+- Use the Rust toolchain pinned in rust-toolchain.toml and commit Cargo.lock. Keep GPUI Kit and platform UI adapters in `src/desktop` and `src/main.rs`. Storage, provider protocols, generation, tools and offline rendering belong in the library.
+- Keep SQLite, filesystem, network and typesetting work off the GUI thread. Read history in bounded pages. Preserve variable row heights, the visible scroll anchor, tail following, cancellation and partially received replies.
+- Version the Rust workspace schema and keep writes transactional. The Qt workspace and its credentials have their own files and namespace.
+- Store credentials in macOS Keychain or Windows Credential Manager. Keep credentials, request bodies, conversations and tool results out of diagnostics.
+- Accept user-configured HTTP and HTTPS provider endpoints. Refuse redirects. Load generated rich media and user attachments from memory. Open HTTP(S) links only after explicit user interaction.
+- Start only the configured MCP program and arguments during a user-initiated generation. Limit tool rounds, calls, subprocess I/O and tool response sizes.
+- English is the initial UI language. Keep Simplified Chinese labels and bilingual user docs aligned. Use English for identifiers, comments and commits.
 
 ## Build and verify
 
-Use a matching compiler/Qt SDK. From an initialized shell:
-
 ```sh
-pnpm configure
-pnpm build
-pnpm test
-pnpm stage
-pnpm smoke
+cargo fmt --all -- --check
+cargo test --locked --all-targets --features desktop-test
+cargo build --locked --release --bin chatquay
 ```
 
-Run the relevant Qt Test executables or CTest targets for changed behavior. Use temporary profiles, loopback HTTP and local MCP fixtures in automated tests. Test UI behavior offscreen when possible. Keep build outputs and local credentials outside Git. Use Conventional Commits. Commit or publish only as authorized.
+Use temporary profiles, loopback HTTP and local MCP fixtures. Run the GPUI test platform without creating a native window. Use the package scripts to verify the staged executable. Keep data and package output outside Git. Commit or publish only as authorized, using Conventional Commits.

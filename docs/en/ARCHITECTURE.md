@@ -1,31 +1,22 @@
 # Architecture
 
-ChatQuay has two libraries and one desktop entry point. CMake builds both platforms from the same C++20 sources. Only credential access and deployment use platform-specific code.
-
-| Layer | Responsibility |
+| Location | Responsibility |
 | --- | --- |
-| `src/native` · `chatquay_core` | SQLite, workspace operations, provider protocols, SSE, Qt Network, tool orchestration, MCP and platform secrets |
-| `src/desktop` · `chatquay_ui` | QML views, the asynchronous controller, message list model and native Markdown documents |
-| `ChatQuay` | Application paths, language, theme, QML engine and app lifecycle |
+| `src/desktop` | GPUI Kit workspace, composer, preferences, command search and variable-height message viewport |
+| `src/store.rs` | SQLite schema, snapshots, transactional turns, branching, paging, search and export |
+| `src/protocol.rs`, `src/generation.rs`, `src/tools.rs` | Provider protocol adapters, cancellable HTTP streaming, tool orchestration and title requests |
+| `src/rich.rs` | Offline math, Mermaid and bounded attachment decoding |
 
-## A turn
+## Workspace and generation
 
-The controller serializes navigation, history searches and edits on a workspace thread. One generation at a time runs on a separate worker with its own SQLite connection. The GUI routes queued text deltas and completion by conversation ID. Switching views restores the live reply or the selected conversation's draft. Stop signals cancellation independently of navigation.
+The native GUI thread handles layout and input. SQLite operations and rich media preparation run on background workers. A separate Tokio runtime drives HTTP and stdio. A user turn snapshots its model and assistant in SQLite and stores the user message before streaming. Context pages are read backwards within the assistant’s token budget. A turn may execute up to eight tool rounds and maintains the protocol’s tool replay format.
 
-The workspace snapshots model, provider, assistant and sampling settings together with the first message in a transaction. Editing preserves existing attachments and replaces the suffix of the conversation. History is read backwards through the conversation/sequence index until the estimated context budget is exhausted. The system prompt and most recent user message are preserved. The default budget is 32,000 estimated tokens. Set an assistant budget for longer contexts.
+The SSE framer works on bytes so UTF-8 can arrive across network reads. Text and reasoning updates are batched by time or byte count and sent over a bounded channel. Stop cancels the pending HTTP or tool operation and persists received content. Closing the desktop window during generation uses the same cancellation and save path.
 
-Each protocol produces its own message, image, tool and reasoning representations. The SSE parser retains incomplete lines across byte chunks, including split UTF-8 characters. A round collects fragmented tool arguments by index. The generation service executes the requested tools and constructs the protocol-specific follow-up. Reasoning, text, tool parts and usage are saved for completed or interrupted turns. Search requests and MCP calls run on the worker. MCP uses newline-framed JSON-RPC, initialize/initialized, paginated tools/list and tools/call.
+`workspace-v1.sqlite` uses WAL, foreign keys and an ordered conversation/sequence key. The default Windows location is under the local ChatQuay application-data directory. On macOS it is under `~/Library/Application Support/ChatQuay`. `CHATQUAY_DATA_DIR` overrides the directory. The earlier Qt database is a separate file. API credentials use the `ChatQuay Rust` namespace in Windows Credential Manager or macOS Keychain.
 
-## SQLite compatibility
+## Viewport
 
-After the historical migrations, a migration extracts existing message text into `message_bodies`. SQLite triggers and foreign keys maintain it on subsequent edits. Search matches literal substrings in titles and bodies, including CJK text and punctuation in identifiers. The sidebar reads 64 summaries per page ordered by pin, update time and ID. Opening a message hit loads context on both sides of its sequence number.
+The viewport reads 32 messages at a time. Its bounded window holds at most 256 history rows, with pages loaded on either side as the user scrolls. GPUI’s variable-height list measures the viewport and a small overdraw region, retains measurements, and anchors scroll to an item and an offset within it. Prepending updates item indices without changing the visible message. Tail following pauses when the user scrolls away and resumes when the user jumps to the latest reply.
 
-The tables are `conversations`, `messages`, `assistants`, `providers` and `settings`. The native migrator checks the ordered prefix in `__EFMigrationsHistory`, applies missing historical steps inside one transaction and rejects unfamiliar histories. Existing IDs keep their spelling. New conversation, message and assistant IDs use uppercase GUIDs. Timestamps are 100 ns ticks from 0001-01-01 UTC. Content uses the original lowercase type discriminator and PascalCase payload fields. Unknown settings survive edits.
-
-API credentials retain the targets `ChatQuay/provider:<id>` and `ChatQuay/websearch:<service>`. Keychain stores UTF-8 generic passwords under account `ChatQuay`. Credential Manager stores generic UTF-16 blobs. Network requests use the configured endpoint and reject redirects. Model output has no route to start an arbitrary MCP command.
-
-## Rendering
-
-The message viewport retains measured row heights when offscreen editors are released. A bounded cache of rendered blocks lets returning editors restore rich replies at the current reading width. SQLite pages contain at most 32 displayed rows plus a lookahead row. The worker batches incoming text over 16 ms. The streaming delegate appends pending text on the next animation frame. Completed assistant messages use QTextDocument GitHub Markdown with raw HTML disabled. A document-specific resource loader blocks external resources, and QSyntaxHighlighter colors code fences. Explicit image attachments use restricted raster data URIs. User-activated HTTP(S) links open in the system browser.
-
-MD4C locates completed equations and Mermaid fences in the original Markdown. While following a stream, the delegate can render these before the reply finishes. A single background thread typesets equations with JKQTMathText and XITS and draws basic flowcharts using Dagre and QPainter. For other Mermaid diagrams it sends the block to the bundled mermaid-rs-renderer helper over standard input. Qt SVG rasterizes self-contained output within the reply's image budget. The document resolves generated images in memory and retains their original Markdown for copying.
+Markdown deltas go to GPUI Kit’s incremental text view. Background workers prepare visible rich rows and decode raster attachments. Completed formulas are typeset with RaTeX. Mermaid diagrams are laid out locally and rasterized with resvg. Markdown image resource loading is disabled. Copy and export use the original message text.
