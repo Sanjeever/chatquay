@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
+    time::Duration,
 };
 
 use chatquay::{rich, store::PAGE};
@@ -35,6 +36,7 @@ pub struct History {
     render_queue: HashSet<usize>,
     render_scheduled: bool,
     pending_answer: Option<Message>,
+    highlighted: Option<(i64, Task<()>)>,
 }
 
 pub struct Page {
@@ -70,6 +72,7 @@ impl History {
             render_queue: HashSet::new(),
             render_scheduled: false,
             pending_answer: None,
+            highlighted: None,
         }
     }
 
@@ -108,10 +111,17 @@ impl History {
         self.visible = 0..0;
         self.render_queue.clear();
         self.pending_answer = None;
+        self.highlighted = None;
         self.clear_rich();
     }
 
-    pub fn replace(&mut self, page: Page, locate: Option<i64>, live: bool) {
+    pub fn replace(
+        &mut self,
+        page: Page,
+        locate: Option<i64>,
+        live: bool,
+        cx: &mut Context<Desktop>,
+    ) {
         self.rows = page.rows.into_iter().map(Arc::new).collect();
         self.older = page.older;
         self.newer = page.newer;
@@ -124,15 +134,34 @@ impl History {
         }
         self.live = live && !self.newer;
         self.list.reset(self.rows.len() + usize::from(self.live));
-        if let Some(index) = locate.and_then(|seq| self.rows.iter().position(|m| m.seq == seq)) {
+        if let Some(seq) = locate
+            && let Some(index) = self.rows.iter().position(|message| message.seq == seq)
+        {
             self.list.set_follow_mode(FollowMode::Normal);
             self.list.scroll_to(ListOffset {
                 item_ix: index,
                 offset_in_item: px(0.),
             });
+            self.highlighted = Some((
+                seq,
+                cx.spawn(async move |view, cx| {
+                    cx.background_executor().timer(Duration::from_secs(2)).await;
+                    view.update(cx, |view, cx| {
+                        view.history.highlighted = None;
+                        cx.notify();
+                    })
+                    .ok();
+                }),
+            ));
         } else {
             self.list.set_follow_mode(FollowMode::Tail);
         }
+    }
+
+    pub(super) fn highlights(&self, seq: i64) -> bool {
+        self.highlighted
+            .as_ref()
+            .is_some_and(|(target, _)| *target == seq)
     }
 
     pub fn finish_live(&mut self, message: Option<Message>) {
@@ -535,12 +564,25 @@ impl Desktop {
         let details_message = message.clone();
         vcol()
             .id(("message", seq as u64))
+            .relative()
             .w_full()
             .max_w(px(850.))
             .mx_auto()
             .px_6()
             .py_3()
             .gap_2()
+            .when(self.history.highlights(seq), |row| {
+                row.rounded_md().bg(theme.primary.opacity(0.09)).child(
+                    div()
+                        .absolute()
+                        .left_2()
+                        .top_3()
+                        .bottom_3()
+                        .w(px(3.))
+                        .rounded_full()
+                        .bg(theme.primary),
+                )
+            })
             .child(
                 hrow()
                     .gap_1()

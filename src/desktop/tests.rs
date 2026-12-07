@@ -178,6 +178,53 @@ fn editing_requires_confirmation_and_restores_the_unsent_draft(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn opening_a_message_search_result_highlights_it_temporarily(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use super::Search;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let mut chat_id = None;
+    for seq in 1..=48 {
+        let text = if seq == 5 {
+            "Search needle"
+        } else {
+            "Other message"
+        };
+        let chat = db
+            .prepare(
+                chat_id.as_deref(),
+                model.clone(),
+                Assistant::default(),
+                Turn::Send(vec![Part::Text(text.into())]),
+            )
+            .unwrap()
+            .chat;
+        chat_id = Some(chat.id);
+    }
+    with_desktop(cx, path, |view, cx| {
+        cx.dispatch_action(Search);
+        cx.simulate_input("Search needle");
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(120));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert!(view.read(cx).history.highlights(5));
+            assert!(!view.read(cx).history.highlights(6));
+            assert!(!view.read(cx).history.list.is_following_tail());
+        });
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(!view.read(cx).history.highlights(5)));
+    });
+}
+
+#[gpui_kit::test]
 fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite");

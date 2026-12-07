@@ -25,7 +25,7 @@ The Windows executable requires the x64 Visual C++ v14 Redistributable. [Microso
 
 Use the message menu to copy Markdown, edit a question, regenerate a reply, branch or delete later messages. Choosing a different model in an existing conversation branches its history. A branch ending in a user message can request an answer with the selected model. The conversation menu supports pinning, renaming, title suggestions, Markdown export and deletion.
 
-Use **Ctrl+K** on Windows or **⌘K** on macOS to search titles, message text and commands. A message result opens its surrounding history. **Ctrl+B** or **⌘B** toggles the sidebar. **Ctrl+,** or **⌘,** opens settings. ChatQuay retains drafts when switching conversations and keeps streaming while you browse.
+Use **Ctrl+K** on Windows or **⌘K** on macOS to search titles, message text and commands. Selecting a message result opens its surrounding history and briefly highlights the match. **Ctrl+B** or **⌘B** toggles the sidebar. **Ctrl+,** or **⌘,** opens settings. ChatQuay retains drafts when switching conversations and keeps streaming while you browse.
 
 Replies show the provider and model used at generation time. They support selectable Markdown, syntax-highlighted code, tables, explicit HTTP(S) links, inline and display math, and fenced Mermaid diagrams. Right-click a rendered equation or diagram to copy its source. The reply details show reasoning, tool results and token usage. Markdown export preserves model attribution and reply markup and includes user documents and images.
 

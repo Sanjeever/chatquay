@@ -478,7 +478,7 @@ impl Desktop {
             window,
             cx,
             move |store| Ok((store.chat(&id)?, History::read(store, &id, locate)?)),
-            move |this, result, _, _| {
+            move |this, result, _, cx| {
                 if this.epoch != epoch {
                     return;
                 }
@@ -486,7 +486,7 @@ impl Desktop {
                     Ok((chat, page)) => {
                         let live = this.live.as_ref().is_some_and(|live| live.chat == chat.id);
                         this.selected = Some(chat);
-                        this.history.replace(page, locate, live);
+                        this.history.replace(page, locate, live, cx);
                     }
                     Err(error) => this.issue = Some(error.to_string()),
                 }
