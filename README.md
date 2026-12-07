@@ -27,7 +27,7 @@ Use the message menu to copy Markdown, edit a question, regenerate a reply, bran
 
 Use **Ctrl+K** on Windows or **⌘K** on macOS to search titles, message text and commands. Selecting a message result opens its surrounding history and briefly highlights the match. **Ctrl+B** or **⌘B** toggles the sidebar. **Ctrl+,** or **⌘,** opens settings. ChatQuay retains drafts when switching conversations and keeps streaming while you browse.
 
-Replies show the provider and model used at generation time. They support selectable Markdown, syntax-highlighted code, tables, explicit HTTP(S) links, inline and display math, and fenced Mermaid diagrams. Right-click a rendered equation or diagram to copy its source. The reply details show reasoning, tool results and token usage. Markdown export preserves model attribution and reply markup and includes user documents and images.
+Replies show the provider and model used at generation time. They support selectable Markdown, syntax-highlighted code, tables, explicit HTTP(S) links, inline and display math, and fenced Mermaid diagrams. Right-click a rendered equation or diagram to copy its source. Expand **Reasoning** to follow it during generation. The reply details show reasoning, tool results and token usage. Markdown export preserves model attribution and reply markup and includes user documents and images.
 
 The local time tool is available during a turn. **Settings → Preferences** enables Tavily or Brave search and a local MCP stdio server. The MCP executable and arguments come from your configuration. Preferences also control English or Simplified Chinese, system/light/dark appearance, and reduced motion.
 

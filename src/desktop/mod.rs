@@ -16,7 +16,10 @@ use chatquay::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use gpui_kit::base::{Selectable, StyledExt};
+use gpui_kit::base::{
+    Selectable, StyledExt,
+    text::{MarkdownExtensions, TextViewState},
+};
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Sizable, ThemeMode,
     button::{Button, ButtonVariants},
@@ -117,11 +120,30 @@ struct Live {
     stop: CancellationToken,
     text: String,
     reasoning: String,
-    view: Entity<gpui_kit::base::text::TextViewState>,
-    extensions: Option<gpui_kit::base::text::MarkdownExtensions>,
+    reasoning_view: Option<Entity<TextViewState>>,
+    view: Entity<TextViewState>,
+    extensions: Option<MarkdownExtensions>,
     preview_pending: bool,
     preview_dirty: bool,
     stopping: bool,
+}
+
+impl Live {
+    fn new(chat: Id, stop: CancellationToken, cx: &mut Context<Desktop>) -> Self {
+        Self {
+            id: chatquay::model::id(),
+            chat,
+            stop,
+            text: String::new(),
+            reasoning: String::new(),
+            reasoning_view: None,
+            view: cx.new(|cx| TextViewState::markdown("", cx)),
+            extensions: None,
+            preview_pending: false,
+            preview_dirty: false,
+            stopping: false,
+        }
+    }
 }
 
 pub(super) struct Desktop {
@@ -661,18 +683,7 @@ impl Desktop {
         let stop = CancellationToken::new();
         let (send, receive) = async_channel::bounded::<Delta>(8);
         self.replies.remove(&id);
-        self.live = Some(Live {
-            id: chatquay::model::id(),
-            chat: id.clone(),
-            stop: stop.clone(),
-            text: String::new(),
-            reasoning: String::new(),
-            view: cx.new(|cx| gpui_kit::base::text::TextViewState::markdown("", cx)),
-            extensions: None,
-            preview_pending: false,
-            preview_dirty: false,
-            stopping: false,
-        });
+        self.live = Some(Live::new(id, stop.clone(), cx));
         if self.closing {
             stop.cancel();
         }
@@ -715,6 +726,12 @@ impl Desktop {
             live.preview_dirty |= delta.text.contains(['$', '`', '~', ']']);
             live.text.push_str(&delta.text);
             live.reasoning.push_str(&delta.reasoning);
+            if let Some(view) = &live.reasoning_view
+                && !delta.reasoning.is_empty()
+            {
+                let text = history::escape_markdown(&delta.reasoning);
+                view.update(cx, |view, cx| view.push_str(&text, cx));
+            }
             live.view
                 .update(cx, |view, cx| view.push_str(&delta.text, cx));
             if self.chat_request.as_ref() == Some(&live.chat) && !self.history.newer {

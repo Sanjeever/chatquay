@@ -316,6 +316,10 @@ async fn local_stream_batches_utf8_replays_tool_and_persists_partial_reply() {
             .await
             .unwrap();
         let mut chunks = Vec::new();
+        chunks.extend_from_slice(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"局部推理\"}}]}\r\n\r\n"
+                .as_bytes(),
+        );
         for _ in 0..24 {
             chunks.extend_from_slice(
                 "data: {\"choices\":[{\"delta\":{\"content\":\"中文测试\"}}]}\r\n\r\n".as_bytes(),
@@ -359,6 +363,7 @@ async fn local_stream_batches_utf8_replays_tool_and_persists_partial_reply() {
         .unwrap()
         .unwrap();
     assert!(batch.text.len() > "中文测试".len());
+    assert_eq!(batch.reasoning, "局部推理");
     stop.cancel();
     let saved = timeout(Duration::from_secs(5), operation)
         .await
@@ -375,6 +380,7 @@ async fn local_stream_batches_utf8_replays_tool_and_persists_partial_reply() {
         }),
     );
     assert!(matches!(&message.parts[0],Part::Tool { id, .. } if id == "time-1"));
+    assert!(message.parts.contains(&Part::Reasoning("局部推理".into())));
     assert_eq!(
         store.page(&chat.id, 1, true, PAGE).unwrap()[0].text(),
         message.text()

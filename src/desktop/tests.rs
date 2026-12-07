@@ -357,6 +357,77 @@ fn composer_keeps_newlines_and_keyboard_model_filter_selects(cx: &mut TestAppCon
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
+fn live_reasoning_can_expand_copy_and_receive_more_text(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
+
+    use super::{CancellationToken, Delta, Live};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    with_desktop(cx, path, |view, cx| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.live = Some(Live::new(chat.id.clone(), CancellationToken::new(), cx));
+                view.open(Some(chat.id), None, window, cx);
+                view.delta(
+                    Delta {
+                        reasoning: "First **literal**".into(),
+                        ..Default::default()
+                    },
+                    window,
+                    cx,
+                );
+                assert!(view.live.as_ref().unwrap().reasoning_view.is_none());
+            });
+        });
+        cx.run_until_parked();
+        let toggle = cx.debug_bounds("live-reasoning").unwrap().center();
+        cx.simulate_click(toggle, Modifiers::none());
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                assert!(view.live.as_ref().unwrap().reasoning_view.is_some());
+                view.delta(
+                    Delta {
+                        reasoning: " and <b>next</b>.".into(),
+                        text: "Answer".into(),
+                    },
+                    window,
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let reasoning = view
+                .read(cx)
+                .live
+                .as_ref()
+                .unwrap()
+                .reasoning_view
+                .clone()
+                .unwrap();
+            reasoning.update(cx, |view, cx| {
+                view.select_all(cx);
+                assert_eq!(view.selected_text(), "First **literal** and <b>next</b>.\n");
+            });
+            assert!(view.read(cx).history.list.is_following_tail());
+        });
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
 fn temporary_model_branches_without_changing_provider_configuration(cx: &mut TestAppContext) {
     use gpui::Modifiers;
 

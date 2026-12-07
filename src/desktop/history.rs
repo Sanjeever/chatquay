@@ -7,8 +7,8 @@ use std::{
 use chatquay::{rich, store::PAGE};
 use gpui_kit::{
     base::text::{
-        InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
-        MarkdownPlugin, TextViewState, markdown_ast,
+        InlineElement, InlineRenderContext, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
+        SelectionFormat, markdown_ast,
     },
     component::text::TextView,
 };
@@ -451,14 +451,36 @@ impl Desktop {
                 .gap_2()
                 .child(div().font_semibold().child(self.t("Assistant", "助手")))
                 .when(!live.reasoning.is_empty(), |col| {
+                    let expanded = live.reasoning_view.is_some();
                     col.child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(self.t("Reasoning…", "推理中…")),
+                        hrow().child(
+                            button("live-reasoning", self.t("Reasoning", "推理"))
+                                .debug_selector(|| "live-reasoning".into())
+                                .ghost()
+                                .icon(if expanded {
+                                    IconName::ChevronDown
+                                } else {
+                                    IconName::ChevronRight
+                                })
+                                .aria_expanded(expanded)
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.toggle_live_reasoning(cx)),
+                                ),
+                        ),
                     )
+                    .when_some(live.reasoning_view.as_ref(), |col, view| {
+                        col.child(
+                            div().rounded_md().bg(theme.secondary).p_3().child(
+                                TextView::new(view)
+                                    .selectable(true)
+                                    .selection_format(SelectionFormat::Plain)
+                                    .markdown_extensions(markdown_extensions())
+                                    .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None))),
+                            ),
+                        )
+                    })
                 })
-                .when(live.text.is_empty(), |col| {
+                .when(live.text.is_empty() && live.reasoning.is_empty(), |col| {
                     col.child(
                         div()
                             .text_sm()
@@ -618,6 +640,17 @@ impl Desktop {
             }))
             .into_any_element()
     }
+
+    fn toggle_live_reasoning(&mut self, cx: &mut Context<Self>) {
+        if let Some(live) = &mut self.live {
+            if live.reasoning_view.take().is_none() {
+                let text = escape_markdown(&live.reasoning);
+                live.reasoning_view = Some(cx.new(|cx| TextViewState::markdown(&text, cx)));
+            }
+            self.history.invalidate_tail();
+            cx.notify();
+        }
+    }
 }
 
 struct RowBody {
@@ -686,7 +719,7 @@ pub(super) fn prepare_markdown(
     (markdown, extensions, count, bytes)
 }
 
-fn escape_markdown(text: &str) -> String {
+pub(super) fn escape_markdown(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         if "\\`*_{}[]<>#+-.!|~$".contains(character) {
