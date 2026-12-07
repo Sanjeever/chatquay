@@ -15,9 +15,9 @@
 ## 构建与验证
 
 ```sh
-cargo fmt --all -- --check
-cargo test --locked --all-targets --features desktop-test
-cargo build --locked --release --bin chatquay
+pnpm run fmt:check
+pnpm run test
+pnpm run build
 ```
 
 测试使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。GPUI 测试平台离屏运行。使用打包脚本验证暂存的可执行文件。数据和打包产物留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。

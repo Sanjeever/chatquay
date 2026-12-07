@@ -15,9 +15,9 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 ## Build and verify
 
 ```sh
-cargo fmt --all -- --check
-cargo test --locked --all-targets --features desktop-test
-cargo build --locked --release --bin chatquay
+pnpm run fmt:check
+pnpm run test
+pnpm run build
 ```
 
 Use temporary profiles, loopback HTTP and local MCP fixtures. Run the GPUI test platform without creating a native window. Use the package scripts to verify the staged executable. Keep data and package output outside Git. Commit or publish only as authorized, using Conventional Commits.

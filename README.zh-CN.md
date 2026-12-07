@@ -6,11 +6,11 @@ ChatQuay 是面向 Windows 和 macOS 的原生 LLM 聊天客户端，使用 Rust
 
 ## 构建和运行
 
-通过 rustup 安装 Rust。仓库固定使用 Rust 1.100.1。Windows 需要 Visual Studio C++ 构建工具和 Windows SDK。macOS 需要 Xcode 或其命令行开发工具。
+通过 rustup 安装 Rust。仓库固定使用 Rust 1.100.1。安装 Node.js 22 或更高版本，以及 `package.json` 指定版本的 pnpm。Windows 需要 Visual Studio C++ 构建工具和 Windows SDK。macOS 需要 Xcode 或其命令行开发工具。
 
 ```sh
-cargo run --locked
-cargo test --locked --all-targets --features desktop-test
+pnpm run dev
+pnpm run test
 ```
 
 打包脚本生成免安装的 Windows x64 ZIP，或按架构生成 macOS 应用 ZIP。测试使用离屏界面和本地测试数据。[构建和打包说明](docs/zh-CN/DEVELOPMENT.md)

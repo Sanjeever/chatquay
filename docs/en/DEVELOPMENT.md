@@ -1,13 +1,19 @@
 # Development
 
-Use rustup with the pinned toolchain in rust-toolchain.toml. Windows x64 builds use the MSVC toolchain and Windows SDK. macOS builds use the system developer tools and target macOS 13 or later. Build on the architecture you intend to package.
+Use rustup with the pinned toolchain in `rust-toolchain.toml`. Windows x64 builds use the MSVC toolchain and Windows SDK. macOS builds use the system developer tools and target macOS 13 or later. Build on the architecture you intend to package.
+
+Install Node.js 22 or later and the pnpm version in `package.json`. Run these commands from the repository root.
 
 ```sh
-cargo fmt --all -- --check
-cargo check --locked --all-targets --features desktop-test
-cargo test --locked --all-targets --features desktop-test
-cargo build --locked --release --bin chatquay
+pnpm run dev
+pnpm run check
+pnpm run fmt:check
+pnpm run lint
+pnpm run test
+pnpm run build
 ```
+
+Use `pnpm run fmt` to apply Rust formatting.
 
 ## Windows and macOS packages
 

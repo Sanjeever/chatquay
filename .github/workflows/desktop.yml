@@ -21,12 +21,16 @@ jobs:
       CARGO_BUILD_JOBS: 3
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v6
       - name: Initialize Rust
         run: rustup show
       - name: Format
-        run: cargo fmt --all -- --check
+        run: pnpm run fmt:check
       - name: Core and offscreen desktop tests
-        run: cargo test --locked --all-targets --features desktop-test
+        run: pnpm run test
       - name: Install license generator
         run: cargo install cargo-about --version 0.9.3 --locked --features cli
       - name: Package and smoke-test Windows

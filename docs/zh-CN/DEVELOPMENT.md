@@ -1,13 +1,19 @@
 # 开发指南
 
-使用 rustup 安装 rust-toolchain.toml 固定的工具链。Windows x64 使用 MSVC 工具链和 Windows SDK。macOS 使用系统开发工具，最低目标版本为 macOS 13。请在对应架构上构建安装包。
+使用 rustup 安装 `rust-toolchain.toml` 固定的工具链。Windows x64 使用 MSVC 工具链和 Windows SDK。macOS 使用系统开发工具，最低目标版本为 macOS 13。请在对应架构上构建安装包。
+
+安装 Node.js 22 或更高版本，以及 `package.json` 指定版本的 pnpm。从仓库根目录运行以下命令。
 
 ```sh
-cargo fmt --all -- --check
-cargo check --locked --all-targets --features desktop-test
-cargo test --locked --all-targets --features desktop-test
-cargo build --locked --release --bin chatquay
+pnpm run dev
+pnpm run check
+pnpm run fmt:check
+pnpm run lint
+pnpm run test
+pnpm run build
 ```
+
+用 `pnpm run fmt` 格式化 Rust 代码。
 
 ## Windows 和 macOS 打包
 

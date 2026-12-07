@@ -6,11 +6,11 @@ ChatQuay is an MIT-licensed native LLM chat client for Windows and macOS, built 
 
 ## Build and run
 
-Install Rust with rustup. The repository pins Rust 1.100.1. On Windows, install the Visual Studio C++ build tools and Windows SDK. On macOS, install Xcode or its command-line developer tools.
+Install Rust with rustup. The repository pins Rust 1.100.1. Install Node.js 22 or later and the pnpm version in `package.json`. On Windows, install the Visual Studio C++ build tools and Windows SDK. On macOS, install Xcode or its command-line developer tools.
 
 ```sh
-cargo run --locked
-cargo test --locked --all-targets --features desktop-test
+pnpm run dev
+pnpm run test
 ```
 
 The packaging scripts produce a portable Windows x64 ZIP or an architecture-specific macOS app ZIP. The test suite uses an offscreen desktop and local fixtures. [Build and packaging instructions](docs/en/DEVELOPMENT.md)
