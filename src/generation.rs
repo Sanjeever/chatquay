@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     model::*,
     protocol::{self, Round, Sse, string},
-    store::{ContextSummary, Prepared, Store},
+    store::{ContextSummary, Prepared, ReplyRecord, Store},
     tools::Toolbox,
 };
 
@@ -162,8 +162,9 @@ impl Generation {
         let provider = store.provider(&chat.model.provider)?;
         let secret = read_secret(&format!("provider:{}", provider.id))?;
         let settings = store.settings()?;
-        let search_secret = settings
-            .search
+        let search_secret = chat
+            .options
+            .search(&settings)
             .credential()
             .map(read_secret)
             .transpose()?
@@ -182,12 +183,19 @@ impl Generation {
     pub fn with_credentials(
         store: &Store,
         chat: &Chat,
-        provider: Provider,
-        settings: Settings,
+        mut provider: Provider,
+        mut settings: Settings,
         secret: String,
         search_secret: String,
         stop: CancellationToken,
     ) -> Result<Self> {
+        settings.search = chat.options.search(&settings);
+        if chat.options.mcp == Some(false) {
+            settings.mcp = None;
+        }
+        if let Some(effort) = &chat.options.effort {
+            provider.effort.clone_from(effort);
+        }
         let mut chat = chat.clone();
         let mut added_context = false;
         if let Some(project) = &chat.project {
@@ -257,10 +265,25 @@ impl Generation {
                 provider: self.provider.name,
                 model: self.model,
             };
+            let record = ReplyRecord {
+                source,
+                parameters: Some(ReplyParameters {
+                    effort: self.provider.effort,
+                    temperature: self.assistant.temperature,
+                    top_p: self.assistant.top_p,
+                    max_output: self
+                        .assistant
+                        .max_output
+                        .or((self.provider.api == Api::Messages).then_some(4096)),
+                    context_limit: self.assistant.context_limit.unwrap_or(32_000),
+                    search: self.settings.search,
+                    mcp: self.settings.mcp.is_some(),
+                }),
+            };
             let path = self.path;
             Some(
                 tokio::task::spawn_blocking(move || {
-                    Store::open(&db)?.append_answer_on(&chat, path, parts, usage, source)
+                    Store::open(&db)?.append_reply(&chat, path, parts, usage, record)
                 })
                 .await??,
             )

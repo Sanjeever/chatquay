@@ -603,6 +603,85 @@ async fn project_material_only_reaches_the_project_conversation() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn conversation_overrides_apply_to_the_request_and_are_saved_with_the_reply() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let body = String::from_utf8(request(&mut socket).await).unwrap();
+        assert!(body.contains("\"reasoning_effort\":\"low\""));
+        assert!(body.contains("\"temperature\":0.4"));
+        assert!(!body.contains("web_search"));
+        socket.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"Done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n").await.unwrap();
+    });
+    let (_dir, path, mut store, mut provider, model) = fixture(url);
+    provider.effort = "high".into();
+    let chat = store
+        .prepare_with(
+            None,
+            chatquay::store::NewConversation {
+                project: None,
+                model,
+                assistant: Assistant {
+                    temperature: Some(0.4),
+                    ..Default::default()
+                },
+                options: ChatOptions {
+                    search: Some(WebSearch::Off),
+                    effort: Some("low".into()),
+                    mcp: Some(false),
+                },
+            },
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    let generation = Generation::with_credentials(
+        &store,
+        &chat,
+        provider,
+        Settings {
+            search: WebSearch::Brave,
+            mcp: Some(McpConfig {
+                program: "missing-program".into(),
+                args: Vec::new(),
+            }),
+            ..Default::default()
+        },
+        String::new(),
+        String::new(),
+        CancellationToken::new(),
+    )
+    .unwrap();
+    let (send, _receive) = async_channel::bounded(4);
+    timeout(Duration::from_secs(5), async {
+        let outcome = generation.run(&path, &chat.id, send).await.unwrap();
+        assert!(outcome.issue.is_none());
+        task.await.unwrap();
+    })
+    .await
+    .unwrap();
+    store
+        .set_chat_options(
+            &chat.id,
+            &ChatOptions {
+                effort: Some("medium".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let parameters = store.message(&chat.id, 2).unwrap().parameters.unwrap();
+    assert_eq!(parameters.effort, "low");
+    assert_eq!(parameters.temperature, Some(0.4));
+    assert_eq!(parameters.search, WebSearch::Off);
+    assert!(!parameters.mcp);
+    assert_eq!(
+        store.chat(&chat.id).unwrap().options.effort.as_deref(),
+        Some("medium")
+    );
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn context_summary_replaces_the_prompt_prefix_and_preserves_the_timeline() {

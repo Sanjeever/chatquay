@@ -8,6 +8,7 @@ pub(super) enum Panel {
     Search(SearchPanel),
     Settings,
     Models(ModelPicker),
+    Tools(ChatOptions),
     Assistants,
     Provider(ProviderForm),
     Assistant(AssistantForm),
@@ -1242,6 +1243,10 @@ impl Desktop {
                     }))
                     .into_any_element()
             }
+            Panel::Tools(options) => {
+                title = Some(self.t("Conversation tools", "对话工具"));
+                self.tools_panel(options, cx)
+            }
             Panel::Models(picker) if picker.manual_provider.is_some() => {
                 title = Some(self.t("Enter model ID", "输入模型 ID"));
                 let available = self
@@ -1860,6 +1865,9 @@ impl Desktop {
                 title = Some(self.t("Reply details", "回复详情"));
                 vcol()
                     .gap_3()
+                    .when_some(message.parameters.as_ref(), |col, parameters| {
+                        col.child(self.reply_parameters(parameters))
+                    })
                     .when_some(message.source.as_ref(), |col, source| {
                         col.child(
                             div()

@@ -12,6 +12,7 @@ pub(super) struct Draft {
     pub edit: Option<i64>,
     pub retained: Vec<(usize, SharedString)>,
     pub previous: Option<Box<Draft>>,
+    pub options: ChatOptions,
 }
 
 #[derive(Clone)]
@@ -90,6 +91,7 @@ impl Draft {
                 .previous
                 .map(|draft| draft.store().map(Box::new))
                 .transpose()?,
+            options: self.options,
         })
     }
 
@@ -128,6 +130,7 @@ impl Draft {
                 .previous
                 .map(|draft| Self::load(*draft).map(Box::new))
                 .transpose()?,
+            options: stored.options,
         })
     }
 }

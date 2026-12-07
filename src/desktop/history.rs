@@ -636,7 +636,8 @@ impl Desktop {
             .parts
             .iter()
             .any(|part| matches!(part, Part::Reasoning(_) | Part::Tool { .. }))
-            || message.usage.total > 0;
+            || message.usage.total > 0
+            || message.parameters.is_some();
         let details_message = message.clone();
         let copy_message = message.clone();
         vcol()

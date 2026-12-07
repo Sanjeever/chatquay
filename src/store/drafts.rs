@@ -17,11 +17,16 @@ pub struct StoredDraft {
     pub edit: Option<i64>,
     pub retained: Vec<(usize, String)>,
     pub previous: Option<Box<StoredDraft>>,
+    #[serde(default)]
+    pub options: ChatOptions,
 }
 
 impl StoredDraft {
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.files.is_empty() && self.edit.is_none()
+        self.text.is_empty()
+            && self.files.is_empty()
+            && self.edit.is_none()
+            && self.options == ChatOptions::default()
     }
 }
 

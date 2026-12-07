@@ -9,6 +9,7 @@ mod summary;
 #[cfg(all(test, feature = "desktop-test"))]
 mod tests;
 mod theme;
+mod tools;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -21,7 +22,7 @@ use chatquay::model::Role;
 use chatquay::{
     generation::{self, Delta, Outcome, RunningReply},
     model::*,
-    store::{EditNeedsConfirmation, Prepared, Store, Turn, Workspace},
+    store::{EditNeedsConfirmation, NewConversation, Prepared, Store, Turn, Workspace},
 };
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -431,6 +432,7 @@ impl Desktop {
                     })
                     .collect(),
                 previous,
+                options: ChatOptions::default(),
             },
             window,
             cx,
@@ -764,6 +766,12 @@ impl Desktop {
         let source = id.clone();
         let source_draft = self.draft_key();
         let project = self.new_project.clone();
+        let profile = NewConversation {
+            project,
+            model,
+            assistant,
+            options: self.draft.options.clone(),
+        };
         self.preparing.insert(source.clone());
         self.issue = None;
         cx.notify();
@@ -793,7 +801,7 @@ impl Desktop {
                         }
                     }
                 };
-                db.prepare_in(id.as_deref(), project, model, assistant, turn)
+                db.prepare_with(id.as_deref(), profile, turn)
             },
             move |this, result, window, cx| {
                 this.preparing.remove(&source);
@@ -1613,6 +1621,17 @@ impl Desktop {
                                                 } else {
                                                     this.open_models(window, cx);
                                                 }
+                                            })),
+                                    )
+                                    .child(
+                                        button("chat-tools", self.tools_label())
+                                            .icon(IconName::Settings)
+                                            .disabled(preparing)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.panel = Some(Panel::Tools(
+                                                    this.conversation_options().clone(),
+                                                ));
+                                                cx.notify();
                                             })),
                                     ),
                             )

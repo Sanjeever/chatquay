@@ -101,7 +101,7 @@ impl Store {
         Ok(self
             .0
             .prepare_cached(
-                "SELECT id,title,pinned,model,assistant,active_path,project FROM chats
+                "SELECT id,title,pinned,model,assistant,active_path,project,options FROM chats
              WHERE project=?1 ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?2",
             )?
             .query_map(params![project, offset], chat_row)?

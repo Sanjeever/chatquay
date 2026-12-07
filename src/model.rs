@@ -156,6 +156,7 @@ pub struct Message {
     pub parts: Vec<Part>,
     pub usage: Usage,
     pub source: Option<ReplySource>,
+    pub parameters: Option<ReplyParameters>,
     pub versions: Option<ReplyVersions>,
 }
 
@@ -187,6 +188,35 @@ pub struct Chat {
     pub pinned: bool,
     pub model: Model,
     pub assistant: Assistant,
+    pub options: ChatOptions,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatOptions {
+    pub search: Option<WebSearch>,
+    pub mcp: Option<bool>,
+    pub effort: Option<String>,
+}
+
+impl ChatOptions {
+    pub fn search(&self, settings: &Settings) -> WebSearch {
+        self.search.unwrap_or(settings.search)
+    }
+
+    pub fn mcp<'a>(&self, settings: &'a Settings) -> Option<&'a McpConfig> {
+        settings.mcp.as_ref().filter(|_| self.mcp != Some(false))
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ReplyParameters {
+    pub effort: String,
+    pub temperature: Option<f64>,
+    pub top_p: Option<f64>,
+    pub max_output: Option<u32>,
+    pub context_limit: u32,
+    pub search: WebSearch,
+    pub mcp: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

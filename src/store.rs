@@ -2,7 +2,7 @@ use std::{fmt, io::Write, path::Path, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::model::*;
 
@@ -17,7 +17,7 @@ pub use projects::{Project, ProjectEntry, ProjectFile};
 pub use summaries::ContextSummary;
 
 pub const PAGE: usize = 32;
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 pub struct Store(Connection);
 
@@ -67,6 +67,30 @@ pub struct Prepared {
     pub chat: Chat,
     pub first_question: Option<(String, String)>,
     pub retry: Option<Retry>,
+}
+
+pub struct NewConversation {
+    pub project: Option<Id>,
+    pub model: Model,
+    pub assistant: Assistant,
+    pub options: ChatOptions,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ReplyRecord {
+    #[serde(flatten)]
+    pub source: ReplySource,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<ReplyParameters>,
+}
+
+impl From<ReplySource> for ReplyRecord {
+    fn from(source: ReplySource) -> Self {
+        Self {
+            source,
+            parameters: None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -145,6 +169,12 @@ impl Store {
             if current < 7 {
                 tx.execute_batch(summaries::MIGRATE)?;
             }
+            if current < 8 {
+                tx.execute_batch(
+                    "ALTER TABLE chats ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
+                    PRAGMA user_version=8;",
+                )?;
+            }
             tx.commit()?;
         }
         Ok(Self(db))
@@ -162,7 +192,7 @@ impl Store {
 
     pub fn chats(&self, offset: usize) -> Result<Vec<Chat>> {
         let mut stmt = self.0.prepare_cached(
-            "SELECT id,title,pinned,model,assistant,active_path,project FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
+            "SELECT id,title,pinned,model,assistant,active_path,project,options FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
         )?;
         Ok(stmt
             .query_map([offset], chat_row)?
@@ -315,6 +345,17 @@ impl Store {
         Ok(())
     }
 
+    pub fn set_chat_options(&self, chat: &str, options: &ChatOptions) -> Result<()> {
+        ensure!(
+            self.0.execute(
+                "UPDATE chats SET options=?2 WHERE id=?1",
+                params![chat, serde_json::to_string(options)?],
+            )? == 1,
+            "Conversation no longer exists"
+        );
+        Ok(())
+    }
+
     pub fn fork(
         &mut self,
         source: &str,
@@ -334,6 +375,7 @@ impl Store {
             pinned: false,
             model: model.unwrap_or(original.model),
             assistant: original.assistant,
+            options: original.options,
         };
         insert_chat(&tx, &chat)?;
         tx.execute(
@@ -373,6 +415,24 @@ impl Store {
         assistant: Assistant,
         turn: Turn,
     ) -> Result<Prepared> {
+        self.prepare_with(
+            chat,
+            NewConversation {
+                project,
+                model,
+                assistant,
+                options: ChatOptions::default(),
+            },
+            turn,
+        )
+    }
+
+    pub fn prepare_with(
+        &mut self,
+        chat: Option<&str>,
+        profile: NewConversation,
+        turn: Turn,
+    ) -> Result<Prepared> {
         let tx = self
             .0
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -380,15 +440,16 @@ impl Store {
         let mut chat = if let Some(id) = chat {
             chat_by_id(&tx, id)?
         } else {
-            ensure!(!model.name.trim().is_empty(), "Choose a model");
+            ensure!(!profile.model.name.trim().is_empty(), "Choose a model");
             let chat = Chat {
                 id: id(),
                 path: 1,
-                project,
+                project: profile.project,
                 title: String::new(),
                 pinned: false,
-                model,
-                assistant,
+                model: profile.model,
+                assistant: profile.assistant,
+                options: profile.options,
             };
             settings.last_model = Some(chat.model.clone());
             settings.last_assistant = Some(chat.assistant.id.clone()).filter(|id| !id.is_empty());
@@ -529,7 +590,15 @@ impl Store {
     ) -> Result<Message> {
         let tx = Transaction::new_unchecked(&self.0, rusqlite::TransactionBehavior::Immediate)?;
         let path = paths::active(&tx, id)?;
-        let message = append(&tx, id, path, Role::Assistant, parts, usage, Some(source))?;
+        let message = append(
+            &tx,
+            id,
+            path,
+            Role::Assistant,
+            parts,
+            usage,
+            Some(source.into()),
+        )?;
         tx.commit()?;
         Ok(message)
     }
@@ -542,8 +611,19 @@ impl Store {
         usage: Usage,
         source: ReplySource,
     ) -> Result<Message> {
+        self.append_reply(chat, path, parts, usage, source.into())
+    }
+
+    pub(crate) fn append_reply(
+        &self,
+        chat: &str,
+        path: i64,
+        parts: Vec<Part>,
+        usage: Usage,
+        record: ReplyRecord,
+    ) -> Result<Message> {
         let tx = Transaction::new_unchecked(&self.0, rusqlite::TransactionBehavior::Immediate)?;
-        let mut message = append(&tx, chat, path, Role::Assistant, parts, usage, Some(source))?;
+        let mut message = append(&tx, chat, path, Role::Assistant, parts, usage, Some(record))?;
         message.versions = paths::reply_versions(&tx, chat, path, message.seq)?;
         tx.commit()?;
         Ok(message)
@@ -757,6 +837,7 @@ fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
         id: row.get(0)?,
         path: row.get(5)?,
         project: row.get(6)?,
+        options: decode(row, 7)?,
         title: row.get(1)?,
         pinned: row.get(2)?,
         model: decode(row, 3)?,
@@ -766,7 +847,7 @@ fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
 
 fn chat_by_id(db: &Connection, id: &str) -> Result<Chat> {
     db.query_row(
-        "SELECT id,title,pinned,model,assistant,active_path,project FROM chats WHERE id=?1",
+        "SELECT id,title,pinned,model,assistant,active_path,project,options FROM chats WHERE id=?1",
         [id],
         chat_row,
     )
@@ -776,7 +857,7 @@ fn chat_by_id(db: &Connection, id: &str) -> Result<Chat> {
 
 fn insert_chat(db: &Connection, chat: &Chat) -> Result<()> {
     db.execute(
-        "INSERT INTO chats(id,title,updated,model,assistant,project) VALUES(?1,?2,?3,?4,?5,?6)",
+        "INSERT INTO chats(id,title,updated,model,assistant,project,options) VALUES(?1,?2,?3,?4,?5,?6,?7)",
         params![
             chat.id,
             chat.title,
@@ -784,6 +865,7 @@ fn insert_chat(db: &Connection, chat: &Chat) -> Result<()> {
             serde_json::to_string(&chat.model)?,
             serde_json::to_string(&chat.assistant)?,
             chat.project,
+            serde_json::to_string(&chat.options)?,
         ],
     )?;
     db.execute("INSERT INTO paths VALUES(?1,1)", [&chat.id])?;
@@ -801,6 +883,12 @@ fn message_at(db: &Connection, chat: &str, seq: i64) -> Result<Message> {
 }
 
 fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
+    let reply = if row.get_ref(4)? == rusqlite::types::ValueRef::Null {
+        None
+    } else {
+        Some(decode::<ReplyRecord>(row, 4)?)
+    };
+    let (source, parameters) = reply_fields(reply);
     Ok(Message {
         seq: row.get(0)?,
         role: if row.get::<_, u8>(1)? == 0 {
@@ -810,13 +898,14 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         },
         parts: decode(row, 2)?,
         usage: decode(row, 3)?,
-        source: if row.get_ref(4)? == rusqlite::types::ValueRef::Null {
-            None
-        } else {
-            Some(decode(row, 4)?)
-        },
+        source,
+        parameters,
         versions: None,
     })
+}
+
+fn reply_fields(reply: Option<ReplyRecord>) -> (Option<ReplySource>, Option<ReplyParameters>) {
+    reply.map_or((None, None), |reply| (Some(reply.source), reply.parameters))
 }
 
 fn search_body(parts: &[Part]) -> String {
@@ -839,7 +928,7 @@ fn append(
     role: Role,
     parts: Vec<Part>,
     usage: Usage,
-    source: Option<ReplySource>,
+    reply: Option<ReplyRecord>,
 ) -> Result<Message> {
     let content = serde_json::to_string(&parts)?;
     let view_parts = if parts.iter().any(|part| part.name().is_some()) {
@@ -873,17 +962,19 @@ fn append(
             search_body(&parts),
             serde_json::to_string(&usage)?,
             view_parts,
-            source.as_ref().map(serde_json::to_string).transpose()?
+            reply.as_ref().map(serde_json::to_string).transpose()?
         ],
         |row| row.get(0),
     )?;
     let seq = paths::append(db, chat, path, node)?;
+    let (source, parameters) = reply_fields(reply);
     Ok(Message {
         seq,
         role,
         parts,
         usage,
         source,
+        parameters,
         versions: None,
     })
 }
