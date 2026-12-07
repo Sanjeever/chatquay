@@ -112,9 +112,8 @@ impl Desktop {
                                     assistant.unwrap_or(self.t("Default", "默认")).to_owned(),
                                 )
                                 .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.panel = Some(Panel::Assistants);
-                                        cx.notify();
+                                    |this, _, window, cx| {
+                                        this.show_panel(Panel::Assistants, window, cx);
                                     },
                                 )),
                             ),

@@ -1,3 +1,4 @@
+mod actions;
 mod settings;
 
 use chatquay::store::{ContextSummary, Hit, PAGE};
@@ -19,8 +20,6 @@ pub(super) enum Panel {
     Provider(ProviderForm),
     Assistant(AssistantForm),
     Preferences(PreferencesForm),
-    ChatMenu(Chat),
-    MessageMenu(Arc<Message>),
     Details(Arc<Message>),
     Rename(Rename),
     Confirm(Confirm),
@@ -215,6 +214,24 @@ impl Command {
 }
 
 impl Desktop {
+    pub(super) fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_panel_focus(window, cx);
+        self.panel_focus.focus(window, cx);
+        self.panel = Some(panel);
+        cx.notify();
+    }
+
+    fn remember_panel_focus(&mut self, window: &Window, cx: &App) {
+        if self.panel.is_none() {
+            self.panel_return_focus = if self.sidebar_overlay {
+                Some(self.sidebar_toggle.clone())
+            } else {
+                window.focused(cx)
+            };
+        }
+        self.sidebar_overlay = false;
+    }
+
     pub(super) fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(panel) = self.panel.take() {
             self.issue = None;
@@ -229,16 +246,17 @@ impl Desktop {
                 }
                 return;
             }
-            let focus = self.details_return_focus.take();
-            if matches!(panel, Panel::Details(_))
-                && let Some(focus) = focus
-            {
-                focus.focus(window, cx);
-            } else {
-                self.composer
-                    .update(cx, |input, cx| input.focus(window, cx));
-            }
+            self.restore_panel_focus(window, cx);
             cx.notify();
+        }
+    }
+
+    fn restore_panel_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(focus) = self.panel_return_focus.take() {
+            focus.focus(window, cx);
+        } else {
+            self.composer
+                .update(cx, |input, cx| input.focus(window, cx));
         }
     }
 
@@ -255,6 +273,10 @@ impl Desktop {
             self.close_panel(window, cx);
             return;
         }
+        if self.panel.as_ref().and_then(Panel::settings_page).is_some() {
+            self.leave_settings(window, cx);
+        }
+        self.remember_panel_focus(window, cx);
         let hint = if commands {
             self.t("Search conversations and commands", "搜索对话和命令")
         } else {
@@ -401,7 +423,9 @@ impl Desktop {
             Command::New => self.open(None, None, window, cx),
             Command::Sidebar => self.toggle_sidebar(window, cx),
             Command::Models => self.open_models(window, cx),
-            Command::Assistants if self.selected.is_none() => self.panel = Some(Panel::Assistants),
+            Command::Assistants if self.selected.is_none() => {
+                self.show_panel(Panel::Assistants, window, cx)
+            }
             Command::Assistants => {}
             Command::Theme => self.toggle_theme(window, cx),
             Command::Motion => {
@@ -445,6 +469,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.remember_panel_focus(window, cx);
         let hint = self.t("Filter models", "筛选模型");
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let subscription =
@@ -597,6 +622,9 @@ impl Desktop {
     ) {
         self.issue = None;
         let in_settings = self.panel.as_ref().and_then(Panel::settings_page).is_some();
+        if !in_settings {
+            self.remember_panel_focus(window, cx);
+        }
         let provider = existing.unwrap_or_else(|| Provider {
             id: id(),
             name: String::new(),
@@ -960,6 +988,7 @@ impl Desktop {
     }
 
     fn open_rename(&mut self, chat: Chat, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_panel_focus(window, cx);
         self.issue = None;
         let input = cx.new(|cx| {
             let mut input = InputState::new(window, cx);
@@ -1085,7 +1114,6 @@ impl Desktop {
                     {
                         selected.pinned = !chat.pinned;
                     }
-                    this.close_panel(window, cx);
                     this.refresh(window, cx);
                 }
                 Err(error) => this.issue = Some(error.to_string()),
@@ -1102,6 +1130,8 @@ impl Desktop {
         };
         if self.panel.is_some() {
             self.settings_focus.focus(window, cx);
+        } else {
+            self.restore_panel_focus(window, cx);
         }
         self.issue = None;
         self.db(
@@ -1813,173 +1843,6 @@ impl Desktop {
                     })
                     .into_any_element()
             }
-            Panel::ChatMenu(chat) => {
-                title = Some(self.t("Conversation actions", "对话操作"));
-                let pin = chat.clone();
-                let rename = chat.clone();
-                let remove = chat.id.clone();
-                let export = chat.clone();
-                let project_chat = chat.id.clone();
-                let summary_chat = chat.clone();
-                let busy = self.chat_busy(&Some(chat.id.clone()));
-                vcol()
-                    .items_start()
-                    .gap_1()
-                    .child(
-                        button(
-                            "pin",
-                            if chat.pinned {
-                                self.t("Unpin", "取消置顶")
-                            } else {
-                                self.t("Pin", "置顶")
-                            },
-                        )
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                this.pin(pin.clone(), window, cx)
-                            }),
-                        ),
-                    )
-                    .child(
-                        button("rename", self.t("Rename", "重命名")).on_click(cx.listener(
-                            move |this, _, window, cx| this.open_rename(rename.clone(), window, cx),
-                        )),
-                    )
-                    .child(
-                        button("export", self.t("Export Markdown", "导出 Markdown")).on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                this.close_panel(window, cx);
-                                this.export_chat(export.clone(), window, cx);
-                            }),
-                        ),
-                    )
-                    .child(
-                        button("move-to-project", self.t("Move to project", "移到项目"))
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.panel = Some(Panel::MoveToProject(project_chat.clone()));
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        button("context-summary", self.t("Context summary", "上下文摘要"))
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_context_summary(summary_chat.clone(), window, cx);
-                            })),
-                    )
-                    .child(
-                        button("delete", self.t("Delete", "删除"))
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.panel = Some(Panel::Confirm(Confirm::Chat(remove.clone())));
-                                cx.notify();
-                            })),
-                    )
-                    .into_any_element()
-            }
-            Panel::MessageMenu(message) => {
-                title = Some(self.t("Message actions", "消息操作"));
-                let seq = message.seq;
-                let user = message.role == Role::User;
-                let editable = !self.chat_busy(&self.chat_request) && !self.reply_limit_reached();
-                let source = message.clone();
-                vcol()
-                    .items_start()
-                    .gap_1()
-                    .child(
-                        button("copy-message", self.t("Copy", "复制")).on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(source.text()));
-                                this.close_panel(window, cx);
-                            },
-                        )),
-                    )
-                    .when(user, |col| {
-                        let message = message.clone();
-                        col.child(
-                            button("edit-message", self.t("Edit", "编辑"))
-                                .disabled(!editable)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.close_panel(window, cx);
-                                    this.start_edit(&message, window, cx);
-                                })),
-                        )
-                    })
-                    .when(!user, |col| {
-                        col.child(
-                            button("regenerate", self.t("Regenerate", "重新生成"))
-                                .disabled(!editable)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.close_panel(window, cx);
-                                    this.send(
-                                        Some(Turn::Regenerate { seq, model: None }),
-                                        window,
-                                        cx,
-                                    );
-                                })),
-                        )
-                        .child(
-                            button(
-                                "regenerate-with",
-                                self.t("Retry with another model", "换模型重试"),
-                            )
-                            .disabled(!editable)
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.open_model_picker(Some(seq), window, cx);
-                                },
-                            )),
-                        )
-                        .child(
-                            button(
-                                "summarize-through",
-                                self.t("Summarize through this reply", "摘要截至此回复的内容"),
-                            )
-                            .disabled(!editable)
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.summarize_through(seq, window, cx);
-                                },
-                            )),
-                        )
-                    })
-                    .child(
-                        button(
-                            "branch",
-                            self.t("New conversation from here", "从此处创建新对话"),
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.close_panel(window, cx);
-                                if let Some(chat) = &this.selected {
-                                    this.fork(
-                                        chat.id.clone(),
-                                        seq,
-                                        None,
-                                        chat.title.clone(),
-                                        window,
-                                        cx,
-                                    );
-                                }
-                            },
-                        )),
-                    )
-                    .child(
-                        button(
-                            "truncate",
-                            self.t("Delete messages after this", "删除后续消息"),
-                        )
-                        .disabled(!editable)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(id) = this.chat_request.clone() {
-                                this.panel = Some(Panel::Confirm(Confirm::Truncate(id, seq)));
-                                cx.notify();
-                            }
-                        })),
-                    )
-                    .into_any_element()
-            }
             Panel::Details(message) => {
                 title = Some(self.t("Reply details", "回复详情"));
                 vcol()
@@ -2197,6 +2060,7 @@ impl Desktop {
             .id("panel")
             .occlude()
             .relative()
+            .track_focus(&self.panel_focus)
             .min_h_0()
             .gap_3()
             .bg(theme.popover)
@@ -2241,21 +2105,22 @@ impl Desktop {
                     .debug_selector(|| "composer-popover".into())
                     .w_full()
                     .max_h(available.clamp(px(122.), px(400.)))
-                    .rounded_xl()
+                    .rounded(theme.radius_lg)
                     .border_1()
                     .border_color(theme.border)
                     .shadow_md()
                     .on_mouse_down_out(
                         cx.listener(|this, _, window, cx| this.close_panel(window, cx)),
                     )
+                    .focus_trap("composer-panel", &self.panel_focus)
                     .into_any_element(),
             );
         }
         if is_details {
-            let docked = window.viewport_size().width >= px(1200.);
+            let docked = window.viewport_size().width >= rems(75.).to_pixels(window.rem_size());
             return Some(
                 panel
-                    .w(px(330.))
+                    .w(rems(21.))
                     .h_full()
                     .flex_shrink_0()
                     .border_l_1()
@@ -2272,9 +2137,8 @@ impl Desktop {
                 .inset_0()
                 .flex()
                 .justify_center()
-                .items_start()
-                .pt_12()
-                .px_3()
+                .items_center()
+                .p_4()
                 .child(
                     div()
                         .id("modal-backdrop")
@@ -2286,13 +2150,14 @@ impl Desktop {
                 )
                 .child(
                     panel
-                        .max_w(px(620.))
+                        .max_w(rems(38.))
                         .w_full()
-                        .max_h(relative(0.91))
-                        .rounded_xl()
+                        .max_h(relative(1.))
+                        .rounded(theme.radius_lg)
                         .border_1()
                         .border_color(theme.border)
-                        .shadow_lg(),
+                        .shadow_lg()
+                        .focus_trap("modal-panel", &self.panel_focus),
                 )
                 .into_any_element(),
         )

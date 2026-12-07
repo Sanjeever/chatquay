@@ -27,7 +27,7 @@ use chatquay::{
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::base::{
-    Selectable, StyledExt,
+    FocusTrapElement, Selectable, StyledExt,
     text::{MarkdownExtensions, TextViewState},
 };
 use gpui_kit::component::{
@@ -126,9 +126,12 @@ pub(super) struct Desktop {
     history: History,
     locations: HashMap<Id, Location>,
     panel: Option<Panel>,
+    panel_focus: FocusHandle,
+    panel_return_focus: Option<FocusHandle>,
     settings_focus: FocusHandle,
     settings_return_focus: Option<FocusHandle>,
-    details_return_focus: Option<FocusHandle>,
+    sidebar_focus: FocusHandle,
+    sidebar_toggle: FocusHandle,
     issue: Option<String>,
     replies: HashMap<Id, String>,
     sidebar: bool,
@@ -180,6 +183,12 @@ impl Desktop {
                 theme::apply(cx);
                 this.history.clear_rich();
                 cx.notify();
+            }
+        })
+        .detach();
+        cx.observe_window_bounds(window, |this, window, cx| {
+            if this.sidebar_overlay && !Self::compact(window) {
+                this.close_sidebar(window, cx);
             }
         })
         .detach();
@@ -268,9 +277,12 @@ impl Desktop {
             history,
             locations: HashMap::new(),
             panel: None,
+            panel_focus: cx.focus_handle(),
+            panel_return_focus: None,
             settings_focus: cx.focus_handle(),
             settings_return_focus: None,
-            details_return_focus: None,
+            sidebar_focus: cx.focus_handle(),
+            sidebar_toggle: cx.focus_handle().tab_stop(true),
             issue: None,
             replies: HashMap::new(),
             sidebar: true,
@@ -480,9 +492,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let overlay_was_open = self.panel.is_some() || self.sidebar_overlay;
         self.panel = None;
+        self.panel_return_focus = None;
         self.settings_return_focus = None;
-        self.details_return_focus = None;
         self.sidebar_overlay = false;
         self.issue = None;
         if self.chat_request != chat || self.new_project != new_project {
@@ -523,6 +536,8 @@ impl Desktop {
             self.load_history(id, location, window, cx);
         } else {
             self.selected = None;
+        }
+        if self.chat_request.is_none() || overlay_was_open {
             self.composer
                 .update(cx, |input, cx| input.focus(window, cx));
         }
@@ -570,7 +585,10 @@ impl Desktop {
             _ => None,
         };
         self.panel = None;
+        self.panel_return_focus = None;
         if let Some(seq) = retry {
+            self.composer
+                .update(cx, |input, cx| input.focus(window, cx));
             self.send(
                 Some(Turn::Regenerate {
                     seq,
@@ -855,7 +873,7 @@ impl Desktop {
                             this.close_when_idle(window);
                         } else if shown {
                             if error.is::<EditNeedsConfirmation>() {
-                                this.panel = Some(Panel::ReplaceMessages);
+                                this.show_panel(Panel::ReplaceMessages, window, cx);
                             } else {
                                 this.issue = Some(error.to_string());
                             }
@@ -1231,12 +1249,23 @@ impl Desktop {
         .detach();
     }
 
-    fn toggle_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if Self::compact(window) {
-            self.sidebar_overlay = !self.sidebar_overlay;
+            if self.sidebar_overlay {
+                self.close_sidebar(window, cx);
+                return;
+            }
+            self.sidebar_overlay = true;
+            self.sidebar_focus.focus(window, cx);
         } else {
             self.sidebar = !self.sidebar;
         }
+        cx.notify();
+    }
+
+    fn close_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sidebar_overlay = false;
+        self.sidebar_toggle.focus(window, cx);
         cx.notify();
     }
 
@@ -1269,73 +1298,72 @@ impl Desktop {
                         let chat_menu = chat.clone();
                         let replying = self.live.contains_key(&id);
                         let preparing = self.preparing.contains(&Some(id.clone()));
-                        let row = hrow()
-                            .id(SharedString::from(id.clone()))
-                            .rounded_md()
-                            .when(selected, |row| row.bg(theme.sidebar_accent))
-                            .child(
-                                Button::new("open")
-                                    .small()
-                                    .ghost()
-                                    .accessibility_label(title.clone())
-                                    .flex_1()
-                                    .min_w_0()
-                                    .tooltip(title.clone())
-                                    .child(
-                                        hrow()
-                                            .w_full()
-                                            .gap_2()
-                                            .child(
-                                                Icon::default()
-                                                    .path(if chat.pinned {
-                                                        "icons/pin.svg"
-                                                    } else {
-                                                        "icons/message-square.svg"
-                                                    })
-                                                    .small()
-                                                    .text_color(theme.muted_foreground),
-                                            )
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .when(selected, |text| text.font_semibold())
-                                                    .child(title),
-                                            ),
-                                    )
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.open(Some(id.clone()), None, window, cx)
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .when(replying, |label| {
-                                        label.child(self.t("Replying", "回复中"))
-                                    })
-                                    .when(!replying && preparing, |label| {
-                                        label.child(self.t("Working", "处理中"))
-                                    }),
-                            )
-                            .child(
-                                icon_button(
-                                    "chat-menu",
-                                    IconName::Ellipsis,
-                                    self.t("Conversation actions", "对话操作"),
+                        let row =
+                            hrow()
+                                .id(SharedString::from(id.clone()))
+                                .rounded_md()
+                                .when(selected, |row| row.bg(theme.sidebar_accent))
+                                .child(
+                                    Button::new("open")
+                                        .small()
+                                        .ghost()
+                                        .accessibility_label(title.clone())
+                                        .flex_1()
+                                        .min_w_0()
+                                        .tooltip(title.clone())
+                                        .child(
+                                            hrow()
+                                                .w_full()
+                                                .gap_2()
+                                                .child(
+                                                    Icon::default()
+                                                        .path(if chat.pinned {
+                                                            "icons/pin.svg"
+                                                        } else {
+                                                            "icons/message-square.svg"
+                                                        })
+                                                        .small()
+                                                        .text_color(theme.muted_foreground),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .when(selected, |text| text.font_semibold())
+                                                        .child(title),
+                                                ),
+                                        )
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.open(Some(id.clone()), None, window, cx)
+                                        })),
                                 )
-                                .accessibility_label(format!(
-                                    "{}: {}",
-                                    self.t("Conversation actions", "对话操作"),
-                                    chat.title,
-                                ))
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| {
-                                        this.panel = Some(Panel::ChatMenu(chat_menu.clone()));
-                                        cx.notify();
-                                    },
-                                )),
-                            );
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .when(replying, |label| {
+                                            label.child(self.t("Replying", "回复中"))
+                                        })
+                                        .when(!replying && preparing, |label| {
+                                            label.child(self.t("Working", "处理中"))
+                                        }),
+                                )
+                                .child(
+                                    self.conversation_menu(
+                                        icon_button(
+                                            "chat-menu",
+                                            IconName::Ellipsis,
+                                            self.t("Conversation actions", "对话操作"),
+                                        )
+                                        .accessibility_label(format!(
+                                            "{}: {}",
+                                            self.t("Conversation actions", "对话操作"),
+                                            chat.title,
+                                        )),
+                                        chat_menu,
+                                        cx,
+                                    ),
+                                );
                         let starts_group =
                             index == 0 || self.workspace.chats[index - 1].pinned != chat.pinned;
                         vcol()
@@ -1416,7 +1444,6 @@ impl Desktop {
                         sidebar_button("search", IconName::Search, self.t("Search", "搜索"))
                             .debug_selector(|| "sidebar-search".into())
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.sidebar_overlay = false;
                                 this.open_conversation_search(window, cx)
                             })),
                     )
@@ -1424,10 +1451,8 @@ impl Desktop {
                         sidebar_button("projects", IconName::Folder, self.t("Projects", "项目"))
                             .debug_selector(|| "sidebar-projects".into())
                             .disabled(self.path.is_none())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.sidebar_overlay = false;
-                                this.panel = Some(Panel::Projects);
-                                cx.notify();
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.show_panel(Panel::Projects, window, cx);
                             })),
                     ),
             )
@@ -1712,11 +1737,14 @@ impl Desktop {
                                             ))
                                             .selected(matches!(self.panel, Some(Panel::Tools(_))))
                                             .disabled(preparing)
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.panel = Some(Panel::Tools(
-                                                    this.conversation_options().clone(),
-                                                ));
-                                                cx.notify();
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.show_panel(
+                                                    Panel::Tools(
+                                                        this.conversation_options().clone(),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
                                             })),
                                     ),
                             )
@@ -1814,6 +1842,7 @@ impl Render for Desktop {
                     IconName::PanelLeft,
                     self.t("Toggle sidebar", "切换侧栏"),
                 )
+                .track_focus(&self.sidebar_toggle)
                 .tooltip_with_action(self.t("Toggle sidebar", "切换侧栏"), &ToggleSidebar, None)
                 .debug_selector(|| "sidebar-toggle".into())
                 .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
@@ -1838,15 +1867,16 @@ impl Render for Desktop {
             )
             .when_some(chat, |row, chat| {
                 row.child(
-                    icon_button(
-                        "chat-actions",
-                        IconName::Ellipsis,
-                        self.t("Conversation actions", "对话操作"),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.panel = Some(Panel::ChatMenu(chat.clone()));
-                        cx.notify();
-                    })),
+                    self.conversation_menu(
+                        icon_button(
+                            "chat-actions",
+                            IconName::Ellipsis,
+                            self.t("Conversation actions", "对话操作"),
+                        )
+                        .debug_selector(|| "chat-actions".into()),
+                        chat,
+                        cx,
+                    ),
                 )
             });
         hrow()
@@ -1877,8 +1907,7 @@ impl Render for Desktop {
                 if this.panel.is_some() {
                     this.close_panel(window, cx);
                 } else if this.sidebar_overlay {
-                    this.sidebar_overlay = false;
-                    cx.notify();
+                    this.close_sidebar(window, cx);
                 }
             }))
             .when(docked_sidebar, |row| {
@@ -1925,13 +1954,15 @@ impl Render for Desktop {
                         .items_stretch()
                         .occlude()
                         .bg(theme.overlay)
-                        .child(self.render_sidebar(true, cx).occlude())
-                        .child(div().id("sidebar-backdrop").flex_1().on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.sidebar_overlay = false;
-                                cx.notify();
-                            },
-                        ))),
+                        .child(
+                            self.render_sidebar(true, cx)
+                                .occlude()
+                                .track_focus(&self.sidebar_focus)
+                                .focus_trap("sidebar-overlay", &self.sidebar_focus),
+                        )
+                        .child(div().id("sidebar-backdrop").flex_1().on_click(
+                            cx.listener(|this, _, window, cx| this.close_sidebar(window, cx)),
+                        )),
                 )
             })
             .when_some(overlay, |row, panel| row.child(panel))

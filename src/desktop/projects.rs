@@ -18,9 +18,8 @@ pub(super) struct ProjectForm {
 }
 
 impl Desktop {
-    pub(super) fn open_project(&mut self, id: Id, window: &Window, cx: &mut Context<Self>) {
-        self.sidebar_overlay = false;
-        self.panel = Some(Panel::LoadingProject(id.clone()));
+    pub(super) fn open_project(&mut self, id: Id, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_panel(Panel::LoadingProject(id.clone()), window, cx);
         self.db(
             window,
             cx,
@@ -428,9 +427,12 @@ impl Desktop {
                         row.child(
                             button("delete-project", self.t("Delete project", "删除项目"))
                                 .disabled(form.pending)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.panel = Some(Panel::Confirm(Confirm::Project(id.clone())));
-                                    cx.notify();
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.show_panel(
+                                        Panel::Confirm(Confirm::Project(id.clone())),
+                                        window,
+                                        cx,
+                                    );
                                 })),
                         )
                     })

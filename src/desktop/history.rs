@@ -731,9 +731,11 @@ impl Desktop {
                             button("details", self.t("Details", "详情"))
                                 .ghost()
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.details_return_focus = window.focused(cx);
-                                    this.panel = Some(Panel::Details(details_message.clone()));
-                                    cx.notify();
+                                    this.show_panel(
+                                        Panel::Details(details_message.clone()),
+                                        window,
+                                        cx,
+                                    );
                                 })),
                         )
                     })
@@ -795,17 +797,7 @@ impl Desktop {
                                 ),
                         )
                     })
-                    .child(
-                        icon_button(
-                            "message-actions",
-                            IconName::Ellipsis,
-                            self.t("Actions", "操作"),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.panel = Some(Panel::MessageMenu(row_message.clone()));
-                            cx.notify();
-                        })),
-                    ),
+                    .child(self.message_menu(row_message, cx)),
             );
         hrow()
             .w_full()

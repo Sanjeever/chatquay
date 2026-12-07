@@ -71,9 +71,8 @@ impl Desktop {
             self.leave_settings(window, cx);
             return;
         }
-        self.settings_return_focus = (!self.sidebar_overlay)
-            .then(|| window.focused(cx))
-            .flatten();
+        self.remember_panel_focus(window, cx);
+        self.settings_return_focus = self.panel_return_focus.take();
         self.sidebar_overlay = false;
         self.navigate_settings(SettingsPage::Providers, window, cx);
     }

@@ -4,11 +4,11 @@ impl Desktop {
     pub(super) fn open_context_summary(
         &mut self,
         chat: Chat,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let request = chat.id.clone();
-        self.panel = Some(Panel::SummaryLoading(request.clone()));
+        self.show_panel(Panel::SummaryLoading(request.clone()), window, cx);
         self.db(
             window,
             cx,
@@ -16,14 +16,14 @@ impl Desktop {
                 let chat = db.chat(&chat.id)?;
                 Ok((db.context_summary(&chat)?, chat))
             },
-            move |this, result, _, _| {
+            move |this, result, window, cx| {
                 if matches!(&this.panel, Some(Panel::SummaryLoading(id)) if *id == request) {
                     match result {
                         Ok((summary, chat)) => {
                             this.panel = Some(Panel::ContextSummary { chat, summary })
                         }
                         Err(error) => {
-                            this.panel = None;
+                            this.close_panel(window, cx);
                             this.issue = Some(error.to_string());
                         }
                     }
@@ -36,7 +36,7 @@ impl Desktop {
     pub(super) fn summarize_through(
         &mut self,
         through: i64,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some((chat, path)) = self.selected.clone().zip(self.path.clone()) else {
@@ -50,7 +50,7 @@ impl Desktop {
         let stop = CancellationToken::new();
         self.preparing.insert(request.clone());
         self.summary_jobs.insert(id.clone(), stop.clone());
-        self.panel = Some(Panel::SummaryLoading(id.clone()));
+        self.show_panel(Panel::SummaryLoading(id.clone()), window, cx);
         self.issue = None;
         let task = self.runtime.spawn(generation::summarize_context(
             path,
@@ -81,11 +81,11 @@ impl Desktop {
                     }
                     Err(error) => {
                         if open {
-                            this.panel = None;
+                            this.close_panel(window, cx);
                         }
                         this.replies.insert(id, error.to_string());
                     }
-                    _ if open => this.panel = None,
+                    _ if open => this.close_panel(window, cx),
                     _ => {}
                 }
                 cx.notify();

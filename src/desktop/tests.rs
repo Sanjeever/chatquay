@@ -171,8 +171,43 @@ fn compact_sidebar_and_composer_follow_the_window_and_conversation(cx: &mut Test
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
+fn conversation_menu_can_pin_with_the_keyboard(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, size};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Pin this chat".into())]),
+        )
+        .unwrap()
+        .chat;
+    with_desktop(cx, path.clone(), |view, cx| {
+        cx.simulate_resize(size(px(1080.), px(700.)));
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.open(Some(chat.id.clone()), None, window, cx)
+            })
+        });
+        cx.run_until_parked();
+        let trigger = cx.debug_bounds("chat-actions").unwrap().center();
+        cx.simulate_click(trigger, Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
+        assert!(Store::open(&path).unwrap().chat(&chat.id).unwrap().pinned);
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
 fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
-    use gpui::Modifiers;
+    use gpui::{Focusable, Modifiers};
 
     use super::OpenSettings;
 
@@ -181,6 +216,10 @@ fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
     with_desktop(cx, path.clone(), |view, cx| {
         cx.update(|_, cx| assert!(!view.read(cx).zh()));
         cx.dispatch_action(OpenSettings);
+        cx.simulate_keystrokes("tab shift-tab");
+        cx.update(|window, cx| {
+            assert!(view.read(cx).settings_focus.contains_focused(window, cx));
+        });
         for selector in ["settings-preferences", "language-简体中文", "panel-save"] {
             let button = cx.debug_bounds(selector).unwrap().center();
             cx.simulate_click(button, Modifiers::none());
@@ -194,7 +233,11 @@ fn language_preference_applies_and_persists(cx: &mut TestAppContext) {
             ));
         });
         cx.simulate_keystrokes("escape");
-        cx.update(|_, cx| assert!(view.read(cx).panel.is_none()));
+        cx.update(|window, cx| {
+            let view = view.read(cx);
+            assert!(view.panel.is_none());
+            assert!(view.composer.read(cx).focus_handle(cx).is_focused(window));
+        });
     });
     with_desktop(cx, path, |view, cx| {
         cx.update(|_, cx| assert!(view.read(cx).zh()));
