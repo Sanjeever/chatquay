@@ -156,6 +156,13 @@ pub struct Message {
     pub parts: Vec<Part>,
     pub usage: Usage,
     pub source: Option<ReplySource>,
+    pub versions: Option<ReplyVersions>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ReplyVersions {
+    pub paths: Vec<i64>,
+    pub selected: usize,
 }
 
 impl Message {
@@ -174,6 +181,7 @@ impl Message {
 #[derive(Clone, Debug)]
 pub struct Chat {
     pub id: Id,
+    pub path: i64,
     pub title: String,
     pub pinned: bool,
     pub model: Model,

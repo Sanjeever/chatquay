@@ -53,6 +53,14 @@ pub(super) struct Location {
 }
 
 impl Location {
+    pub(super) fn at(seq: i64) -> Self {
+        Self {
+            seq,
+            offset: px(0.),
+            highlight: false,
+        }
+    }
+
     pub(super) fn search(seq: i64) -> Self {
         Self {
             seq,
@@ -702,6 +710,44 @@ impl Desktop {
                                     this.panel = Some(Panel::Details(details_message.clone()));
                                     cx.notify();
                                 })),
+                        )
+                    })
+                    .when_some(message.versions.as_ref(), |row, versions| {
+                        let index = versions.selected;
+                        let previous = index
+                            .checked_sub(1)
+                            .and_then(|i| versions.paths.get(i))
+                            .copied();
+                        let next = versions.paths.get(index + 1).copied();
+                        let busy = self.chat_busy(&self.chat_request);
+                        row.child(
+                            hrow()
+                                .child(
+                                    icon("previous-version", IconName::ChevronLeft)
+                                        .label(self.t("Previous reply version", "上一版回复"))
+                                        .disabled(busy || previous.is_none())
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            if let Some(path) = previous {
+                                                this.switch_reply_path(path, seq, window, cx);
+                                            }
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .child(format!("{} / {}", index + 1, versions.paths.len())),
+                                )
+                                .child(
+                                    icon("next-version", IconName::ChevronRight)
+                                        .label(self.t("Next reply version", "下一版回复"))
+                                        .disabled(busy || next.is_none())
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            if let Some(path) = next {
+                                                this.switch_reply_path(path, seq, window, cx);
+                                            }
+                                        })),
+                                ),
                         )
                     })
                     .child(

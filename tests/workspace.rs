@@ -145,6 +145,170 @@ fn long_history_search_branch_edit_export_and_cascade() {
 }
 
 #[test]
+fn migrates_a_v3_workspace_without_losing_message_data() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("legacy.sqlite");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TABLE chats (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, pinned INTEGER NOT NULL,
+            updated INTEGER NOT NULL, model TEXT NOT NULL, assistant TEXT NOT NULL
+        );
+        CREATE TABLE messages (
+            chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+            seq INTEGER NOT NULL, role INTEGER NOT NULL, parts TEXT NOT NULL,
+            body TEXT NOT NULL, usage TEXT NOT NULL, view_parts TEXT, reply_source TEXT,
+            PRIMARY KEY(chat,seq)
+        ) WITHOUT ROWID;
+        PRAGMA user_version=3;",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO chats VALUES('legacy','Old chat',1,1,?1,?2)",
+        [
+            serde_json::to_string(&Model {
+                provider: "old".into(),
+                name: "legacy-model".into(),
+            })
+            .unwrap(),
+            serde_json::to_string(&Assistant::default()).unwrap(),
+        ],
+    )
+    .unwrap();
+    let part = Part::Document {
+        name: "legacy.txt".into(),
+        text: "Existing data".into(),
+    };
+    let source = ReplySource {
+        provider: "Previous provider".into(),
+        model: "legacy-model".into(),
+    };
+    db.execute(
+        "INSERT INTO messages VALUES('legacy',1,0,?1,'Existing data',?2,?3,NULL),
+            ('legacy',2,1,?4,'Old reply',?2,NULL,?5)",
+        [
+            serde_json::to_string(&[part.clone()]).unwrap(),
+            serde_json::to_string(&Usage::default()).unwrap(),
+            serde_json::to_string(&[Part::Document {
+                name: "legacy.txt".into(),
+                text: String::new(),
+            }])
+            .unwrap(),
+            serde_json::to_string(&[Part::Text("Old reply".into())]).unwrap(),
+            serde_json::to_string(&source).unwrap(),
+        ],
+    )
+    .unwrap();
+    drop(db);
+    let store = Store::open(&path).unwrap();
+    assert!(store.chat("legacy").unwrap().pinned);
+    assert_eq!(store.message("legacy", 1).unwrap().parts, [part]);
+    assert_eq!(store.message("legacy", 2).unwrap().source, Some(source));
+    assert_eq!(store.search("Existing data", 0).unwrap()[0].seq, Some(1));
+    let mut exported = Vec::new();
+    store.export("legacy", &mut exported).unwrap();
+    assert!(
+        String::from_utf8(exported)
+            .unwrap()
+            .contains("Existing data")
+    );
+}
+
+#[test]
+fn multiline_paths_keep_original_suffix_and_share_the_attachment() {
+    let (_dir, path, mut store, _, model) = fixture("http://127.0.0.1/v1".into());
+    let assistant = Assistant::default();
+    let source = ReplySource {
+        provider: "Local".into(),
+        model: "demo".into(),
+    };
+    let attachment = Part::Document {
+        name: "notes.md".into(),
+        text: "Material".into(),
+    };
+    let chat = store
+        .prepare(
+            None,
+            model.clone(),
+            assistant.clone(),
+            Turn::Send(vec![Part::Text("Question".into()), attachment.clone()]),
+        )
+        .unwrap()
+        .chat;
+    store
+        .append_answer(
+            &chat.id,
+            vec![Part::Text("Original".into())],
+            Usage::default(),
+            source.clone(),
+        )
+        .unwrap();
+    store
+        .prepare(
+            Some(&chat.id),
+            model.clone(),
+            assistant.clone(),
+            Turn::Send(vec![Part::Text("Follow-up".into())]),
+        )
+        .unwrap();
+    let retry = store
+        .prepare(
+            Some(&chat.id),
+            model.clone(),
+            assistant,
+            Turn::Regenerate {
+                seq: 2,
+                model: Some(Model {
+                    name: "other".into(),
+                    ..model.clone()
+                }),
+            },
+        )
+        .unwrap();
+    assert_ne!(retry.chat.path, chat.path);
+    let outgoing = protocol::history(&store, &retry.chat, Api::Chat).unwrap();
+    assert_eq!(outgoing.len(), 1);
+    assert!(outgoing[0].to_string().contains("Material"));
+    let other = ReplySource {
+        model: "other".into(),
+        ..source
+    };
+    let alternate = store
+        .append_answer_on(
+            &chat.id,
+            retry.chat.path,
+            vec![Part::Text("Alternative".into())],
+            Usage::default(),
+            other.clone(),
+        )
+        .unwrap();
+    assert_eq!(
+        alternate.versions.unwrap().paths,
+        [chat.path, retry.chat.path]
+    );
+    assert_eq!(store.chat(&chat.id).unwrap().model, model);
+    assert_eq!(store.message(&chat.id, 1).unwrap().parts[1], attachment);
+    assert_eq!(store.message(&chat.id, 2).unwrap().source, Some(other));
+    let store = Store::open(&path).unwrap();
+    store.switch_path(&chat.id, chat.path).unwrap();
+    let messages = store.timeline(&chat.id, 0, true, PAGE).unwrap();
+    assert_eq!(messages[1].text(), "Original");
+    assert_eq!(messages[1].versions.as_ref().unwrap().selected, 0);
+    assert_eq!(messages[2].text(), "Follow-up");
+    store.switch_path(&chat.id, retry.chat.path).unwrap();
+    assert_eq!(store.page(&chat.id, 0, true, PAGE).unwrap().len(), 2);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let question_nodes: i64 = db
+        .query_row(
+            "SELECT count(*) FROM message_nodes WHERE chat=?1 AND body LIKE 'Question%'",
+            [&chat.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(question_nodes, 1);
+}
+
+#[test]
 fn sse_frames_and_tool_replay_across_protocols() {
     let mut sse = Sse::default();
     let mut events = Vec::new();
@@ -336,11 +500,10 @@ async fn stopping_one_live_conversation_leaves_the_other_running() {
                 Turn::Send(vec![Part::Text(question.into())]),
             )
             .unwrap()
-            .chat
     });
     let runtime = tokio::runtime::Handle::current();
-    let a = chatquay::generation::start(&runtime, path.clone(), first.clone());
-    let b = chatquay::generation::start(&runtime, path, second.clone());
+    let a = chatquay::generation::start(&runtime, path.clone(), &first);
+    let b = chatquay::generation::start(&runtime, path, &second);
     timeout(Duration::from_secs(10), async {
         assert_eq!(a.updates.recv().await.unwrap().text, "partial");
         assert_eq!(b.updates.recv().await.unwrap().text, "second");
@@ -353,9 +516,9 @@ async fn stopping_one_live_conversation_leaves_the_other_running() {
     })
     .await
     .unwrap();
-    assert_eq!(store.message(&first.id, 2).unwrap().text(), "partial");
+    assert_eq!(store.message(&first.chat.id, 2).unwrap().text(), "partial");
     assert_eq!(
-        store.message(&second.id, 2).unwrap().text(),
+        store.message(&second.chat.id, 2).unwrap().text(),
         "second finished"
     );
 }

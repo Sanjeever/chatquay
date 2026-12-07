@@ -31,6 +31,7 @@ pub(super) struct SearchPanel {
 }
 
 pub(super) struct ModelPicker {
+    pub(super) retry: Option<i64>,
     input: Entity<InputState>,
     _subscription: Subscription,
     index: Option<usize>,
@@ -347,6 +348,15 @@ impl Desktop {
     }
 
     pub(super) fn open_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_model_picker(None, window, cx);
+    }
+
+    fn open_model_picker(
+        &mut self,
+        retry: Option<i64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let hint = self.t("Filter models", "筛选模型");
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let subscription =
@@ -379,6 +389,7 @@ impl Desktop {
             });
         input.update(cx, |input, cx| input.focus(window, cx));
         self.panel = Some(Panel::Models(ModelPicker {
+            retry,
             input,
             _subscription: subscription,
             index: None,
@@ -1243,7 +1254,13 @@ impl Desktop {
                     .into_any_element()
             }
             Panel::Models(picker) => {
-                title = Some(self.t("Choose model", "选择模型"));
+                title = Some(if picker.retry.is_some() {
+                    self.t("Retry with another model", "换模型重试")
+                } else if self.selected.is_some() {
+                    self.t("Model for the next message", "为下一条消息选择模型")
+                } else {
+                    self.t("Choose model", "选择模型")
+                });
                 let models = self.filtered_models(&picker.input.read(cx).value());
                 let count = models.len();
                 let selected = picker.index.or_else(|| self.model_index(&models));
@@ -1712,8 +1729,24 @@ impl Desktop {
                                 .disabled(!editable)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.close_panel(window, cx);
-                                    this.send(Some(Turn::Regenerate(seq)), window, cx);
+                                    this.send(
+                                        Some(Turn::Regenerate { seq, model: None }),
+                                        window,
+                                        cx,
+                                    );
                                 })),
+                        )
+                        .child(
+                            button(
+                                "regenerate-with",
+                                self.t("Retry with another model", "换模型重试"),
+                            )
+                            .disabled(!editable)
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.open_model_picker(Some(seq), window, cx);
+                                },
+                            )),
                         )
                     })
                     .child(

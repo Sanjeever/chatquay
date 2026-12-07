@@ -6,7 +6,10 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::model::*;
 
+mod paths;
+
 pub const PAGE: usize = 32;
+const SCHEMA_VERSION: i64 = 4;
 
 pub struct Store(Connection);
 
@@ -33,7 +36,10 @@ pub enum Turn {
         retained: Vec<usize>,
         replace_following: bool,
     },
-    Regenerate(i64),
+    Regenerate {
+        seq: i64,
+        model: Option<Model>,
+    },
     Continue,
 }
 
@@ -51,6 +57,14 @@ impl std::error::Error for EditNeedsConfirmation {}
 pub struct Prepared {
     pub chat: Chat,
     pub first_question: Option<(String, String)>,
+    pub retry: Option<Retry>,
+}
+
+#[derive(Clone)]
+pub struct Retry {
+    pub seq: i64,
+    pub(crate) previous_path: i64,
+    pub(crate) model: Option<Model>,
 }
 
 impl Store {
@@ -60,10 +74,10 @@ impl Store {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
         let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
         ensure!(
-            version <= 3,
+            version <= SCHEMA_VERSION,
             "Workspace was created by a newer ChatQuay version"
         );
-        if version < 3 {
+        if version < SCHEMA_VERSION {
             if version == 0 {
                 db.execute_batch("PRAGMA journal_mode=WAL;")?;
             }
@@ -110,6 +124,9 @@ impl Store {
                     PRAGMA user_version=3;",
                 )?;
             }
+            if current < 4 {
+                tx.execute_batch(paths::MIGRATE)?;
+            }
             tx.commit()?;
         }
         Ok(Self(db))
@@ -126,7 +143,7 @@ impl Store {
 
     pub fn chats(&self, offset: usize) -> Result<Vec<Chat>> {
         let mut stmt = self.0.prepare_cached(
-            "SELECT id,title,pinned,model,assistant FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
+            "SELECT id,title,pinned,model,assistant,active_path FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
         )?;
         Ok(stmt
             .query_map([offset], chat_row)?
@@ -249,10 +266,33 @@ impl Store {
     }
 
     pub fn truncate_after(&self, id: &str, seq: i64) -> Result<()> {
-        self.0.execute(
-            "DELETE FROM messages WHERE chat=?1 AND seq>?2",
-            params![id, seq],
-        )?;
+        let tx = Transaction::new_unchecked(&self.0, rusqlite::TransactionBehavior::Immediate)?;
+        paths::truncate(&tx, id, paths::active(&tx, id)?, seq)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn switch_path(&self, chat: &str, path: i64) -> Result<()> {
+        paths::set_active(&self.0, chat, path)
+    }
+
+    pub(crate) fn discard_retry(&self, chat: &Chat, retry: &Retry) -> Result<()> {
+        let tx = Transaction::new_unchecked(&self.0, rusqlite::TransactionBehavior::Immediate)?;
+        paths::discard_empty(&tx, &chat.id, chat.path, retry.previous_path, retry.seq)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn set_chat_model(&self, chat: &str, model: &Model) -> Result<()> {
+        ensure!(!model.name.trim().is_empty(), "Choose a model");
+        ensure!(
+            self.0.execute(
+                "UPDATE chats SET model=?2 WHERE id=?1
+                 AND EXISTS(SELECT 1 FROM profiles WHERE kind=0 AND id=?3)",
+                params![chat, serde_json::to_string(model)?, model.provider],
+            )? == 1,
+            "Choose an available provider"
+        );
         Ok(())
     }
 
@@ -269,6 +309,7 @@ impl Store {
         let original = chat_by_id(&tx, source)?;
         let chat = Chat {
             id: id(),
+            path: 1,
             title: title.into(),
             pinned: false,
             model: model.unwrap_or(original.model),
@@ -276,10 +317,14 @@ impl Store {
         };
         insert_chat(&tx, &chat)?;
         tx.execute(
-            "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts,reply_source)
+            "INSERT INTO message_nodes(chat,seq,role,parts,body,usage,view_parts,reply_source)
             SELECT ?2,seq,role,parts,body,usage,view_parts,reply_source FROM messages
             WHERE chat=?1 AND seq<=?3",
             params![source, chat.id, through],
+        )?;
+        tx.execute(
+            "INSERT INTO path_messages SELECT chat,1,seq,seq FROM message_nodes WHERE chat=?1",
+            [&chat.id],
         )?;
         tx.commit()?;
         Ok(chat)
@@ -302,6 +347,7 @@ impl Store {
             ensure!(!model.name.trim().is_empty(), "Choose a model");
             let chat = Chat {
                 id: id(),
+                path: 1,
                 title: String::new(),
                 pinned: false,
                 model,
@@ -313,14 +359,22 @@ impl Store {
             insert_chat(&tx, &chat)?;
             chat
         };
+        let chosen = match &turn {
+            Turn::Regenerate {
+                model: Some(model), ..
+            } => model,
+            _ => &chat.model,
+        };
+        ensure!(!chosen.name.trim().is_empty(), "Choose a model");
         ensure!(
             tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM profiles WHERE kind=0 AND id=?1)",
-                [&chat.model.provider],
+                [&chosen.provider],
                 |r| r.get::<_, bool>(0)
             )?,
             "Choose an available provider"
         );
+        let mut retry = None;
         let parts = match turn {
             Turn::Send(parts) => {
                 ensure!(!parts.is_empty(), "Write a message or attach a file");
@@ -353,15 +407,20 @@ impl Store {
                     parts.push(part);
                 }
                 ensure!(!parts.is_empty(), "Write a message or attach a file");
-                replace_suffix(&tx, &chat.id, seq)?;
+                paths::truncate(&tx, &chat.id, chat.path, seq - 1)?;
                 parts
             }
-            Turn::Regenerate(seq) => {
+            Turn::Regenerate { seq, model } => {
                 ensure!(
                     message_at(&tx, &chat.id, seq)?.role == Role::Assistant,
                     "Choose an assistant reply"
                 );
-                replace_suffix(&tx, &chat.id, seq)?;
+                retry = Some(Retry {
+                    seq,
+                    previous_path: chat.path,
+                    model,
+                });
+                chat.path = paths::branch(&tx, &chat.id, chat.path, seq)?;
                 Vec::new()
             }
             Turn::Continue => {
@@ -382,7 +441,15 @@ impl Store {
         let first_question = if parts.is_empty() {
             None
         } else {
-            let message = append(&tx, &chat.id, Role::User, parts, Usage::default(), None)?;
+            let message = append(
+                &tx,
+                &chat.id,
+                chat.path,
+                Role::User,
+                parts,
+                Usage::default(),
+                None,
+            )?;
             if chat.title.is_empty() {
                 let body = search_body(&message.parts);
                 let question = body.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -412,6 +479,7 @@ impl Store {
         Ok(Prepared {
             chat,
             first_question,
+            retry,
         })
     }
 
@@ -422,7 +490,26 @@ impl Store {
         usage: Usage,
         source: ReplySource,
     ) -> Result<Message> {
-        append(&self.0, id, Role::Assistant, parts, usage, Some(source))
+        let tx = Transaction::new_unchecked(&self.0, rusqlite::TransactionBehavior::Immediate)?;
+        let path = paths::active(&tx, id)?;
+        let message = append(&tx, id, path, Role::Assistant, parts, usage, Some(source))?;
+        tx.commit()?;
+        Ok(message)
+    }
+
+    pub fn append_answer_on(
+        &self,
+        chat: &str,
+        path: i64,
+        parts: Vec<Part>,
+        usage: Usage,
+        source: ReplySource,
+    ) -> Result<Message> {
+        let tx = Transaction::new_unchecked(&self.0, rusqlite::TransactionBehavior::Immediate)?;
+        let mut message = append(&tx, chat, path, Role::Assistant, parts, usage, Some(source))?;
+        message.versions = paths::reply_versions(&tx, chat, path, message.seq)?;
+        tx.commit()?;
+        Ok(message)
     }
 
     pub fn page(
@@ -432,7 +519,24 @@ impl Store {
         newer: bool,
         limit: usize,
     ) -> Result<Vec<Message>> {
-        self.read_page(chat, boundary, newer, limit, false)
+        self.read_page(
+            chat,
+            paths::active(&self.0, chat)?,
+            boundary,
+            newer,
+            limit,
+            false,
+        )
+    }
+
+    pub(crate) fn page_on(
+        &self,
+        chat: &Chat,
+        boundary: i64,
+        newer: bool,
+        limit: usize,
+    ) -> Result<Vec<Message>> {
+        self.read_page(&chat.id, chat.path, boundary, newer, limit, false)
     }
 
     pub fn timeline(
@@ -442,7 +546,14 @@ impl Store {
         newer: bool,
         limit: usize,
     ) -> Result<Vec<Message>> {
-        self.read_page(chat, boundary, newer, limit, true)
+        self.read_page(
+            chat,
+            paths::active(&self.0, chat)?,
+            boundary,
+            newer,
+            limit,
+            true,
+        )
     }
 
     pub fn message(&self, chat: &str, seq: i64) -> Result<Message> {
@@ -452,6 +563,7 @@ impl Store {
     fn read_page(
         &self,
         chat: &str,
+        path: i64,
         boundary: i64,
         newer: bool,
         limit: usize,
@@ -459,24 +571,38 @@ impl Store {
     ) -> Result<Vec<Message>> {
         let sql = match (newer, timeline) {
             (true, false) => {
-                "SELECT seq,role,parts,usage,reply_source FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+                "SELECT seq,role,parts,usage,reply_source FROM messages_on_paths WHERE chat=?1 AND path=?4 AND seq>?2 ORDER BY seq LIMIT ?3"
             }
             (false, false) => {
-                "SELECT seq,role,parts,usage,reply_source FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+                "SELECT seq,role,parts,usage,reply_source FROM messages_on_paths WHERE chat=?1 AND path=?4 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
             }
             (true, true) => {
-                "SELECT seq,role,coalesce(view_parts,parts),usage,reply_source FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+                "SELECT seq,role,coalesce(view_parts,parts),usage,reply_source FROM messages_on_paths WHERE chat=?1 AND path=?4 AND seq>?2 ORDER BY seq LIMIT ?3"
             }
             (false, true) => {
-                "SELECT seq,role,coalesce(view_parts,parts),usage,reply_source FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+                "SELECT seq,role,coalesce(view_parts,parts),usage,reply_source FROM messages_on_paths WHERE chat=?1 AND path=?4 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
             }
         };
         let mut stmt = self.0.prepare_cached(sql)?;
         let mut messages: Vec<_> = stmt
-            .query_map(params![chat, boundary, limit], message_row)?
+            .query_map(params![chat, boundary, limit, path], message_row)?
             .collect::<rusqlite::Result<_>>()?;
         if !newer {
             messages.reverse();
+        }
+        if timeline
+            && self.0.query_row(
+                "SELECT EXISTS(SELECT 1 FROM paths WHERE chat=?1 AND path<>?2)",
+                params![chat, path],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            for message in messages
+                .iter_mut()
+                .filter(|message| message.role == Role::Assistant)
+            {
+                message.versions = paths::reply_versions(&self.0, chat, path, message.seq)?;
+            }
         }
         Ok(messages)
     }
@@ -592,6 +718,7 @@ fn save_settings(db: &Connection, settings: &Settings) -> Result<()> {
 fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
     Ok(Chat {
         id: row.get(0)?,
+        path: row.get(5)?,
         title: row.get(1)?,
         pinned: row.get(2)?,
         model: decode(row, 3)?,
@@ -601,7 +728,7 @@ fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
 
 fn chat_by_id(db: &Connection, id: &str) -> Result<Chat> {
     db.query_row(
-        "SELECT id,title,pinned,model,assistant FROM chats WHERE id=?1",
+        "SELECT id,title,pinned,model,assistant,active_path FROM chats WHERE id=?1",
         [id],
         chat_row,
     )
@@ -620,14 +747,7 @@ fn insert_chat(db: &Connection, chat: &Chat) -> Result<()> {
             serde_json::to_string(&chat.assistant)?
         ],
     )?;
-    Ok(())
-}
-
-fn replace_suffix(db: &Transaction<'_>, chat: &str, seq: i64) -> Result<()> {
-    db.execute(
-        "DELETE FROM messages WHERE chat=?1 AND seq>=?2",
-        params![chat, seq],
-    )?;
+    db.execute("INSERT INTO paths VALUES(?1,1)", [&chat.id])?;
     Ok(())
 }
 
@@ -656,6 +776,7 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         } else {
             Some(decode(row, 4)?)
         },
+        versions: None,
     })
 }
 
@@ -675,6 +796,7 @@ fn search_body(parts: &[Part]) -> String {
 fn append(
     db: &Connection,
     chat: &str,
+    path: i64,
     role: Role,
     parts: Vec<Part>,
     usage: Usage,
@@ -702,9 +824,9 @@ fn append(
     } else {
         None
     };
-    let seq = db.query_row(
-        "INSERT INTO messages(chat,seq,role,parts,body,usage,view_parts,reply_source)
-        SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5,?6,?7 FROM messages WHERE chat=?1 RETURNING seq",
+    let node = db.query_row(
+        "INSERT INTO message_nodes(chat,seq,role,parts,body,usage,view_parts,reply_source)
+        SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5,?6,?7 FROM message_nodes WHERE chat=?1 RETURNING seq",
         params![
             chat,
             u8::from(role == Role::Assistant),
@@ -716,12 +838,14 @@ fn append(
         ],
         |row| row.get(0),
     )?;
+    let seq = paths::append(db, chat, path, node)?;
     Ok(Message {
         seq,
         role,
         parts,
         usage,
         source,
+        versions: None,
     })
 }
 

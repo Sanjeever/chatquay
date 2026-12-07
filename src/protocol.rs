@@ -120,7 +120,7 @@ pub fn history(store: &Store, chat: &Chat, api: Api) -> Result<Vec<Value>> {
     let mut before = i64::MAX;
     let mut items = Vec::new();
     'history: loop {
-        let page = store.page(&chat.id, before, false, 16)?;
+        let page = store.page_on(chat, before, false, 16)?;
         if page.is_empty() {
             break;
         }

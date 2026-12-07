@@ -542,19 +542,107 @@ impl Desktop {
     }
 
     fn choose_model(&mut self, model: Model, window: &mut Window, cx: &mut Context<Self>) {
+        let retry = match &self.panel {
+            Some(Panel::Models(picker)) => picker.retry,
+            _ => None,
+        };
         self.panel = None;
+        if let Some(seq) = retry {
+            self.send(
+                Some(Turn::Regenerate {
+                    seq,
+                    model: Some(model),
+                }),
+                window,
+                cx,
+            );
+            return;
+        }
         if let Some(chat) = &self.selected {
-            if chat.model != model {
+            let request = Some(chat.id.clone());
+            if chat.model != model && !self.preparing.contains(&request) {
                 let id = chat.id.clone();
-                let title = chat.title.clone();
-                self.fork(id, i64::MAX, Some(model), title, window, cx);
+                self.preparing.insert(request.clone());
+                self.db(
+                    window,
+                    cx,
+                    move |db| {
+                        db.set_chat_model(&id, &model)?;
+                        Ok((id, model))
+                    },
+                    move |this, result, window, _| {
+                        this.preparing.remove(&request);
+                        if this.close_when_idle(window) {
+                            return;
+                        }
+                        match result {
+                            Ok((id, model)) => {
+                                if let Some(chat) =
+                                    this.selected.as_mut().filter(|chat| chat.id == id)
+                                {
+                                    chat.model = model.clone();
+                                }
+                                if let Some(chat) =
+                                    this.workspace.chats.iter_mut().find(|chat| chat.id == id)
+                                {
+                                    chat.model = model;
+                                }
+                            }
+                            Err(error) => this.issue = Some(error.to_string()),
+                        }
+                    },
+                );
             }
         } else {
             self.model = Some(model);
-            self.composer
-                .update(cx, |input, cx| input.focus(window, cx));
         }
+        self.composer
+            .update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
+    }
+
+    fn switch_reply_path(&mut self, path: i64, seq: i64, window: &Window, cx: &mut Context<Self>) {
+        let Some(id) = self.chat_request.clone() else {
+            return;
+        };
+        if self.chat_busy(&self.chat_request) {
+            return;
+        }
+        let request = Some(id.clone());
+        self.preparing.insert(request.clone());
+        self.db(
+            window,
+            cx,
+            move |db| {
+                db.switch_path(&id, path)?;
+                Ok(id)
+            },
+            move |this, result, window, cx| {
+                this.preparing.remove(&request);
+                if this.close_when_idle(window) {
+                    return;
+                }
+                match result {
+                    Ok(id) if this.chat_request == request => {
+                        this.locations.remove(&id);
+                        this.epoch += 1;
+                        this.history.reset();
+                        this.load_history(id, Some(Location::at(seq)), window, cx);
+                    }
+                    Ok(_) => {}
+                    Err(error) => this.issue = Some(error.to_string()),
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    fn close_when_idle(&self, window: &mut Window) -> bool {
+        if self.closing && self.preparing.is_empty() && self.live.is_empty() {
+            window.remove_window();
+            return true;
+        }
+        false
     }
 
     fn fork(
@@ -746,7 +834,7 @@ impl Desktop {
             updates,
             task,
             stop,
-        } = generation::start(&self.runtime, path, prepared.chat.clone());
+        } = generation::start(&self.runtime, path, &prepared);
         self.replies.remove(&id);
         if self.closing {
             stop.cancel();
@@ -878,6 +966,16 @@ impl Desktop {
             return;
         }
         let shown = self.chat_request.as_ref() == Some(id);
+        if shown
+            && let Some(retry) = &prepared.retry
+            && !result
+                .as_ref()
+                .is_ok_and(|outcome| outcome.message.is_some())
+        {
+            self.epoch += 1;
+            self.history.reset();
+            self.load_history(id.clone(), Some(Location::at(retry.seq)), window, cx);
+        }
         match result {
             Ok(outcome) => {
                 let completed = !outcome.cancelled && outcome.issue.is_none();

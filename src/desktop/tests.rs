@@ -442,7 +442,7 @@ fn live_reasoning_can_expand_copy_and_receive_more_text(cx: &mut TestAppContext)
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
-fn temporary_model_branches_without_changing_provider_configuration(cx: &mut TestAppContext) {
+fn temporary_model_updates_the_conversation_without_changing_the_provider(cx: &mut TestAppContext) {
     use gpui::Modifiers;
 
     let dir = tempfile::tempdir().unwrap();
@@ -473,11 +473,11 @@ fn temporary_model_branches_without_changing_provider_configuration(cx: &mut Tes
         cx.simulate_click(manual, Modifiers::none());
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
-        let branch = cx.update(|_, cx| view.read(cx).selected.as_ref().unwrap().clone());
-        assert_ne!(branch.id, chat.id);
-        assert_eq!(branch.model.name, "temporary/model");
-        assert_eq!(branch.model.provider, model.provider);
-        assert_eq!(db.message(&branch.id, 1).unwrap().text(), "Question");
+        let selected = cx.update(|_, cx| view.read(cx).selected.as_ref().unwrap().clone());
+        assert_eq!(selected.id, chat.id);
+        assert_eq!(selected.model.name, "temporary/model");
+        assert_eq!(selected.model.provider, model.provider);
+        assert_eq!(db.message(&chat.id, 1).unwrap().text(), "Question");
         assert_eq!(db.provider(&model.provider).unwrap().models, ["fixture"]);
     });
 }

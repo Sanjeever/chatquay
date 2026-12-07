@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     model::*,
     protocol::{self, Round, Sse, string},
-    store::Store,
+    store::{Prepared, Store},
     tools::Toolbox,
 };
 
@@ -39,17 +39,35 @@ pub struct RunningReply {
     pub stop: CancellationToken,
 }
 
-pub fn start(runtime: &tokio::runtime::Handle, path: PathBuf, chat: Chat) -> RunningReply {
+pub fn start(runtime: &tokio::runtime::Handle, path: PathBuf, prepared: &Prepared) -> RunningReply {
     let (send, updates) = async_channel::bounded(8);
     let stop = CancellationToken::new();
     let cancel = stop.clone();
+    let mut chat = prepared.chat.clone();
+    let retry = prepared.retry.clone();
+    if let Some(model) = retry.as_ref().and_then(|retry| retry.model.as_ref()) {
+        chat.model = model.clone();
+    }
     let task = runtime.spawn(async move {
         let setup_path = path.clone();
         let setup_chat = chat.clone();
         let generation =
             tokio::task::spawn_blocking(move || Generation::load(&setup_path, &setup_chat, cancel))
+                .await;
+        let result = match generation {
+            Ok(Ok(generation)) => generation.run(&path, &chat.id, send).await,
+            Ok(Err(error)) => Err(error),
+            Err(error) => Err(error.into()),
+        };
+        if let Some(retry) = retry
+            && !result
+                .as_ref()
+                .is_ok_and(|outcome| outcome.message.is_some())
+        {
+            tokio::task::spawn_blocking(move || Store::open(&path)?.discard_retry(&chat, &retry))
                 .await??;
-        generation.run(&path, &chat.id, send).await
+        }
+        result
     });
     RunningReply {
         updates,
@@ -62,6 +80,7 @@ pub struct Generation {
     client: Client,
     provider: Provider,
     model: String,
+    path: i64,
     assistant: Assistant,
     input: Vec<Value>,
     settings: Settings,
@@ -174,6 +193,7 @@ impl Generation {
             input: protocol::history(store, chat, provider.api)?,
             provider,
             model: chat.model.name.clone(),
+            path: chat.path,
             assistant: chat.assistant.clone(),
             settings,
             secret,
@@ -209,9 +229,10 @@ impl Generation {
                 provider: self.provider.name,
                 model: self.model,
             };
+            let path = self.path;
             Some(
                 tokio::task::spawn_blocking(move || {
-                    Store::open(&db)?.append_answer(&chat, parts, usage, source)
+                    Store::open(&db)?.append_answer_on(&chat, path, parts, usage, source)
                 })
                 .await??,
             )
