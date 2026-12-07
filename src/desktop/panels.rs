@@ -141,7 +141,7 @@ impl Fields {
                 .aria_label(name)
                 .into_any_element()
         };
-        field(name, element)
+        field(name, element).debug_selector(|| format!("profile-{key}"))
     }
 }
 
@@ -1027,6 +1027,7 @@ impl Desktop {
                             .child(div().font_semibold().child(self.t("Providers", "服务商")))
                             .child(
                                 button("add-provider", self.t("Add provider", "添加服务商"))
+                                    .debug_selector(|| "settings-add-provider".into())
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.open_provider(None, window, cx)
                                     })),
@@ -1733,6 +1734,7 @@ impl Desktop {
                 .child(
                     div()
                         .id("modal-backdrop")
+                        .occlude()
                         .absolute()
                         .inset_0()
                         .bg(rgb(0x000000).opacity(0.34))
@@ -1741,6 +1743,7 @@ impl Desktop {
                 .child(
                     vcol()
                         .id("panel")
+                        .occlude()
                         .relative()
                         .max_w(px(620.))
                         .w_full()
@@ -1809,6 +1812,7 @@ fn field(label: &'static str, control: impl IntoElement) -> Div {
 
 fn save(label: &'static str, pending: bool) -> Button {
     Button::new("save")
+        .debug_selector(|| "panel-save".into())
         .small()
         .primary()
         .label(label)

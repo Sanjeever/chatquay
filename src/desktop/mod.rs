@@ -1255,15 +1255,17 @@ impl Desktop {
                                                 cx.notify();
                                             })),
                                     )
-                                    .child(button("model", model_label).on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            if empty_providers {
-                                                this.open_provider(None, window, cx);
-                                            } else {
-                                                this.open_models(window, cx);
-                                            }
-                                        },
-                                    ))),
+                                    .child(
+                                        button("model", model_label)
+                                            .debug_selector(|| "composer-model".into())
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                if empty_providers {
+                                                    this.open_provider(None, window, cx);
+                                                } else {
+                                                    this.open_models(window, cx);
+                                                }
+                                            })),
+                                    ),
                             )
                             .child(send),
                     ),

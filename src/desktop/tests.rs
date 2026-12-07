@@ -202,3 +202,54 @@ fn composer_keeps_newlines_and_keyboard_model_filter_selects(cx: &mut TestAppCon
         });
     });
 }
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
+fn add_provider_is_editable_from_composer_and_settings(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, point};
+
+    use super::{OpenSettings, panels::Panel};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    with_desktop(cx, path.clone(), |view, cx| {
+        let composer_model = cx.debug_bounds("composer-model").unwrap().center();
+        cx.simulate_click(composer_model, Modifiers::none());
+        cx.update(|_, cx| assert!(matches!(view.read(cx).panel, Some(Panel::Provider(_)))));
+        let name = cx.debug_bounds("profile-name").unwrap();
+        cx.simulate_click(
+            point(name.center().x, name.bottom() - px(8.)),
+            Modifiers::none(),
+        );
+        cx.update(|_, cx| assert!(matches!(view.read(cx).panel, Some(Panel::Provider(_)))));
+
+        cx.simulate_click(point(px(5.), px(5.)), Modifiers::none());
+        cx.update(|_, cx| assert!(view.read(cx).panel.is_none()));
+
+        cx.dispatch_action(OpenSettings);
+        let add_provider = cx.debug_bounds("settings-add-provider").unwrap().center();
+        cx.simulate_click(add_provider, Modifiers::none());
+        cx.update(|_, cx| assert!(matches!(view.read(cx).panel, Some(Panel::Provider(_)))));
+
+        for (field, value) in [
+            ("profile-name", "Local fixture"),
+            ("profile-base", "http://127.0.0.1:12345/v1"),
+            ("profile-models", "demo"),
+        ] {
+            let bounds = cx.debug_bounds(field).unwrap();
+            cx.simulate_click(
+                point(bounds.center().x, bounds.bottom() - px(8.)),
+                Modifiers::none(),
+            );
+            cx.simulate_input(value);
+        }
+        let save = cx.debug_bounds("panel-save").unwrap().center();
+        cx.simulate_click(save, Modifiers::none());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(view.read(cx).panel.is_none()));
+        let workspace = Store::open(&path).unwrap().workspace().unwrap();
+        assert_eq!(workspace.providers.len(), 1);
+        assert_eq!(workspace.providers[0].name, "Local fixture");
+        assert_eq!(workspace.providers[0].models, ["demo"]);
+    });
+}
