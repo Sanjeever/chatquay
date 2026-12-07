@@ -302,6 +302,48 @@ fn composer_keeps_newlines_and_keyboard_model_filter_selects(cx: &mut TestAppCon
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
+fn temporary_model_branches_without_changing_provider_configuration(cx: &mut TestAppContext) {
+    use gpui::Modifiers;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model.clone(),
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    with_desktop(cx, path, |view, cx| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.open(Some(chat.id.clone()), None, window, cx)
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.open_models(window, cx));
+        });
+        cx.simulate_input("temporary/model");
+        let manual = cx.debug_bounds("manual-model").unwrap().center();
+        cx.simulate_click(manual, Modifiers::none());
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let branch = cx.update(|_, cx| view.read(cx).selected.as_ref().unwrap().clone());
+        assert_ne!(branch.id, chat.id);
+        assert_eq!(branch.model.name, "temporary/model");
+        assert_eq!(branch.model.provider, model.provider);
+        assert_eq!(db.message(&branch.id, 1).unwrap().text(), "Question");
+        assert_eq!(db.provider(&model.provider).unwrap().models, ["fixture"]);
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
 fn add_provider_is_editable_from_composer_and_settings(cx: &mut TestAppContext) {
     use gpui::{Modifiers, point};
 

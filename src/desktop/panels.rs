@@ -35,6 +35,7 @@ pub(super) struct ModelPicker {
     _subscription: Subscription,
     index: Option<usize>,
     scroll: ScrollHandle,
+    manual_provider: Option<Id>,
 }
 
 pub(super) struct ProviderForm {
@@ -360,6 +361,10 @@ impl Desktop {
                         cx.notify();
                     }
                     InputEvent::PressEnter { .. } => {
+                        if picker.manual_provider.is_some() {
+                            this.use_manual_model(window, cx);
+                            return;
+                        }
                         let term = picker.input.read(cx).value();
                         let index = picker.index;
                         let models = this.filtered_models(&term);
@@ -378,13 +383,31 @@ impl Desktop {
             _subscription: subscription,
             index: None,
             scroll: ScrollHandle::new(),
+            manual_provider: None,
         }));
         cx.notify();
     }
 
+    fn current_model(&self) -> Option<&Model> {
+        self.selected
+            .as_ref()
+            .map(|chat| &chat.model)
+            .or(self.model.as_ref())
+    }
+
     fn filtered_models(&self, term: &str) -> Vec<(Model, &str)> {
         let term = term.trim().to_lowercase();
+        let temporary = self.current_model().and_then(|model| {
+            self.workspace
+                .providers
+                .iter()
+                .find(|provider| {
+                    provider.id == model.provider && !provider.models.contains(&model.name)
+                })
+                .map(|provider| (model.clone(), provider.name.as_str()))
+        });
         self.models()
+            .chain(temporary)
             .filter(|(model, provider)| {
                 term.is_empty()
                     || model.name.to_lowercase().contains(&term)
@@ -394,12 +417,61 @@ impl Desktop {
     }
 
     fn model_index(&self, models: &[(Model, &str)]) -> Option<usize> {
-        let current = self
-            .selected
-            .as_ref()
-            .map(|chat| &chat.model)
-            .or(self.model.as_ref())?;
+        let current = self.current_model()?;
         models.iter().position(|(model, _)| model == current)
+    }
+
+    fn set_manual_model(&mut self, manual: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let provider = manual
+            .then(|| {
+                let current = self.current_model().map(|model| &model.provider);
+                self.workspace
+                    .providers
+                    .iter()
+                    .find(|provider| Some(&provider.id) == current)
+                    .or_else(|| self.workspace.providers.first())
+                    .map(|provider| provider.id.clone())
+            })
+            .flatten();
+        let hint = if provider.is_some() {
+            self.t("Model ID", "模型 ID")
+        } else {
+            self.t("Filter models", "筛选模型")
+        };
+        if let Some(Panel::Models(picker)) = &mut self.panel {
+            picker.manual_provider = provider;
+            picker.index = None;
+            picker.input.update(cx, |input, cx| {
+                input.set_placeholder(hint, window, cx);
+                input.focus(window, cx);
+            });
+            cx.notify();
+        }
+    }
+
+    fn use_manual_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::Models(picker)) = &self.panel else {
+            return;
+        };
+        let value = picker.input.read(cx).value();
+        let name = value.trim();
+        if let Some(provider) = &picker.manual_provider
+            && !name.is_empty()
+            && self
+                .workspace
+                .providers
+                .iter()
+                .any(|item| &item.id == provider)
+        {
+            self.choose_model(
+                Model {
+                    provider: provider.clone(),
+                    name: name.into(),
+                },
+                window,
+                cx,
+            );
+        }
     }
 
     pub(super) fn open_provider(
@@ -1116,6 +1188,59 @@ impl Desktop {
                     }))
                     .into_any_element()
             }
+            Panel::Models(picker) if picker.manual_provider.is_some() => {
+                title = Some(self.t("Enter model ID", "输入模型 ID"));
+                let available = self
+                    .workspace
+                    .providers
+                    .iter()
+                    .any(|provider| picker.manual_provider.as_ref() == Some(&provider.id));
+                foot = Some(
+                    hrow()
+                        .justify_between()
+                        .child(
+                            button("back-models", self.t("Back", "返回")).on_click(cx.listener(
+                                |this, _, window, cx| this.set_manual_model(false, window, cx),
+                            )),
+                        )
+                        .child(
+                            Button::new("use-model")
+                                .small()
+                                .primary()
+                                .label(self.t("Use model", "使用模型"))
+                                .disabled(
+                                    !available || picker.input.read(cx).value().trim().is_empty(),
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.use_manual_model(window, cx)
+                                })),
+                        ),
+                );
+                vcol()
+                    .gap_3()
+                    .child(field(
+                        self.t("Provider", "服务商"),
+                        hrow()
+                            .flex_wrap()
+                            .gap_1()
+                            .children(self.workspace.providers.iter().map(|provider| {
+                                let id = provider.id.clone();
+                                button(SharedString::from(id.clone()), provider.name.clone())
+                                    .selected(picker.manual_provider.as_ref() == Some(&id))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(Panel::Models(picker)) = &mut this.panel {
+                                            picker.manual_provider = Some(id.clone());
+                                            cx.notify();
+                                        }
+                                    }))
+                            })),
+                    ))
+                    .child(field(
+                        self.t("Model ID", "模型 ID"),
+                        Input::new(&picker.input).aria_label(self.t("Model ID", "模型 ID")),
+                    ))
+                    .into_any_element()
+            }
             Panel::Models(picker) => {
                 title = Some(self.t("Choose model", "选择模型"));
                 let models = self.filtered_models(&picker.input.read(cx).value());
@@ -1174,9 +1299,24 @@ impl Desktop {
                     )
                     .child(rows)
                     .child(
-                        button("add-provider", self.t("Add provider", "添加服务商")).on_click(
-                            cx.listener(|this, _, window, cx| this.open_provider(None, window, cx)),
-                        ),
+                        hrow()
+                            .gap_2()
+                            .flex_wrap()
+                            .when(!self.workspace.providers.is_empty(), |row| {
+                                row.child(
+                                    button("manual-model", self.t("Enter model ID", "输入模型 ID"))
+                                        .debug_selector(|| "manual-model".into())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.set_manual_model(true, window, cx)
+                                        })),
+                                )
+                            })
+                            .child(
+                                button("add-provider", self.t("Add provider", "添加服务商"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_provider(None, window, cx)
+                                    })),
+                            ),
                     )
                     .into_any_element()
             }
