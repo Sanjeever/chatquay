@@ -1,3 +1,4 @@
+mod backup;
 mod drafts;
 mod history;
 mod i18n;

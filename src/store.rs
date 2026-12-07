@@ -6,6 +6,7 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::model::*;
 
+mod backup;
 mod drafts;
 mod paths;
 mod projects;

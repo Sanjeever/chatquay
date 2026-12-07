@@ -23,6 +23,10 @@ pub(super) enum Panel {
     Project(ProjectView),
     EditProject(ProjectForm),
     MoveToProject(Id),
+    WorkspaceFiles {
+        pending: bool,
+        saved: Option<PathBuf>,
+    },
 }
 
 pub(super) struct SearchPanel {
@@ -1122,16 +1126,28 @@ impl Desktop {
             }
             Panel::Settings => {
                 title = Some(self.t("Settings", "设置"));
-                foot =
-                    Some(
-                        hrow().justify_end().child(
+                foot = Some(
+                    hrow()
+                        .justify_between()
+                        .child(
+                            button("workspace-files", self.t("Workspace files", "工作区文件"))
+                                .disabled(self.path.is_none())
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.panel = Some(Panel::WorkspaceFiles {
+                                        pending: false,
+                                        saved: None,
+                                    });
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
                             button("preferences", self.t("Preferences", "偏好设置"))
                                 .debug_selector(|| "settings-preferences".into())
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_preferences(window, cx)
                                 })),
                         ),
-                    );
+                );
                 vcol()
                     .gap_3()
                     .child(
@@ -1941,6 +1957,10 @@ impl Desktop {
             Panel::MoveToProject(chat) => {
                 title = Some(self.t("Move to project", "移到项目"));
                 self.project_picker(Some(chat), cx)
+            }
+            Panel::WorkspaceFiles { pending, saved } => {
+                title = Some(self.t("Workspace files", "工作区文件"));
+                self.workspace_files(*pending, saved.as_ref(), cx)
             }
             Panel::Confirm(action) => {
                 let label = match action {

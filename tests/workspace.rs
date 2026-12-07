@@ -309,6 +309,72 @@ fn multiline_paths_keep_original_suffix_and_share_the_attachment() {
 }
 
 #[test]
+fn backup_restores_an_independent_workspace_with_project_material_and_drafts() {
+    use chatquay::store::{Project, StoredDraft};
+
+    let (dir, source, mut store, _, model) = fixture("http://127.0.0.1/v1".into());
+    let backup = dir.path().join("snapshot.sqlite");
+    let restored = dir.path().join("restored.sqlite");
+    let mut project = Project {
+        name: "Notes".into(),
+        instructions: "Use the source.".into(),
+        ..Default::default()
+    };
+    store.save_project(&mut project).unwrap();
+    store
+        .add_project_files(
+            &project.id,
+            vec![Part::Document {
+                name: "source.txt".into(),
+                text: "Source text.".into(),
+            }],
+        )
+        .unwrap();
+    let chat = store
+        .prepare_in(
+            None,
+            Some(project.id.clone()),
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("What does the source say?".into())]),
+        )
+        .unwrap()
+        .chat;
+    store
+        .save_drafts(vec![(
+            Some(chat.id.clone()),
+            StoredDraft {
+                text: "Next".into(),
+                ..Default::default()
+            },
+        )])
+        .unwrap();
+    store.backup_to(&backup).unwrap();
+    store.rename(&chat.id, "Changed after backup").unwrap();
+    assert!(Store::restore_backup(&backup, &source).is_err());
+    Store::restore_backup(&backup, &restored).unwrap();
+    let copy = Store::open(&restored).unwrap();
+    assert_ne!(
+        copy.chat(&chat.id).unwrap().title,
+        store.chat(&chat.id).unwrap().title
+    );
+    assert_eq!(copy.project_files(&project.id).unwrap().len(), 1);
+    assert_eq!(
+        copy.message(&chat.id, 1).unwrap().text(),
+        "What does the source say?"
+    );
+    assert_eq!(copy.draft(Some(&chat.id)).unwrap().unwrap().text, "Next");
+    copy.delete(&chat.id).unwrap();
+    assert!(store.chat(&chat.id).is_ok());
+    let unrelated = dir.path().join("unrelated.sqlite");
+    rusqlite::Connection::open(&unrelated)
+        .unwrap()
+        .execute_batch("CREATE TABLE unrelated(id);")
+        .unwrap();
+    assert!(Store::restore_backup(&unrelated, &dir.path().join("invalid.sqlite")).is_err());
+}
+
+#[test]
 fn sse_frames_and_tool_replay_across_protocols() {
     let mut sse = Sse::default();
     let mut events = Vec::new();
