@@ -15,6 +15,8 @@ The SSE framer operates on bytes so UTF-8 can span network reads. Text and reaso
 
 `workspace-v1.sqlite` uses WAL and foreign keys. Each conversation path has an ordered sequence of references to message records. Alternative replies share earlier records, including attachment payloads. A migration assigns existing linear conversations their original path. SQLite backs up the workspace to a staged snapshot, which is checked before it is moved to its destination. Restore creates a separate workspace file. API credentials live under the `ChatQuay Rust` namespace in Windows Credential Manager or macOS Keychain.
 
+Search checks recent history first for frequent terms. Its FTS5 trigram index stores one entry per message record and queries the active path. One- and two-character queries retain literal substring matching.
+
 ## Viewport
 
 The viewport reads 32 messages at a time and holds up to 256 rows. The timeline omits attachment payloads. Rich row workers load images when messages approach the viewport. GPUI’s variable-height list anchors scrolling to a message and an offset within it. That position is restored when switching conversations. Tail following pauses while the user reads older messages and resumes when they jump to the latest reply.

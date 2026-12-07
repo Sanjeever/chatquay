@@ -26,6 +26,7 @@ END;
 PRAGMA user_version=9;";
 
 const RECENT_LIMIT: usize = 1024;
+const SHORT_RECENT_LIMIT: usize = 4096;
 const SEARCH_PAGE: usize = 64;
 
 const RECENT: &str = "
@@ -82,21 +83,26 @@ impl Store {
         if term.is_empty() {
             return Ok(Vec::new());
         }
-        if offset <= RECENT_LIMIT - SEARCH_PAGE {
+        let indexed = term.chars().nth(2).is_some() && !term.contains('\0');
+        let recent_limit = if indexed {
+            RECENT_LIMIT
+        } else {
+            SHORT_RECENT_LIMIT
+        };
+        if offset <= recent_limit - SEARCH_PAGE {
             // Recent messages can fill a page by themselves for common queries.
             let (recent, complete) = self.search_page(
                 RECENT,
                 ", (SELECT count(*) FROM recent)<?3 OR (SELECT count(*) FROM matches)>=?2+?4",
                 &term,
                 offset,
-                &RECENT_LIMIT,
+                &recent_limit,
             )?;
             if complete {
                 return Ok(recent);
             }
         }
 
-        let indexed = term.chars().nth(2).is_some() && !term.contains('\0');
         let (hits, _) = if indexed {
             // Quoting the whole term makes FTS operators and punctuation literal.
             let phrase = format!("\"{}\"", term.replace('"', "\"\""));
