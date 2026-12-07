@@ -115,9 +115,7 @@ impl Desktop {
             ConversationAction::Rename => self.open_rename(chat, window, cx),
             ConversationAction::Summary => self.open_context_summary(chat, window, cx),
             ConversationAction::Move => self.show_panel(Panel::MoveToProject(chat.id), window, cx),
-            ConversationAction::Delete => {
-                self.show_panel(Panel::Confirm(Confirm::Chat(chat.id)), window, cx)
-            }
+            ConversationAction::Delete => self.confirm_deletion(Confirm::Chat(chat.id), window, cx),
         }
     }
 
@@ -226,7 +224,7 @@ impl Desktop {
             }
             MessageAction::Truncate => {
                 if let Some(id) = self.chat_request.clone() {
-                    self.show_panel(Panel::Confirm(Confirm::Truncate(id, seq)), window, cx);
+                    self.confirm_deletion(Confirm::Truncate(id, seq), window, cx);
                 }
             }
         }

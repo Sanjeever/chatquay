@@ -54,8 +54,6 @@ impl Panel {
             Self::Assistant(_) => SettingsPage::Assistants,
             Self::Preferences(_) => SettingsPage::Preferences,
             Self::WorkspaceFiles { .. } => SettingsPage::Workspace,
-            Self::Confirm(Confirm::Profile(true, _)) => SettingsPage::Providers,
-            Self::Confirm(Confirm::Profile(false, _)) => SettingsPage::Assistants,
             _ => return None,
         })
     }
@@ -421,9 +419,7 @@ impl Desktop {
                     self.t("Delete…", "删除…"),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.panel = Some(Panel::Confirm(Confirm::Profile(providers, id.clone())));
-                    this.settings_focus.focus(window, cx);
-                    cx.notify();
+                    this.confirm_deletion(Confirm::Profile(providers, id.clone()), window, cx);
                 })),
             )
     }

@@ -4,6 +4,8 @@ mod settings;
 
 use chatquay::store::{ContextSummary, PAGE};
 use gpui_kit::component::{
+    WindowExt,
+    button::ButtonVariant,
     checkbox::Checkbox,
     input::{Input, InputState},
 };
@@ -24,7 +26,6 @@ pub(super) enum Panel {
     Preferences(PreferencesForm),
     Details(Arc<Message>),
     Rename(Rename),
-    Confirm(Confirm),
     ReplaceMessages,
     Projects,
     LoadingProject(Id),
@@ -192,10 +193,7 @@ impl Desktop {
         if let Some(panel) = self.panel.take() {
             self.issue = None;
             if let Some(page) = panel.settings_page() {
-                if matches!(
-                    panel,
-                    Panel::Provider(_) | Panel::Assistant(_) | Panel::Confirm(_)
-                ) {
+                if matches!(panel, Panel::Provider(_) | Panel::Assistant(_)) {
                     self.navigate_settings(page, window, cx);
                 } else {
                     self.leave_settings(window, cx);
@@ -888,18 +886,97 @@ impl Desktop {
         );
     }
 
-    fn confirm(&mut self, action: Confirm, window: &mut Window, cx: &mut Context<Self>) {
-        let done = action.clone();
-        self.panel = match action {
-            Confirm::Profile(true, _) => Some(Panel::Settings(SettingsPage::Providers)),
-            Confirm::Profile(false, _) => Some(Panel::Settings(SettingsPage::Assistants)),
-            _ => None,
-        };
-        if self.panel.is_some() {
-            self.settings_focus.focus(window, cx);
-        } else {
-            self.restore_panel_focus(window, cx);
+    pub(super) fn confirm_deletion(
+        &self,
+        action: Confirm,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = match &action {
+            Confirm::Chat(id) => self
+                .selected
+                .iter()
+                .chain(&self.workspace.chats)
+                .find(|chat| chat.id == *id)
+                .map(|chat| chat.title.as_str()),
+            Confirm::Profile(true, id) => self
+                .workspace
+                .providers
+                .iter()
+                .find(|provider| provider.id == *id)
+                .map(|provider| provider.name.as_str()),
+            Confirm::Profile(false, id) => self
+                .workspace
+                .assistants
+                .iter()
+                .find(|assistant| assistant.id == *id)
+                .map(|assistant| assistant.name.as_str()),
+            Confirm::Project(id) => self
+                .workspace
+                .projects
+                .iter()
+                .find(|project| project.id == *id)
+                .map(|project| project.name.as_str()),
+            Confirm::Truncate(..) => None,
         }
+        .filter(|name| !name.is_empty());
+        let (fallback, description) = match action {
+            Confirm::Chat(_) => (
+                self.t("Delete this conversation?", "删除这条对话？"),
+                Some(self.t("The conversation and its messages will be removed from this workspace.", "此对话及其消息将从工作区删除。")),
+            ),
+            Confirm::Truncate(..) => (
+                self.t("Delete later messages?", "删除后续消息？"),
+                Some(self.t("Messages after this point will be removed from the current reply version.", "此位置之后的消息将从当前回复版本中删除。")),
+            ),
+            Confirm::Profile(true, _) => (
+                self.t("Delete this provider?", "删除此服务商？"),
+                Some(self.t("Its saved API key will also be removed.", "同时移除为此服务商保存的 API 密钥。")),
+            ),
+            Confirm::Profile(false, _) => (self.t("Delete this assistant?", "删除此助手？"), None),
+            Confirm::Project(_) => (
+                self.t("Delete this project?", "删除此项目？"),
+                Some(self.t("Project instructions and reference files will be removed. Its conversations will return to the workspace.", "项目指令和资料将被删除，项目内的对话会回到工作区。")),
+            ),
+        };
+        let title = name.map_or_else(
+            || fallback.to_owned(),
+            |name| {
+                if self.zh() {
+                    format!("删除「{name}」？")
+                } else {
+                    format!("Delete “{name}”?")
+                }
+            },
+        );
+        let delete = self.t("Delete", "删除");
+        let cancel = self.t("Cancel", "取消");
+        let view = cx.weak_entity();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let view = view.clone();
+            let action = action.clone();
+            alert
+                .centered()
+                .confirm()
+                .title(title.clone())
+                .when_some(description, |alert, text| alert.description(text))
+                .ok_variant(ButtonVariant::Danger)
+                .ok_text(delete)
+                .cancel_text(cancel)
+                .on_ok(move |_, window, cx| {
+                    let action = action.clone();
+                    let view = view.clone();
+                    window.defer(cx, move |window, cx| {
+                        view.update(cx, |this, cx| this.delete(action, window, cx))
+                            .ok();
+                    });
+                    true
+                })
+        });
+    }
+
+    fn delete(&mut self, action: Confirm, window: &Window, cx: &mut Context<Self>) {
+        let done = action.clone();
         self.issue = None;
         self.db(
             window,
@@ -932,6 +1009,9 @@ impl Desktop {
                             this.open(Some(id), None, window, cx)
                         }
                         Confirm::Project(id) => {
+                            if matches!(&this.panel, Some(Panel::EditProject(form)) if form.id == id) {
+                                this.show_panel(Panel::Projects, window, cx);
+                            }
                             if this.new_project.as_ref() == Some(&id) {
                                 this.open(None, None, window, cx);
                             }
@@ -1682,39 +1762,6 @@ impl Desktop {
                         .child(self.t("No context summary", "暂无上下文摘要"))
                         .into_any_element()
                 }
-            }
-            Panel::Confirm(action) => {
-                let label = match action {
-                    Confirm::Chat(_) => self.t("Delete this conversation?", "删除这条对话？"),
-                    Confirm::Truncate(..) => {
-                        self.t("Delete the following messages?", "删除后续消息？")
-                    }
-                    Confirm::Profile(true, _) => self.t("Delete this provider?", "删除此服务商？"),
-                    Confirm::Profile(false, _) => self.t("Delete this assistant?", "删除此助手？"),
-                    Confirm::Project(_) => {
-                        self.t("Delete the project and its files?", "删除项目及其资料？")
-                    }
-                };
-                title = Some(label);
-                let action = action.clone();
-                hrow()
-                    .justify_end()
-                    .gap_1()
-                    .child(
-                        button("cancel", self.t("Cancel", "取消")).on_click(
-                            cx.listener(|this, _, window, cx| this.close_panel(window, cx)),
-                        ),
-                    )
-                    .child(
-                        Button::new("confirm-delete")
-                            .small()
-                            .danger()
-                            .label(self.t("Delete", "删除"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.confirm(action.clone(), window, cx)
-                            })),
-                    )
-                    .into_any_element()
             }
         };
         if let Some(page) = settings_page {

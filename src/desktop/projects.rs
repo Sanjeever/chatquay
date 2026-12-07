@@ -425,14 +425,10 @@ impl Desktop {
                     .justify_between()
                     .when(!form.id.is_empty(), |row| {
                         row.child(
-                            button("delete-project", self.t("Delete project", "删除项目"))
+                            button("delete-project", self.t("Delete project…", "删除项目…"))
                                 .disabled(form.pending)
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.show_panel(
-                                        Panel::Confirm(Confirm::Project(id.clone())),
-                                        window,
-                                        cx,
-                                    );
+                                    this.confirm_deletion(Confirm::Project(id.clone()), window, cx);
                                 })),
                         )
                     })

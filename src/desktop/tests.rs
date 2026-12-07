@@ -182,8 +182,9 @@ fn compact_sidebar_and_composer_follow_the_window_and_conversation(cx: &mut Test
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
-fn conversation_menu_can_pin_with_the_keyboard(cx: &mut TestAppContext) {
+fn conversation_menu_can_pin_and_cancel_deletion_with_the_keyboard(cx: &mut TestAppContext) {
     use gpui::{Modifiers, size};
+    use gpui_kit::component::WindowExt;
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite");
@@ -212,6 +213,16 @@ fn conversation_menu_can_pin_with_the_keyboard(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("down enter");
         cx.run_until_parked();
         assert!(Store::open(&path).unwrap().chat(&chat.id).unwrap().pinned);
+
+        cx.simulate_click(trigger, Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("up enter");
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(window.has_active_dialog(cx)));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(!window.has_active_dialog(cx)));
+        assert!(Store::open(&path).unwrap().chat(&chat.id).is_ok());
     });
 }
 
