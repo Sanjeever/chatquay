@@ -1,6 +1,7 @@
 mod history;
 mod i18n;
 mod panels;
+mod smoke;
 #[cfg(all(test, feature = "desktop-test"))]
 mod tests;
 
@@ -49,17 +50,7 @@ pub fn bind(cx: &mut App) {
     ]);
 }
 
-pub fn smoke() -> Result<()> {
-    let profile = tempfile::tempdir()?;
-    let workspace = Store::open(&profile.path().join("smoke.sqlite"))?.workspace()?;
-    anyhow::ensure!(workspace.chats.is_empty(), "Unexpected staged workspace");
-    let document = chatquay::rich::prepare(r"中文 `code` and $\frac{1}{2}$", false);
-    anyhow::ensure!(
-        document.atoms.len() == 1,
-        "Formula renderer did not initialize"
-    );
-    Ok(())
-}
+pub use smoke::run as smoke;
 
 #[derive(Clone, Default)]
 struct Draft {

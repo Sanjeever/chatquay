@@ -19,7 +19,7 @@ Install the pinned license generator once with `cargo install cargo-about --vers
 | macOS, Apple Silicon | `bash scripts/package-macos.sh` | `dist/ChatQuay-mac-arm64.zip` |
 | macOS, Intel | `bash scripts/package-macos.sh` | `dist/ChatQuay-mac-x86_64.zip` |
 
-Packaging builds the release binary, stages the icon and license notices, and invokes `--smoke-test` with a disposable SQLite profile. The macOS package is ad-hoc signed. Public macOS distribution requires Developer ID signing and notarization. The Windows package contains a portable executable and notices.
+Packaging builds the release binary, stages the icon and license notices, and invokes `--smoke-test` with a disposable SQLite profile and loopback HTTP service. It verifies model discovery, streamed replies, and offline formula and Mermaid rendering. The macOS package is ad-hoc signed. Public macOS distribution requires Developer ID signing and notarization. The Windows package contains a portable executable and notices.
 
 The Windows build dynamically loads Microsoft's v14 runtime. Install the x64 Visual C++ Redistributable on a clean Windows system before launching the package. [Microsoft download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
 

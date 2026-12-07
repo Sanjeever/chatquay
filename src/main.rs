@@ -8,16 +8,22 @@ use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_kit::component::Root;
 
 fn run() -> anyhow::Result<()> {
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == "--smoke-test")
-    {
-        return desktop::smoke();
-    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()?;
+    let handle = runtime.handle().clone();
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--smoke-test")
+    {
+        return desktop::smoke(&handle);
+    }
+    launch(handle);
+    Ok(())
+}
+
+fn launch(handle: tokio::runtime::Handle) {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -37,7 +43,6 @@ fn run() -> anyhow::Result<()> {
             })
             .detach();
             let bounds = Bounds::centered(None, size(px(1160.), px(790.)), cx);
-            let handle = runtime.handle().clone();
             let result = gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -59,7 +64,6 @@ fn run() -> anyhow::Result<()> {
                 cx.quit();
             }
         });
-    Ok(())
 }
 
 fn main() -> std::process::ExitCode {
