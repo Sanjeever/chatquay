@@ -44,6 +44,8 @@ pub(super) struct SearchPanel {
     scroll: ScrollHandle,
     query: String,
     more: bool,
+    commands: bool,
+    loading: bool,
 }
 
 pub(super) struct ModelPicker {
@@ -216,11 +218,23 @@ impl Desktop {
     }
 
     pub(super) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.panel, Some(Panel::Search(_))) {
+        self.open_search_panel(true, window, cx);
+    }
+
+    pub(super) fn open_conversation_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_search_panel(false, window, cx);
+    }
+
+    fn open_search_panel(&mut self, commands: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(&self.panel, Some(Panel::Search(search)) if search.commands == commands) {
             self.close_panel(window, cx);
             return;
         }
-        let hint = self.t("Search conversations and commands", "搜索对话和命令");
+        let hint = if commands {
+            self.t("Search conversations and commands", "搜索对话和命令")
+        } else {
+            self.t("Search titles and messages", "搜索标题和消息")
+        };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let subscription = cx.subscribe_in(
             &input,
@@ -236,33 +250,46 @@ impl Desktop {
             input,
             _subscription: subscription,
             work: None,
-            results: Vec::new(),
+            results: if commands {
+                Vec::new()
+            } else {
+                recent_hits(&self.workspace.chats, self.zh())
+            },
             index: 0,
             scroll: ScrollHandle::new(),
             query: String::new(),
             more: false,
+            commands,
+            loading: false,
         }));
         cx.notify();
     }
 
     fn search(&mut self, more: bool, window: &Window, cx: &mut Context<Self>) {
+        let chinese = self.zh();
         let Some(Panel::Search(search)) = &mut self.panel else {
             return;
         };
         let query = search.input.read(cx).value().trim().to_string();
         if !more {
             search.query = query.clone();
-            search.results.clear();
+            search.results = if query.is_empty() && !search.commands {
+                recent_hits(&self.workspace.chats, chinese)
+            } else {
+                Vec::new()
+            };
             search.more = false;
             search.index = 0;
             search.scroll.set_offset(point(px(0.), px(0.)));
         }
         search.work.take();
+        search.loading = false;
         let Some(path) = self.path.clone().filter(|_| !query.is_empty()) else {
             cx.notify();
             return;
         };
         let offset = search.results.len();
+        search.loading = true;
         search.work = Some(cx.spawn_in(window, async move |view, cx| {
             if !more {
                 cx.background_executor()
@@ -280,6 +307,7 @@ impl Desktop {
                 if search.query != query {
                     return;
                 }
+                search.loading = false;
                 match result {
                     Ok(mut results) => {
                         search.more = results.len() == 64;
@@ -325,7 +353,11 @@ impl Desktop {
         let Some(Panel::Search(search)) = &self.panel else {
             return;
         };
-        let commands = self.commands(&search.query);
+        let commands = if search.commands {
+            self.commands(&search.query)
+        } else {
+            Vec::new()
+        };
         if let Some(&(command, _)) = commands.get(search.index) {
             self.command(command, window, cx);
         } else if let Some(hit) = search
@@ -1058,12 +1090,17 @@ impl Desktop {
     ) -> Option<AnyElement> {
         let panel = self.panel.as_ref()?;
         let is_details = matches!(panel, Panel::Details(_));
+        let attached_to_composer = matches!(panel, Panel::Models(_) | Panel::Tools(_));
         let theme = cx.theme().clone();
         let mut title = None;
         let mut foot = None;
         let content = match panel {
             Panel::Search(search) => {
-                let commands = self.commands(&search.query);
+                let commands = if search.commands {
+                    self.commands(&search.query)
+                } else {
+                    Vec::new()
+                };
                 let selected = search.index;
                 let total = commands.len() + search.results.len() + usize::from(search.more);
                 let list = vcol()
@@ -1134,6 +1171,33 @@ impl Desktop {
                         cx.notify();
                     }))
                     .child(Input::new(&search.input).aria_label(self.t("Search", "搜索")))
+                    .when(
+                        !search.commands && search.query.is_empty() && !search.results.is_empty(),
+                        |col| {
+                            col.child(
+                                div()
+                                    .px_2()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(self.t("Recent conversations", "最近对话")),
+                            )
+                        },
+                    )
+                    .when(total == 0, |col| {
+                        col.child(
+                            div()
+                                .px_2()
+                                .pb_2()
+                                .text_color(theme.muted_foreground)
+                                .child(if search.loading {
+                                    self.t("Searching…", "正在搜索…")
+                                } else if search.query.is_empty() {
+                                    self.t("No conversations", "暂无对话")
+                                } else {
+                                    self.t("No matches", "没有匹配结果")
+                                }),
+                        )
+                    })
                     .child(list)
                     .into_any_element()
             }
@@ -2092,8 +2156,7 @@ impl Desktop {
                         .justify_between()
                         .child(div().font_semibold().text_base().child(title.to_owned()))
                         .child(
-                            icon("close-panel", IconName::Close)
-                                .label(self.t("Close", "关闭"))
+                            icon_button("close-panel", IconName::Close, self.t("Close", "关闭"))
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.close_panel(window, cx)),
                                 ),
@@ -2115,6 +2178,28 @@ impl Desktop {
                 )
             })
             .when_some(foot, |col, foot| col.child(foot));
+        if attached_to_composer {
+            let height = window.viewport_size().height;
+            let available = if self.chat_request.is_none() {
+                height * 0.5 - px(80.)
+            } else {
+                height - px(215.)
+            };
+            return Some(
+                panel
+                    .debug_selector(|| "composer-popover".into())
+                    .w_full()
+                    .max_h(available.clamp(px(122.), px(400.)))
+                    .rounded_xl()
+                    .border_1()
+                    .border_color(theme.border)
+                    .shadow_md()
+                    .on_mouse_down_out(
+                        cx.listener(|this, _, window, cx| this.close_panel(window, cx)),
+                    )
+                    .into_any_element(),
+            );
+        }
         if is_details {
             let docked = window.viewport_size().width >= px(1200.);
             return Some(
@@ -2161,6 +2246,23 @@ impl Desktop {
                 .into_any_element(),
         )
     }
+}
+
+fn recent_hits(chats: &[Chat], chinese: bool) -> Vec<Hit> {
+    chats
+        .iter()
+        .take(12)
+        .map(|chat| Hit {
+            chat: chat.id.clone(),
+            title: if chat.title.is_empty() {
+                tr(chinese, "New conversation", "新对话").into()
+            } else {
+                chat.title.clone()
+            },
+            seq: None,
+            excerpt: String::new(),
+        })
+        .collect()
 }
 
 fn numeric(value: Option<impl ToString>) -> String {

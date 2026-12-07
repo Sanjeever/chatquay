@@ -42,6 +42,92 @@ fn with_desktop(
 
 #[cfg(debug_assertions)]
 #[gpui_kit::test]
+fn chat_layout_aligns_the_reply_and_places_models_above_the_composer(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, size};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("Question".into())]),
+        )
+        .unwrap()
+        .chat;
+    db.append_answer(
+        &chat.id,
+        vec![Part::Text("A short reply.".into())],
+        Usage::default(),
+        ReplySource {
+            provider: "Fixture".into(),
+            model: "fixture".into(),
+        },
+    )
+    .unwrap();
+    with_desktop(cx, path, move |view, cx| {
+        cx.simulate_resize(size(px(1170.), px(790.)));
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.open(Some(chat.id), None, window, cx))
+        });
+        cx.run_until_parked();
+        let composer = cx.debug_bounds("composer-frame").unwrap();
+        let reply = cx.debug_bounds("copy-reply").unwrap();
+        assert!((reply.origin.x - composer.origin.x).abs() < px(2.));
+
+        let model = cx.debug_bounds("composer-model").unwrap().center();
+        cx.simulate_click(model, Modifiers::none());
+        cx.run_until_parked();
+        let picker = cx.debug_bounds("composer-popover").unwrap();
+        assert!(picker.origin.y > px(0.));
+        assert!(picker.origin.y + picker.size.height < composer.origin.y);
+        assert!(
+            (picker.origin.x + picker.size.width - composer.origin.x - composer.size.width).abs()
+                < px(2.)
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("composer-popover").is_none());
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
+fn sidebar_search_opens_the_recent_conversation_without_running_a_command(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, size};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let model = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            model,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("A conversation to find".into())]),
+        )
+        .unwrap()
+        .chat;
+    with_desktop(cx, path, |view, cx| {
+        cx.simulate_resize(size(px(1180.), px(790.)));
+        cx.run_until_parked();
+        let search = cx.debug_bounds("sidebar-search").unwrap().center();
+        cx.simulate_click(search, Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(view.read(cx).chat_request.as_ref(), Some(&chat.id));
+        });
+    });
+}
+
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
 fn compact_sidebar_and_composer_follow_the_window_and_conversation(cx: &mut TestAppContext) {
     use gpui::{Modifiers, size};
 

@@ -483,10 +483,9 @@ impl Desktop {
             let Some(live) = self.current_reply() else {
                 return div().into_any_element();
             };
-            return vcol()
+            let content = vcol()
                 .w_full()
                 .max_w(theme::READING_WIDTH)
-                .mx_auto()
                 .px_5()
                 .py_4()
                 .gap_2()
@@ -540,7 +539,11 @@ impl Desktop {
                             view.markdown_extensions(extensions)
                         })
                         .stream_fade(!self.workspace.settings.reduce_motion && !cx.reduce_motion()),
-                )
+                );
+            return hrow()
+                .w_full()
+                .justify_center()
+                .child(content)
                 .into_any_element();
         };
         let seq = message.seq;
@@ -645,12 +648,11 @@ impl Desktop {
             .as_ref()
             .filter(|_| !compact || self.history.awaits_answer());
         let reply_position = seq + i64::from(compact);
-        vcol()
+        let content = vcol()
             .id(("message", seq as u64))
             .relative()
             .w_full()
             .max_w(theme::READING_WIDTH)
-            .mx_auto()
             .px_5()
             .py_4()
             .gap_2()
@@ -701,6 +703,14 @@ impl Desktop {
                     .when(compact, |row| row.justify_end())
                     .child(
                         icon_button("copy-message", IconName::Copy, self.t("Copy", "复制"))
+                            .debug_selector(move || {
+                                if compact {
+                                    "copy-question"
+                                } else {
+                                    "copy-reply"
+                                }
+                                .into()
+                            })
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                     copy_message.text(),
@@ -787,7 +797,11 @@ impl Desktop {
                             cx.notify();
                         })),
                     ),
-            )
+            );
+        hrow()
+            .w_full()
+            .justify_center()
+            .child(content)
             .into_any_element()
     }
 

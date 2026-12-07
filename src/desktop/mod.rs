@@ -31,7 +31,7 @@ use gpui_kit::base::{
     text::{MarkdownExtensions, TextViewState},
 };
 use gpui_kit::component::{
-    ActiveTheme, Disableable, IconName, Sizable, ThemeMode,
+    ActiveTheme, Disableable, Icon, IconName, Sizable, ThemeMode,
     button::{Button, ButtonVariants},
     input::{InputEvent, Textarea, TextareaState},
 };
@@ -1339,10 +1339,10 @@ impl Desktop {
                 vcol()
                     .gap_1()
                     .child(
-                        button("new-chat", self.t("New chat", "新对话"))
-                            .ghost()
-                            .icon(IconName::Plus)
-                            .justify_start()
+                        sidebar_button("new-chat", IconName::Plus, self.t("New chat", "新对话"))
+                            .bg(theme.popover)
+                            .border_1()
+                            .border_color(theme.border)
                             .on_click(
                                 cx.listener(|this, _, window, cx| {
                                     this.open(None, None, window, cx)
@@ -1350,20 +1350,16 @@ impl Desktop {
                             ),
                     )
                     .child(
-                        button("search", self.t("Search", "搜索"))
-                            .ghost()
-                            .icon(IconName::Search)
-                            .justify_start()
+                        sidebar_button("search", IconName::Search, self.t("Search", "搜索"))
+                            .debug_selector(|| "sidebar-search".into())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.sidebar_overlay = false;
-                                this.open_search(window, cx)
+                                this.open_conversation_search(window, cx)
                             })),
                     )
                     .child(
-                        button("projects", self.t("Projects", "项目"))
-                            .icon(IconName::Folder)
+                        sidebar_button("projects", IconName::Folder, self.t("Projects", "项目"))
                             .debug_selector(|| "sidebar-projects".into())
-                            .justify_start()
                             .disabled(self.path.is_none())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.sidebar_overlay = false;
@@ -1399,7 +1395,12 @@ impl Desktop {
             )
     }
 
-    fn composer(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn composer(
+        &self,
+        window: &Window,
+        popover: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let theme = cx.theme().clone();
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let project = self
@@ -1505,11 +1506,17 @@ impl Desktop {
             .child(
                 vcol()
                     .id("composer-frame")
+                    .debug_selector(|| "composer-frame".into())
+                    .relative()
                     .p_3()
                     .gap_2()
                     .rounded_xl()
                     .border_1()
-                    .border_color(if focused { theme.ring } else { theme.input })
+                    .border_color(if focused {
+                        theme.foreground.opacity(0.65)
+                    } else {
+                        theme.input
+                    })
                     .bg(theme.popover)
                     .when_some(project, |col, project| {
                         let id = project.id.clone();
@@ -1638,7 +1645,19 @@ impl Desktop {
                                     )
                                     .child(send),
                             ),
-                    ),
+                    )
+                    .when_some(popover, |col, panel| {
+                        col.child(
+                            div()
+                                .absolute()
+                                .bottom(relative(1.))
+                                .right_0()
+                                .mb_2()
+                                .w_full()
+                                .max_w(px(428.))
+                                .child(panel),
+                        )
+                    }),
             )
     }
 }
@@ -1650,6 +1669,13 @@ impl Render for Desktop {
         let docked_sidebar = !compact && self.sidebar;
         let overlay_sidebar = compact && self.sidebar_overlay;
         let starting_chat = self.chat_request.is_none();
+        let attached_to_composer = matches!(self.panel, Some(Panel::Tools(_) | Panel::Models(_)));
+        let panel = self.render_panel(window, cx);
+        let (popover, overlay) = if attached_to_composer {
+            (panel, None)
+        } else {
+            (None, panel)
+        };
         let title = self
             .selected
             .as_ref()
@@ -1681,7 +1707,9 @@ impl Render for Desktop {
             .when(!docked_sidebar, |row| {
                 row.child(
                     icon_button("header-search", IconName::Search, self.t("Search", "搜索"))
-                        .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_conversation_search(window, cx)
+                        })),
                 )
             })
             .child(
@@ -1764,7 +1792,7 @@ impl Render for Desktop {
                     .child(
                         vcol()
                             .when(starting_chat, |col| col.flex_1().justify_center())
-                            .child(self.composer(window, cx)),
+                            .child(self.composer(window, popover, cx)),
                     ),
             )
             .when(overlay_sidebar, |row| {
@@ -1784,7 +1812,7 @@ impl Render for Desktop {
                         ))),
                 )
             })
-            .when_some(self.render_panel(window, cx), |row, panel| row.child(panel))
+            .when_some(overlay, |row, panel| row.child(panel))
     }
 }
 
@@ -1801,6 +1829,16 @@ fn vcol() -> Div {
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
     Button::new(id).small().ghost().label(label)
+}
+
+fn sidebar_button(id: &'static str, glyph: IconName, name: &'static str) -> Button {
+    Button::new(id).ghost().accessibility_label(name).child(
+        hrow()
+            .w_full()
+            .gap_2()
+            .child(Icon::new(glyph).small())
+            .child(div().child(name)),
+    )
 }
 
 fn icon(id: impl Into<ElementId>, icon: IconName) -> Button {
