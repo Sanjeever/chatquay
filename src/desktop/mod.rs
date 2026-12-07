@@ -1,0 +1,1354 @@
+mod history;
+mod panels;
+#[cfg(all(test, feature = "desktop-test"))]
+mod tests;
+
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
+
+use anyhow::{Context as _, Result};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use chatquay::model::Role;
+use chatquay::{
+    generation::{self, Delta, Generation, Outcome},
+    model::*,
+    store::{Prepared, Store, Turn, Workspace},
+};
+use gpui::prelude::FluentBuilder;
+use gpui::*;
+use gpui_kit::base::{Selectable, StyledExt};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, IconName, Sizable, ThemeMode,
+    button::{Button, ButtonVariants},
+    input::{InputEvent, Textarea, TextareaState},
+};
+use tokio_util::sync::CancellationToken;
+
+use self::{history::History, panels::Panel};
+
+gpui_kit::actions!(
+    chatquay,
+    [NewChat, Search, ToggleSidebar, OpenSettings, ClosePanel]
+);
+
+pub fn bind(cx: &mut App) {
+    let [new_chat, search, sidebar, settings] = if cfg!(target_os = "macos") {
+        ["cmd-n", "cmd-k", "cmd-b", "cmd-,"]
+    } else {
+        ["ctrl-n", "ctrl-k", "ctrl-b", "ctrl-,"]
+    };
+    cx.bind_keys([
+        KeyBinding::new(new_chat, NewChat, Some("ChatQuay")),
+        KeyBinding::new(search, Search, Some("ChatQuay")),
+        KeyBinding::new(sidebar, ToggleSidebar, Some("ChatQuay")),
+        KeyBinding::new(settings, OpenSettings, Some("ChatQuay")),
+        KeyBinding::new("escape", ClosePanel, Some("ChatQuay")),
+    ]);
+}
+
+pub fn smoke() -> Result<()> {
+    let profile = tempfile::tempdir()?;
+    let workspace = Store::open(&profile.path().join("smoke.sqlite"))?.workspace()?;
+    anyhow::ensure!(workspace.chats.is_empty(), "Unexpected staged workspace");
+    let document = chatquay::rich::prepare(r"中文 `code` and $\frac{1}{2}$", false);
+    anyhow::ensure!(
+        document.atoms.len() == 1,
+        "Formula renderer did not initialize"
+    );
+    Ok(())
+}
+
+#[derive(Clone, Default)]
+struct Draft {
+    text: SharedString,
+    files: Vec<Attachment>,
+    edit: Option<i64>,
+}
+
+#[derive(Clone)]
+enum Attachment {
+    File(PathBuf),
+    Clipboard(gpui::Image),
+}
+
+impl Attachment {
+    fn name(&self, chinese: bool) -> SharedString {
+        match self {
+            Self::File(path) => path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+                .into(),
+            Self::Clipboard(_) => tr(chinese, "Pasted image", "粘贴的图片").into(),
+        }
+    }
+
+    fn read(self) -> Result<Part> {
+        match self {
+            Self::File(path) => Part::attachment(&path),
+            Self::Clipboard(image) => {
+                let mime = match image.format {
+                    gpui::ImageFormat::Png => "image/png",
+                    gpui::ImageFormat::Jpeg => "image/jpeg",
+                    gpui::ImageFormat::Gif => "image/gif",
+                    gpui::ImageFormat::Webp => "image/webp",
+                    _ => anyhow::bail!("Unsupported clipboard image format"),
+                };
+                anyhow::ensure!(
+                    image.bytes.len() <= 16 * 1024 * 1024,
+                    "Attachment exceeds 16 MiB"
+                );
+                Ok(Part::Image {
+                    name: "clipboard".into(),
+                    mime: mime.into(),
+                    data: STANDARD.encode(&image.bytes),
+                })
+            }
+        }
+    }
+}
+
+struct Live {
+    id: Id,
+    chat: Id,
+    stop: CancellationToken,
+    text: String,
+    reasoning: String,
+    view: Entity<gpui_kit::base::text::TextViewState>,
+    extensions: Option<gpui_kit::base::text::MarkdownExtensions>,
+    preview_pending: bool,
+    preview_dirty: bool,
+    stopping: bool,
+}
+
+pub(super) struct Desktop {
+    runtime: tokio::runtime::Handle,
+    path: Option<PathBuf>,
+    composer: Entity<TextareaState>,
+    draft: Draft,
+    drafts: HashMap<Option<Id>, Draft>,
+    selected: Option<Chat>,
+    chat_request: Option<Id>,
+    model: Option<Model>,
+    assistant: Option<Id>,
+    workspace: Workspace,
+    history: History,
+    panel: Option<Panel>,
+    issue: Option<String>,
+    replies: HashMap<Id, String>,
+    sidebar: bool,
+    side_loading: bool,
+    preparing: bool,
+    closing: bool,
+    live: Option<Live>,
+    epoch: u64,
+    title_jobs: HashMap<Id, CancellationToken>,
+}
+
+impl Desktop {
+    pub(super) fn new(
+        runtime: tokio::runtime::Handle,
+        profile: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let composer = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(2, 8)
+                .submit_on_enter(true)
+                .input_action(TextInputAction::Send)
+        });
+        cx.subscribe_in(
+            &composer,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { shift: false, .. })
+                    && this.panel.is_none()
+                {
+                    this.send(None, window, cx);
+                }
+            },
+        )
+        .detach();
+        cx.observe_window_appearance(window, |this, window, cx| {
+            if this.workspace.settings.theme == Theme::System {
+                gpui_kit::component::Theme::sync_system_appearance(Some(window), cx);
+                this.history.clear_rich();
+                cx.notify();
+            }
+        })
+        .detach();
+        let history = History::new(cx.weak_entity());
+        let weak = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            weak.update(cx, |this, cx| {
+                if this.live.is_none() && !this.preparing {
+                    return true;
+                }
+                this.closing = true;
+                if let Some(live) = &mut this.live {
+                    live.stopping = true;
+                    live.stop.cancel();
+                }
+                cx.notify();
+                false
+            })
+            .unwrap_or(true)
+        });
+        let opening = cx.background_spawn(async move {
+            let path = match profile {
+                Some(path) => path,
+                None => data_path()?,
+            };
+            let workspace = Store::open(&path)?.workspace()?;
+            Ok::<_, anyhow::Error>((path, workspace))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = opening.await;
+            this.update_in(cx, |this, window, cx| {
+                match result {
+                    Ok((path, workspace)) => {
+                        this.path = Some(path);
+                        this.workspace = workspace;
+                        this.restore_defaults();
+                        this.apply_preferences(window, cx);
+                    }
+                    Err(error) => this.issue = Some(error.to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        composer.update(cx, |input, cx| input.focus(window, cx));
+        Self {
+            runtime,
+            path: None,
+            composer,
+            draft: Draft::default(),
+            drafts: HashMap::new(),
+            selected: None,
+            chat_request: None,
+            model: None,
+            assistant: None,
+            workspace: Workspace {
+                chats: Vec::new(),
+                providers: Vec::new(),
+                assistants: Vec::new(),
+                settings: Settings::default(),
+            },
+            history,
+            panel: None,
+            issue: None,
+            replies: HashMap::new(),
+            sidebar: true,
+            side_loading: false,
+            preparing: false,
+            closing: false,
+            live: None,
+            epoch: 0,
+            title_jobs: HashMap::new(),
+        }
+    }
+
+    fn zh(&self) -> bool {
+        self.workspace.settings.chinese
+    }
+    fn t(&self, en: &'static str, zh: &'static str) -> &'static str {
+        tr(self.zh(), en, zh)
+    }
+
+    fn restore_defaults(&mut self) {
+        self.model = self
+            .workspace
+            .settings
+            .last_model
+            .clone()
+            .filter(|model| {
+                self.workspace
+                    .providers
+                    .iter()
+                    .any(|p| p.id == model.provider)
+            })
+            .or_else(|| self.models().next().map(|(model, _)| model));
+        self.assistant = self
+            .workspace
+            .settings
+            .last_assistant
+            .clone()
+            .filter(|id| self.workspace.assistants.iter().any(|a| &a.id == id));
+    }
+
+    fn apply_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.workspace.settings.theme {
+            Theme::System => gpui_kit::component::Theme::sync_system_appearance(Some(window), cx),
+            Theme::Light => gpui_kit::component::Theme::change(ThemeMode::Light, Some(window), cx),
+            Theme::Dark => gpui_kit::component::Theme::change(ThemeMode::Dark, Some(window), cx),
+        }
+        gpui_kit::component::set_locale(if self.zh() { "zh-CN" } else { "en" });
+        let hint = self.t("Write a message", "输入消息");
+        self.composer
+            .update(cx, |input, cx| input.set_placeholder(hint, window, cx));
+        self.history.clear_rich();
+    }
+
+    fn models(&self) -> impl Iterator<Item = (Model, &str)> {
+        self.workspace.providers.iter().flat_map(|provider| {
+            provider.models.iter().map(|name| {
+                (
+                    Model {
+                        provider: provider.id.clone(),
+                        name: name.clone(),
+                    },
+                    provider.name.as_str(),
+                )
+            })
+        })
+    }
+
+    fn db<R: Send + 'static>(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        job: impl FnOnce(&mut Store) -> Result<R> + Send + 'static,
+        done: impl FnOnce(&mut Self, Result<R>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let result = cx.background_spawn(async move { job(&mut Store::open(&path)?) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = result.await;
+            this.update_in(cx, |this, window, cx| {
+                done(this, result, window, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn refresh(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.db(
+            window,
+            cx,
+            |store| store.workspace(),
+            |this, result, _, _| match result {
+                Ok(workspace) => {
+                    this.workspace = workspace;
+                    if this.model.as_ref().is_none_or(|m| {
+                        !this.workspace.providers.iter().any(|p| p.id == m.provider)
+                    }) {
+                        this.restore_defaults();
+                    }
+                    if this
+                        .assistant
+                        .as_ref()
+                        .is_some_and(|id| !this.workspace.assistants.iter().any(|a| &a.id == id))
+                    {
+                        this.assistant = None;
+                    }
+                }
+                Err(error) => this.issue = Some(error.to_string()),
+            },
+        );
+    }
+
+    fn more_chats(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.side_loading {
+            return;
+        }
+        self.side_loading = true;
+        let offset = self.workspace.chats.len();
+        self.db(
+            window,
+            cx,
+            move |db| db.chats(offset),
+            move |this, result, _, _| {
+                this.side_loading = false;
+                match result {
+                    Ok(rows) if this.workspace.chats.len() == offset => {
+                        this.workspace.chats.extend(rows)
+                    }
+                    Ok(_) => {}
+                    Err(error) => this.issue = Some(error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn save_draft(&mut self, cx: &App) {
+        self.draft.text = self.composer.read(cx).value();
+        self.drafts
+            .insert(self.chat_request.clone(), std::mem::take(&mut self.draft));
+    }
+
+    fn set_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
+        let value = draft.text.clone();
+        self.draft = draft;
+        self.composer
+            .update(cx, |input, cx| input.set_value(value, window, cx));
+    }
+
+    fn open(
+        &mut self,
+        chat: Option<Id>,
+        locate: Option<i64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.panel = None;
+        self.issue = None;
+        if self.chat_request != chat {
+            self.save_draft(cx);
+            let draft = self.drafts.remove(&chat).unwrap_or_default();
+            self.set_draft(draft, window, cx);
+        }
+        self.chat_request = chat.clone();
+        self.epoch += 1;
+        self.history.reset();
+        if let Some(id) = chat {
+            self.selected = self
+                .workspace
+                .chats
+                .iter()
+                .find(|chat| chat.id == id)
+                .cloned();
+            self.load_history(id, locate, window, cx);
+        } else {
+            self.selected = None;
+            self.composer
+                .update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn load_history(
+        &mut self,
+        id: Id,
+        locate: Option<i64>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let epoch = self.epoch;
+        self.db(
+            window,
+            cx,
+            move |store| Ok((store.chat(&id)?, History::read(store, &id, locate)?)),
+            move |this, result, _, _| {
+                if this.epoch != epoch {
+                    return;
+                }
+                match result {
+                    Ok((chat, page)) => {
+                        let live = this.live.as_ref().is_some_and(|live| live.chat == chat.id);
+                        this.selected = Some(chat);
+                        this.history.replace(page, locate, live);
+                    }
+                    Err(error) => this.issue = Some(error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn choose_model(&mut self, model: Model, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = None;
+        if let Some(chat) = &self.selected {
+            if chat.model != model {
+                let id = chat.id.clone();
+                let title = chat.title.clone();
+                self.fork(id, i64::MAX, Some(model), title, window, cx);
+            }
+        } else {
+            self.model = Some(model);
+            self.composer
+                .update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn fork(
+        &mut self,
+        id: Id,
+        through: i64,
+        model: Option<Model>,
+        title: String,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.db(
+            window,
+            cx,
+            move |db| db.fork(&id, through, model, &title),
+            |this, result, window, cx| match result {
+                Ok(chat) => {
+                    this.open(Some(chat.id), None, window, cx);
+                    this.refresh(window, cx);
+                }
+                Err(error) => this.issue = Some(error.to_string()),
+            },
+        );
+    }
+
+    fn send(&mut self, turn: Option<Turn>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.live.is_some() || self.preparing || self.path.is_none() {
+            return;
+        }
+        if self.chat_request.is_some() && self.selected.is_none() {
+            return;
+        }
+        let text = self.composer.read(cx).value();
+        if turn.is_none() && text.trim().is_empty() && self.draft.files.is_empty() {
+            return;
+        }
+        let model = self
+            .selected
+            .as_ref()
+            .map(|chat| chat.model.clone())
+            .or_else(|| self.model.clone());
+        let Some(model) = model else {
+            self.open_provider(None, window, cx);
+            return;
+        };
+        let assistant = self
+            .workspace
+            .assistants
+            .iter()
+            .find(|a| Some(&a.id) == self.assistant.as_ref())
+            .cloned()
+            .unwrap_or_default();
+        let files = self.draft.files.clone();
+        let edit = self.draft.edit;
+        let consumed = turn.is_none();
+        let epoch = self.epoch;
+        let id = self.chat_request.clone();
+        let source = id.clone();
+        self.preparing = true;
+        self.issue = None;
+        self.db(
+            window,
+            cx,
+            move |db| {
+                let turn = match turn {
+                    Some(turn) => turn,
+                    None => {
+                        let mut parts = Vec::new();
+                        if !text.trim().is_empty() {
+                            parts.push(Part::Text(text.to_string()));
+                        }
+                        for file in files {
+                            parts.push(file.read()?);
+                        }
+                        if let Some(seq) = edit {
+                            Turn::Edit { seq, parts }
+                        } else {
+                            Turn::Send(parts)
+                        }
+                    }
+                };
+                db.prepare(id.as_deref(), model, assistant, turn)
+            },
+            move |this, result, window, cx| {
+                this.preparing = false;
+                match result {
+                    Ok(prepared) => {
+                        if epoch == this.epoch {
+                            if consumed {
+                                this.set_draft(Draft::default(), window, cx);
+                            }
+                            this.chat_request = Some(prepared.chat.id.clone());
+                            this.selected = Some(prepared.chat.clone());
+                            this.history.reset();
+                            this.load_history(prepared.chat.id.clone(), None, window, cx);
+                        } else if consumed {
+                            this.drafts.remove(&source);
+                        }
+                        this.begin(prepared, window, cx);
+                        this.refresh(window, cx);
+                    }
+                    Err(error) => {
+                        if this.closing {
+                            window.remove_window();
+                        } else {
+                            this.issue = Some(error.to_string());
+                        }
+                    }
+                }
+            },
+        );
+    }
+
+    fn begin(&mut self, prepared: Prepared, window: &Window, cx: &mut Context<Self>) {
+        let path = self.path.clone().expect("available workspace");
+        let id = prepared.chat.id.clone();
+        let chat = prepared.chat.clone();
+        let stop = CancellationToken::new();
+        let (send, receive) = async_channel::bounded::<Delta>(8);
+        self.replies.remove(&id);
+        self.live = Some(Live {
+            id: chatquay::model::id(),
+            chat: id.clone(),
+            stop: stop.clone(),
+            text: String::new(),
+            reasoning: String::new(),
+            view: cx.new(|cx| gpui_kit::base::text::TextViewState::markdown("", cx)),
+            extensions: None,
+            preview_pending: false,
+            preview_dirty: false,
+            stopping: false,
+        });
+        if self.closing {
+            stop.cancel();
+        }
+        let worker = self.runtime.spawn(async move {
+            let setup_path = path.clone();
+            let setup_chat = chat.clone();
+            let generation = tokio::task::spawn_blocking(move || {
+                Generation::load(&setup_path, &setup_chat, stop)
+            })
+            .await??;
+            generation.run(&path, &chat.id, send).await
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(mut delta) = receive.recv().await {
+                while let Ok(next) = receive.try_recv() {
+                    delta.text.push_str(&next.text);
+                    delta.reasoning.push_str(&next.reasoning);
+                }
+                if this
+                    .update_in(cx, |this, window, cx| this.delta(delta, window, cx))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            let outcome = worker
+                .await
+                .map_err(anyhow::Error::from)
+                .and_then(|result| result);
+            this.update_in(cx, |this, window, cx| {
+                this.finish(prepared, outcome, window, cx)
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn delta(&mut self, delta: Delta, window: &Window, cx: &mut Context<Self>) {
+        if let Some(live) = &mut self.live {
+            live.preview_dirty |= delta.text.contains(['$', '`', '~', ']']);
+            live.text.push_str(&delta.text);
+            live.reasoning.push_str(&delta.reasoning);
+            live.view
+                .update(cx, |view, cx| view.push_str(&delta.text, cx));
+            if self.chat_request.as_ref() == Some(&live.chat) && !self.history.newer {
+                self.history.invalidate_tail();
+                cx.notify();
+            }
+        }
+        self.preview_live(window, cx);
+    }
+
+    fn preview_live(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(live) = &mut self.live else {
+            return;
+        };
+        if !live.preview_dirty || live.preview_pending || live.text.len() > 256 * 1024 {
+            return;
+        }
+        live.preview_pending = true;
+        let token = live.id.clone();
+        cx.spawn_in(window, async move |view, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(120))
+                .await;
+            let Ok(Some((text, dark))) = view.update_in(cx, |this, _, cx| {
+                let live = this.live.as_mut().filter(|live| live.id == token)?;
+                live.preview_dirty = false;
+                Some((live.text.clone(), cx.theme().is_dark()))
+            }) else {
+                return;
+            };
+            let len = text.len();
+            let prepared = cx
+                .background_spawn(async move { history::prepare_markdown(&text, dark) })
+                .await;
+            view.update_in(cx, |this, window, cx| {
+                let Some(live) = this.live.as_mut().filter(|live| live.id == token) else {
+                    return;
+                };
+                live.preview_pending = false;
+                let (mut markdown, extensions, atoms) = prepared;
+                if atoms > 0 && cx.theme().is_dark() == dark {
+                    markdown.push_str(&live.text[len..]);
+                    live.extensions = Some(extensions.parser_revision(len as u64));
+                    live.view
+                        .update(cx, |view, cx| view.set_text(&markdown, cx));
+                    this.history.invalidate_tail();
+                    cx.notify();
+                }
+                this.preview_live(window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn finish(
+        &mut self,
+        prepared: Prepared,
+        result: Result<Outcome>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.live = None;
+        if self.closing {
+            window.remove_window();
+            return;
+        }
+        let id = &prepared.chat.id;
+        let shown = self.chat_request.as_ref() == Some(id);
+        match result {
+            Ok(outcome) => {
+                let completed = !outcome.cancelled && outcome.issue.is_none();
+                if let Some(issue) = outcome.issue {
+                    self.replies.insert(id.clone(), issue);
+                }
+                if let Some(message) = outcome.message {
+                    if completed && let Some((previous, question)) = prepared.first_question {
+                        self.auto_title(
+                            prepared.chat.clone(),
+                            previous,
+                            question,
+                            message.text(),
+                            window,
+                            cx,
+                        );
+                    }
+                    if shown && !self.history.newer {
+                        self.history.finish_live(Some(message));
+                    }
+                } else if shown {
+                    self.history.finish_live(None);
+                }
+            }
+            Err(error) => {
+                self.replies.insert(id.clone(), error.to_string());
+                if shown {
+                    self.history.finish_live(None);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn auto_title(
+        &mut self,
+        chat: Chat,
+        previous: String,
+        question: String,
+        answer: String,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if answer.trim().is_empty() || self.title_jobs.len() >= 8 {
+            return;
+        }
+        let cancel = CancellationToken::new();
+        self.title_jobs.insert(chat.id.clone(), cancel.clone());
+        let id = chat.id.clone();
+        self.request_title(
+            chat,
+            question.clone(),
+            answer,
+            window,
+            cx,
+            move |this, title, window, cx| {
+                this.title_jobs.remove(&id);
+                if cancel.is_cancelled() {
+                    return;
+                }
+                if let Ok(title) = title {
+                    let chat_id = id.clone();
+                    this.db(
+                        window,
+                        cx,
+                        move |store| {
+                            Ok(store
+                                .apply_title(&chat_id, &previous, &question, &title)?
+                                .then_some(title))
+                        },
+                        move |this, result, window, cx| {
+                            if let Ok(Some(title)) = result {
+                                if let Some(chat) = &mut this.selected
+                                    && chat.id == id
+                                {
+                                    chat.title = title;
+                                }
+                                this.refresh(window, cx);
+                            }
+                        },
+                    );
+                }
+            },
+        );
+    }
+
+    fn request_title(
+        &mut self,
+        chat: Chat,
+        question: String,
+        answer: String,
+        window: &Window,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, Result<String>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let chinese = self.zh();
+        let thread = self.runtime.spawn(async move {
+            let provider_id = chat.model.provider;
+            let (provider, secret) = tokio::task::spawn_blocking(move || {
+                Ok::<_, anyhow::Error>((
+                    Store::open(&path)?.provider(&provider_id)?,
+                    read_secret(&format!("provider:{provider_id}"))?,
+                ))
+            })
+            .await??;
+            generation::suggest_title(
+                &provider,
+                &chat.model.name,
+                &secret,
+                &question,
+                &answer,
+                chinese,
+            )
+            .await
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = thread
+                .await
+                .map_err(anyhow::Error::from)
+                .and_then(|result| result);
+            this.update_in(cx, |this, window, cx| {
+                done(this, result, window, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn attach(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let epoch = self.epoch;
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = picker.await;
+            this.update_in(cx, |this, _, cx| {
+                if this.epoch != epoch {
+                    return;
+                }
+                match result {
+                    Ok(Ok(Some(files))) => this
+                        .draft
+                        .files
+                        .extend(files.into_iter().map(Attachment::File)),
+                    Ok(Err(error)) => this.issue = Some(error.to_string()),
+                    _ => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn export(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.selected.clone() else {
+            return;
+        };
+        self.export_chat(chat, window, cx);
+    }
+
+    fn export_chat(&mut self, chat: Chat, window: &Window, cx: &mut Context<Self>) {
+        let id = chat.id;
+        let base: String = chat
+            .title
+            .chars()
+            .map(|c| {
+                if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let filename = format!("{}.md", base.trim_end_matches([' ', '.']));
+        let directory = directories::UserDirs::new()
+            .and_then(|d| d.document_dir().map(ToOwned::to_owned))
+            .unwrap_or_else(std::env::temp_dir);
+        let pickup = cx.prompt_for_new_path(&directory, Some(&filename));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(path))) = pickup.await {
+                this.update_in(cx, |this, window, cx| {
+                    this.db(
+                        window,
+                        cx,
+                        move |db| {
+                            let parent = path.parent().context("Missing export directory")?;
+                            let mut file = tempfile::NamedTempFile::new_in(parent)?;
+                            db.export(&id, file.as_file_mut())?;
+                            file.persist(path)?;
+                            Ok(())
+                        },
+                        |this, result, _, _| {
+                            if let Err(error) = result {
+                                this.issue = Some(error.to_string());
+                            }
+                        },
+                    )
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let list = div()
+            .id("conversations")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
+        let list = list
+            .children(self.workspace.chats.iter().map(|chat| {
+                let id = chat.id.clone();
+                let selected = self.chat_request.as_ref() == Some(&id);
+                let title = if chat.title.is_empty() {
+                    self.t("New conversation", "新对话").into()
+                } else {
+                    chat.title.clone()
+                };
+                let label = if chat.pinned {
+                    format!("⌖  {title}")
+                } else {
+                    title
+                };
+                let chat_menu = chat.clone();
+                hrow()
+                    .id(SharedString::from(id.clone()))
+                    .group("sidebar-row")
+                    .rounded_md()
+                    .when(selected, |row| row.bg(theme.secondary))
+                    .hover(|row| row.bg(theme.secondary))
+                    .child(
+                        div()
+                            .id("open")
+                            .flex_1()
+                            .min_w_0()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1p5()
+                            .truncate()
+                            .child(label)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open(Some(id.clone()), None, window, cx)
+                            })),
+                    )
+                    .child(icon("chat-menu", IconName::Ellipsis).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.panel = Some(Panel::ChatMenu(chat_menu.clone()));
+                            cx.notify();
+                        },
+                    )))
+            }))
+            .when(
+                !self.workspace.chats.is_empty() && self.workspace.chats.len().is_multiple_of(64),
+                |list| {
+                    list.child(
+                        button("more-chats", self.t("Load more", "加载更多"))
+                            .disabled(self.side_loading)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.more_chats(window, cx)),
+                            ),
+                    )
+                },
+            );
+        vcol()
+            .w(px(242.))
+            .flex_shrink_0()
+            .h_full()
+            .p_3()
+            .gap_3()
+            .border_r_1()
+            .border_color(theme.border)
+            .bg(theme.sidebar)
+            .child(
+                hrow()
+                    .justify_between()
+                    .child(div().pl_2().font_semibold().child("ChatQuay"))
+                    .child(
+                        icon("new-chat", IconName::Plus)
+                            .label(self.t("New chat", "新对话"))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    this.open(None, None, window, cx)
+                                }),
+                            ),
+                    ),
+            )
+            .child(
+                icon("search", IconName::Search)
+                    .label(self.t("Search and commands", "搜索与命令"))
+                    .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
+            )
+            .child(list)
+            .child(
+                hrow()
+                    .justify_between()
+                    .child(
+                        icon("settings", IconName::Settings)
+                            .label(self.t("Settings", "设置"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.panel = Some(Panel::Settings);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        icon(
+                            "theme",
+                            if theme.is_dark() {
+                                IconName::Sun
+                            } else {
+                                IconName::Moon
+                            },
+                        )
+                        .label(self.t("Theme", "主题"))
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
+                    ),
+            )
+    }
+
+    fn composer(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme().clone();
+        let composer = Textarea::new(&self.composer)
+            .appearance(false)
+            .bordered(false)
+            .aria_label(self.t("Message", "消息"))
+            .on_paste({
+                let view = cx.weak_entity();
+                move |clipboard, _, cx| {
+                    let files: Vec<_> = clipboard
+                        .entries
+                        .iter()
+                        .flat_map(|item| match item {
+                            ClipboardEntry::Image(image) => {
+                                vec![Attachment::Clipboard(image.clone())]
+                            }
+                            ClipboardEntry::ExternalPaths(paths) => paths
+                                .paths()
+                                .iter()
+                                .cloned()
+                                .map(Attachment::File)
+                                .collect(),
+                            _ => Vec::new(),
+                        })
+                        .collect();
+                    let consumed = !files.is_empty();
+                    if consumed {
+                        view.update(cx, |this, cx| {
+                            this.draft.files.extend(files);
+                            cx.notify();
+                        })
+                        .ok();
+                    }
+                    consumed
+                }
+            });
+        let model = self
+            .selected
+            .as_ref()
+            .map(|c| &c.model)
+            .or(self.model.as_ref());
+        let assistant = self
+            .selected
+            .as_ref()
+            .map(|c| c.assistant.name.as_str())
+            .or_else(|| {
+                self.workspace
+                    .assistants
+                    .iter()
+                    .find(|a| Some(&a.id) == self.assistant.as_ref())
+                    .map(|a| a.name.as_str())
+            })
+            .filter(|name| !name.is_empty())
+            .unwrap_or(self.t("Assistant", "助手"))
+            .to_owned();
+        let empty_providers = self.workspace.providers.is_empty();
+        let model_label = model.map(|m| m.name.clone()).unwrap_or_else(|| {
+            if empty_providers {
+                self.t("Add provider", "添加服务商")
+            } else {
+                self.t("Choose model", "选择模型")
+            }
+            .into()
+        });
+        let send = match &self.live {
+            Some(live) if Some(&live.chat) == self.chat_request.as_ref() => {
+                icon("stop", IconName::Square)
+                    .label(self.t("Stop", "停止"))
+                    .disabled(live.stopping)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(live) = &mut this.live {
+                            live.stopping = true;
+                            live.stop.cancel();
+                            cx.notify();
+                        }
+                    }))
+            }
+            Some(live) => {
+                let id = live.chat.clone();
+                button("active-reply", self.t("Active reply", "正在回复")).on_click(cx.listener(
+                    move |this, _, window, cx| this.open(Some(id.clone()), None, window, cx),
+                ))
+            }
+            None => Button::new("send")
+                .small()
+                .primary()
+                .label(self.t("Send", "发送"))
+                .disabled(self.preparing)
+                .on_click(cx.listener(|this, _, window, cx| this.send(None, window, cx))),
+        };
+        vcol()
+            .w_full()
+            .max_w(px(850.))
+            .mx_auto()
+            .px_5()
+            .pb_5()
+            .gap_2()
+            .when_some(
+                self.issue.as_deref().or_else(|| {
+                    self.chat_request
+                        .as_ref()
+                        .and_then(|id| self.replies.get(id))
+                        .map(String::as_str)
+                }),
+                |col, issue| {
+                    col.child(
+                        div()
+                            .text_color(theme.danger)
+                            .text_sm()
+                            .child(issue.to_owned()),
+                    )
+                },
+            )
+            .child(
+                vcol()
+                    .id("composer-frame")
+                    .p_2()
+                    .gap_1()
+                    .rounded_xl()
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.background)
+                    .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+                        this.draft
+                            .files
+                            .extend(files.paths().iter().cloned().map(Attachment::File));
+                        cx.notify();
+                    }))
+                    .when(self.draft.edit.is_some(), |col| {
+                        col.child(
+                            hrow()
+                                .justify_between()
+                                .px_1()
+                                .child(self.t("Editing message", "正在编辑消息"))
+                                .child(button("cancel-edit", self.t("Cancel", "取消")).on_click(
+                                    cx.listener(|this, _, window, cx| {
+                                        this.set_draft(Draft::default(), window, cx)
+                                    }),
+                                )),
+                        )
+                    })
+                    .when(!self.draft.files.is_empty(), |col| {
+                        col.child(hrow().flex_wrap().gap_1().children(
+                            self.draft.files.iter().enumerate().map(|(i, file)| {
+                                button(("attachment", i), format!("{} ×", file.name(self.zh())))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if i < this.draft.files.len() {
+                                            this.draft.files.remove(i);
+                                        }
+                                        cx.notify();
+                                    }))
+                            }),
+                        ))
+                    })
+                    .child(composer)
+                    .child(
+                        hrow()
+                            .justify_between()
+                            .child(
+                                hrow()
+                                    .gap_1()
+                                    .child(
+                                        icon("attach", IconName::File)
+                                            .label(self.t("Attach", "附件"))
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.attach(window, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        button("assistant", assistant)
+                                            .disabled(self.selected.is_some())
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.panel = Some(Panel::Assistants);
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(button("model", model_label).on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            if empty_providers {
+                                                this.open_provider(None, window, cx);
+                                            } else {
+                                                this.panel = Some(Panel::Models);
+                                                cx.notify();
+                                            }
+                                        },
+                                    ))),
+                            )
+                            .child(send),
+                    ),
+            )
+    }
+}
+
+impl Render for Desktop {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let title = self
+            .selected
+            .as_ref()
+            .map(|c| c.title.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(self.t("New conversation", "新对话"))
+            .to_owned();
+        let chat = self.selected.clone();
+        let header = hrow()
+            .h(px(49.))
+            .px_4()
+            .gap_2()
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                icon("sidebar-toggle", IconName::PanelLeft)
+                    .label(self.t("Sidebar", "侧栏"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.sidebar = !this.sidebar;
+                        cx.notify();
+                    })),
+            )
+            .when(!self.sidebar, |row| {
+                row.child(
+                    icon("header-search", IconName::Search)
+                        .label(self.t("Search", "搜索"))
+                        .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_medium()
+                    .child(title),
+            )
+            .when_some(chat, |row, chat| {
+                row.child(
+                    icon("chat-actions", IconName::Ellipsis)
+                        .label(self.t("Conversation actions", "对话操作"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.panel = Some(Panel::ChatMenu(chat.clone()));
+                            cx.notify();
+                        })),
+                )
+            });
+        hrow()
+            .relative()
+            .size_full()
+            .items_stretch()
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .font_family("Geist")
+            .text_sm()
+            .key_context("ChatQuay")
+            .on_action(
+                cx.listener(|this, _: &NewChat, window, cx| this.open(None, None, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &Search, window, cx| this.open_search(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
+                this.sidebar = !this.sidebar;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
+                this.panel = Some(Panel::Settings);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ClosePanel, window, cx| this.close_panel(window, cx)))
+            .when(self.sidebar, |row| row.child(self.render_sidebar(cx)))
+            .child(
+                vcol()
+                    .size_full()
+                    .min_w_0()
+                    .flex_1()
+                    .child(header)
+                    .child(self.render_history(cx))
+                    .when(
+                        self.live.is_none() && self.history.awaits_answer() && !self.preparing,
+                        |col| {
+                            col.child(
+                                hrow().justify_center().pb_2().child(
+                                    button(
+                                        "continue",
+                                        self.t("Answer with selected model", "用所选模型回答"),
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| {
+                                            this.send(Some(Turn::Continue), window, cx)
+                                        },
+                                    )),
+                                ),
+                            )
+                        },
+                    )
+                    .child(self.composer(cx)),
+            )
+            .when_some(self.render_panel(window, cx), |row, panel| row.child(panel))
+    }
+}
+
+fn tr(chinese: bool, en: &'static str, zh: &'static str) -> &'static str {
+    if chinese { zh } else { en }
+}
+
+fn hrow() -> Div {
+    div().flex().items_center()
+}
+fn vcol() -> Div {
+    div().flex().flex_col()
+}
+
+fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
+    Button::new(id).small().ghost().label(label)
+}
+
+fn icon(id: impl Into<ElementId>, icon: IconName) -> Button {
+    Button::new(id).small().ghost().icon(icon)
+}

@@ -1,0 +1,775 @@
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
+
+use chatquay::{rich, store::PAGE};
+use gpui_kit::{
+    base::text::{
+        InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
+        MarkdownPlugin, TextViewState, markdown_ast,
+    },
+    component::text::TextView,
+};
+
+use super::*;
+
+const HISTORY_WINDOW: usize = 256;
+const RICH_ROWS: usize = 40;
+const RICH_WORKERS: usize = 2;
+
+pub struct History {
+    pub list: ListState,
+    rows: Vec<Arc<Message>>,
+    older: bool,
+    pub newer: bool,
+    paging: bool,
+    loading: bool,
+    live: bool,
+    visible: Range<usize>,
+    rich: HashMap<i64, RowBody>,
+    pending: HashSet<(u64, i64)>,
+    revision: u64,
+    render_queue: HashSet<usize>,
+    render_scheduled: bool,
+    pending_answer: Option<Message>,
+}
+
+pub struct Page {
+    rows: Vec<Message>,
+    older: bool,
+    newer: bool,
+}
+
+impl History {
+    pub fn new(view: WeakEntity<Desktop>) -> Self {
+        let list = ListState::new(0, ListAlignment::Bottom, px(400.));
+        list.set_scroll_handler(move |event, window, cx| {
+            let view = view.clone();
+            let visible = event.visible_range.clone();
+            window.defer(cx, move |window, cx| {
+                view.update(cx, |view, cx| view.scrolled(visible, window, cx))
+                    .ok();
+            });
+        });
+        Self {
+            list,
+            rows: Vec::new(),
+            older: false,
+            newer: false,
+            paging: false,
+            loading: false,
+            live: false,
+            visible: 0..0,
+            rich: HashMap::new(),
+            pending: HashSet::new(),
+            revision: 0,
+            render_queue: HashSet::new(),
+            render_scheduled: false,
+            pending_answer: None,
+        }
+    }
+
+    pub fn read(store: &Store, id: &str, locate: Option<i64>) -> Result<Page> {
+        let boundary = locate.unwrap_or(i64::MAX);
+        let mut rows = store.page(id, boundary, false, PAGE + 1)?;
+        let older = rows.len() > PAGE;
+        if older {
+            rows.remove(0);
+        }
+        let mut newer = false;
+        if let Some(seq) = locate {
+            let mut tail = store.page(id, seq.saturating_sub(1), true, PAGE + 1)?;
+            newer = tail.len() > PAGE;
+            tail.truncate(PAGE);
+            rows.extend(tail);
+        }
+        Ok(Page { rows, older, newer })
+    }
+
+    pub fn clear_rich(&mut self) {
+        self.revision += 1;
+        self.rich.clear();
+        self.list.remeasure();
+    }
+
+    pub fn reset(&mut self) {
+        self.list.reset(0);
+        self.rows.clear();
+        self.older = false;
+        self.newer = false;
+        self.live = false;
+        self.paging = false;
+        self.loading = true;
+        self.visible = 0..0;
+        self.render_queue.clear();
+        self.pending_answer = None;
+        self.clear_rich();
+    }
+
+    pub fn replace(&mut self, page: Page, locate: Option<i64>, live: bool) {
+        self.rows = page.rows.into_iter().map(Arc::new).collect();
+        self.older = page.older;
+        self.newer = page.newer;
+        self.loading = false;
+        if let Some(answer) = self.pending_answer.take()
+            && !self.newer
+            && self.rows.last().is_none_or(|last| last.seq < answer.seq)
+        {
+            self.rows.push(Arc::new(answer));
+        }
+        self.live = live && !self.newer;
+        self.list.reset(self.rows.len() + usize::from(self.live));
+        if let Some(index) = locate.and_then(|seq| self.rows.iter().position(|m| m.seq == seq)) {
+            self.list.set_follow_mode(FollowMode::Normal);
+            self.list.scroll_to(ListOffset {
+                item_ix: index,
+                offset_in_item: px(0.),
+            });
+        } else {
+            self.list.set_follow_mode(FollowMode::Tail);
+        }
+    }
+
+    pub fn finish_live(&mut self, message: Option<Message>) {
+        if self.loading {
+            self.pending_answer = message;
+            return;
+        }
+        let last = self.rows.len();
+        let insert = message.is_some();
+        if let Some(message) = message {
+            if self.rows.last().is_some_and(|last| last.seq >= message.seq) {
+                return;
+            }
+            self.rows.push(Arc::new(message));
+        }
+        // Replacing the live row keeps its logical position, including when
+        // the user has scrolled away from the tail.
+        if self.live && insert {
+            self.list.remeasure_items(last..last + 1);
+        } else {
+            self.list
+                .splice(last..last + usize::from(self.live), usize::from(insert));
+        }
+        self.live = false;
+    }
+
+    pub fn invalidate_tail(&self) {
+        if self.live {
+            let last = self.rows.len();
+            self.list.remeasure_items(last..last + 1);
+        }
+    }
+
+    pub fn awaits_answer(&self) -> bool {
+        !self.loading
+            && !self.newer
+            && !self.live
+            && self.rows.last().is_some_and(|row| row.role == Role::User)
+    }
+
+    fn integrate(&mut self, mut page: Vec<Message>, newer: bool, live: bool) {
+        let more = page.len() > PAGE;
+        if more {
+            if newer {
+                page.pop();
+            } else {
+                page.remove(0);
+            }
+        }
+        let count = page.len();
+        if newer {
+            self.newer = more;
+            let start = self.rows.len();
+            self.live = live && !more;
+            self.list
+                .splice(start..start, count + usize::from(self.live));
+            self.rows.extend(page.into_iter().map(Arc::new));
+        } else {
+            self.older = more;
+            self.list.splice(0..0, count);
+            self.rows.splice(0..0, page.into_iter().map(Arc::new));
+            self.visible = self.visible.start + count..self.visible.end + count;
+        }
+        let excess = self.rows.len().saturating_sub(HISTORY_WINDOW);
+        if excess > 0 {
+            if newer {
+                self.rows.drain(..excess);
+                self.list.splice(0..excess, 0);
+                self.visible = self.visible.start.saturating_sub(excess)
+                    ..self.visible.end.saturating_sub(excess);
+                self.older = true;
+            } else {
+                let end = self.rows.len() - excess;
+                self.list.set_follow_mode(FollowMode::Normal);
+                self.list
+                    .splice(end..self.rows.len() + usize::from(self.live), 0);
+                self.rows.truncate(end);
+                self.newer = true;
+                self.live = false;
+            }
+        }
+        let rows = &self.rows;
+        self.rich
+            .retain(|seq, _| rows.binary_search_by_key(seq, |m| m.seq).is_ok());
+    }
+}
+
+impl Desktop {
+    fn scrolled(&mut self, visible: Range<usize>, window: &Window, cx: &mut Context<Self>) {
+        if self.history.visible == visible && self.history.paging {
+            return;
+        }
+        self.history.visible = visible.clone();
+        if self.history.older && visible.start < 6 {
+            self.page(false, window, cx);
+        } else if self.history.newer && visible.end + 6 >= self.history.rows.len() {
+            self.page(true, window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn page(&mut self, newer: bool, window: &Window, cx: &mut Context<Self>) {
+        if self.history.paging || self.history.loading {
+            return;
+        }
+        let edge = if newer {
+            self.history.rows.last()
+        } else {
+            self.history.rows.first()
+        };
+        let Some((id, boundary)) = self.chat_request.clone().zip(edge.map(|m| m.seq)) else {
+            return;
+        };
+        self.history.paging = true;
+        let epoch = self.epoch;
+        let chat = id.clone();
+        self.db(
+            window,
+            cx,
+            move |store| store.page(&id, boundary, newer, PAGE + 1),
+            move |this, result, _, _| {
+                if this.epoch != epoch {
+                    return;
+                }
+                this.history.paging = false;
+                match result {
+                    Ok(page) => this.history.integrate(
+                        page,
+                        newer,
+                        this.live.as_ref().is_some_and(|live| live.chat == chat),
+                    ),
+                    Err(error) => this.issue = Some(error.to_string()),
+                }
+            },
+        );
+    }
+
+    fn request_rich(&mut self, row: Arc<Message>, window: &Window, cx: &mut Context<Self>) {
+        let revision = self.history.revision;
+        let seq = row.seq;
+        if self.history.pending.len() >= RICH_WORKERS
+            || self.history.rich.contains_key(&seq)
+            || !self.history.pending.insert((revision, seq))
+        {
+            return;
+        }
+        let dark = cx.theme().is_dark();
+        let work = cx.background_spawn(async move { RowBody::prepare(&row, dark) });
+        cx.spawn_in(window, async move |this, cx| {
+            let body = work.await;
+            this.update_in(cx, |this, _, cx| {
+                this.history.pending.remove(&(revision, seq));
+                if this.history.revision == revision
+                    && let Ok(pos) = this
+                        .history
+                        .rows
+                        .binary_search_by_key(&seq, |message| message.seq)
+                {
+                    if this.history.rich.len() >= RICH_ROWS {
+                        let rows = &this.history.rows;
+                        let visible = &this.history.visible;
+                        let middle = (visible.start + visible.end) / 2;
+                        if let Some(key) = this.history.rich.keys().copied().max_by_key(|key| {
+                            rows.binary_search_by_key(key, |m| m.seq)
+                                .unwrap_or(0)
+                                .abs_diff(middle)
+                        }) {
+                            this.history.rich.remove(&key);
+                        }
+                    }
+                    this.history.rich.insert(seq, body);
+                    this.history.list.remeasure_items(pos..pos + 1);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(super) fn render_history(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if self.history.rows.is_empty() && !self.history.live {
+            return vcol()
+                .flex_1()
+                .justify_center()
+                .items_center()
+                .when(!self.history.loading, |column| {
+                    column.child(
+                        div()
+                            .font_semibold()
+                            .text_size(px(24.))
+                            .text_color(cx.theme().muted_foreground)
+                            .child(self.t("New conversation", "新对话")),
+                    )
+                })
+                .into_any_element();
+        }
+        let view = cx.weak_entity();
+        let list = list(self.history.list.clone(), move |index, window, cx| {
+            view.update(cx, |this, cx| this.row(index, window, cx))
+                .unwrap_or_else(|_| div().into_any_element())
+        })
+        .size_full();
+        let newer = self.history.newer || !self.history.list.is_following_tail();
+        vcol()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(list)
+            .when(self.history.older, |col| {
+                col.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top_1()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            button("older", self.t("Earlier messages", "更早消息")).on_click(
+                                cx.listener(|this, _, window, cx| this.page(false, window, cx)),
+                            ),
+                        ),
+                )
+            })
+            .when(newer, |col| {
+                col.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_2()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            icon("latest", IconName::ArrowDown)
+                                .label(self.t("Latest", "最新消息"))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    if this.history.newer {
+                                        if let Some(id) = this.chat_request.clone() {
+                                            this.open(Some(id), None, window, cx);
+                                        }
+                                    } else {
+                                        this.history.list.set_follow_mode(FollowMode::Tail);
+                                        cx.notify();
+                                    }
+                                })),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let Some(message) = self.history.rows.get(index).cloned() else {
+            let Some(live) = &self.live else {
+                return div().into_any_element();
+            };
+            return vcol()
+                .w_full()
+                .max_w(px(850.))
+                .mx_auto()
+                .px_6()
+                .py_3()
+                .gap_2()
+                .child(div().font_semibold().child(self.t("Assistant", "助手")))
+                .when(!live.reasoning.is_empty(), |col| {
+                    col.child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(self.t("Reasoning…", "推理中…")),
+                    )
+                })
+                .when(live.text.is_empty(), |col| {
+                    col.child(
+                        div()
+                            .text_sm()
+                            .text_color(theme.muted_foreground)
+                            .child(self.t("Waiting for reply…", "等待回复…")),
+                    )
+                })
+                .child(
+                    styled_markdown(&live.view, self.zh())
+                        .when_some(live.extensions.clone(), |view, extensions| {
+                            view.markdown_extensions(extensions)
+                        })
+                        .stream_fade(!self.workspace.settings.reduce_motion),
+                )
+                .into_any_element();
+        };
+        let seq = message.seq;
+        let role = message.role;
+        let compact = role == Role::User;
+        // Schedule at the next safe point. The list may lay out the same row
+        // more than once in a frame; request_rich deduplicates it.
+        if !self.history.rich.contains_key(&seq) {
+            self.history.render_queue.insert(index);
+            if !self.history.render_scheduled {
+                self.history.render_scheduled = true;
+                let view = cx.weak_entity();
+                window.defer(cx, move |window, cx| {
+                    view.update(cx, |this, cx| {
+                        this.history.render_scheduled = false;
+                        let offset = this.history.list.logical_scroll_top().item_ix;
+                        let mut queued: Vec<_> = this.history.render_queue.drain().collect();
+                        queued.sort_unstable_by_key(|index| index.abs_diff(offset));
+                        for index in queued {
+                            if this.history.pending.len() >= RICH_WORKERS {
+                                break;
+                            }
+                            if let Some(row) = this.history.rows.get(index).cloned() {
+                                this.request_rich(row, window, cx);
+                            }
+                        }
+                    })
+                    .ok();
+                });
+            }
+        }
+        let chinese = self.zh();
+        let body = if let Some(body) = self.history.rich.get_mut(&seq) {
+            let content = body.markdown.clone();
+            let state = body.state.get_or_insert_with(|| {
+                let state = cx.new(|cx| TextViewState::markdown("", cx));
+                state.update(cx, |view, cx| view.push_str(&content, cx));
+                state
+            });
+            let extensions = body.extensions.clone();
+            let pictures = body.pictures.clone();
+            vcol()
+                .gap_2()
+                .when(!content.is_empty(), |col| {
+                    col.child(styled_markdown(state, chinese).markdown_extensions(extensions))
+                })
+                .children(
+                    pictures
+                        .iter()
+                        .map(|attachment| picture(attachment, false, false)),
+                )
+        } else {
+            let plain = message
+                .parts
+                .iter()
+                .find_map(|part| match part {
+                    Part::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let end = plain.floor_char_boundary(8 * 1024);
+            vcol().child(div().whitespace_normal().child(plain[..end].to_owned()))
+        };
+        let row_message = message.clone();
+        let label = if compact {
+            self.t("You", "你")
+        } else {
+            self.t("Assistant", "助手")
+        };
+        let attachments = message
+            .parts
+            .iter()
+            .filter_map(|part| part.name().map(str::to_owned));
+        let details = message
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::Reasoning(_) | Part::Tool { .. }))
+            || message.usage.total > 0;
+        let details_message = message.clone();
+        vcol()
+            .id(("message", seq as u64))
+            .w_full()
+            .max_w(px(850.))
+            .mx_auto()
+            .px_6()
+            .py_3()
+            .gap_2()
+            .child(
+                hrow()
+                    .gap_1()
+                    .justify_between()
+                    .child(div().font_semibold().child(label))
+                    .child(
+                        hrow()
+                            .gap_1()
+                            .when(details, |row| {
+                                row.child(button("details", self.t("Details", "详情")).on_click(
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.panel = Some(Panel::Details(details_message.clone()));
+                                        cx.notify();
+                                    }),
+                                ))
+                            })
+                            .child(
+                                icon("message-actions", IconName::Ellipsis)
+                                    .label(self.t("Actions", "操作"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.panel = Some(Panel::MessageMenu(row_message.clone()));
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
+            .child(body.when(compact, |col| col.rounded_lg().bg(theme.secondary).p_3()))
+            .children(attachments.map(|name| {
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(name)
+            }))
+            .into_any_element()
+    }
+}
+
+struct RowBody {
+    markdown: Arc<str>,
+    state: Option<Entity<TextViewState>>,
+    extensions: MarkdownExtensions,
+    pictures: Arc<Vec<Picture>>,
+}
+
+impl RowBody {
+    fn prepare(row: &Message, dark: bool) -> Self {
+        let text = row.text();
+        let (markdown, extensions) = if row.role == Role::Assistant {
+            let (markdown, extensions, _) = prepare_markdown(&text, dark);
+            (markdown, extensions)
+        } else {
+            (escape_markdown(&text), markdown_extensions())
+        };
+        let pictures = row
+            .parts
+            .iter()
+            .filter_map(|part| {
+                if let Part::Image { data, name, .. } = part {
+                    return rich::attachment(data)
+                        .map(|rgba| Picture::from_pixels(name.clone().into(), rgba, 1.));
+                }
+                None
+            })
+            .take(4)
+            .collect();
+        Self {
+            markdown: markdown.into(),
+            state: None,
+            extensions,
+            pictures: Arc::new(pictures),
+        }
+    }
+}
+
+pub(super) fn prepare_markdown(text: &str, dark: bool) -> (String, MarkdownExtensions, usize) {
+    let rich::Document { markdown, atoms } = rich::prepare(text, dark);
+    let count = atoms.len();
+    if count == 0 {
+        return (markdown, markdown_extensions(), count);
+    }
+    let assets = Arc::new(
+        atoms
+            .into_iter()
+            .map(|atom| {
+                let mut picture = Picture::from_pixels(atom.source.into(), atom.pixels, atom.scale);
+                picture.baseline = atom.baseline;
+                picture
+            })
+            .collect::<Vec<_>>(),
+    );
+    let extensions = markdown_extensions()
+        .plugin(RichInline(assets.clone()))
+        .plugin(RichBlock(assets));
+    (markdown, extensions, count)
+}
+
+fn escape_markdown(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        if "\\`*_{}[]<>#+-.!|~$".contains(character) {
+            escaped.push('\\');
+        }
+        if character == '\n' {
+            escaped.push_str("  ");
+        }
+        escaped.push(character);
+    }
+    escaped
+}
+
+fn markdown_extensions() -> MarkdownExtensions {
+    MarkdownExtensions::default().raw_html(false)
+}
+
+fn styled_markdown(state: &Entity<TextViewState>, chinese: bool) -> TextView {
+    TextView::new(state)
+        .selectable(true)
+        .markdown_extensions(markdown_extensions())
+        .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
+        .on_link_click(|url, _, _, cx| {
+            if let Ok(url) = url::Url::parse(url)
+                && matches!(url.scheme(), "http" | "https")
+                && url.host().is_some()
+            {
+                cx.open_url(url.as_str());
+            }
+        })
+        .code_block_actions(move |block, _, _| {
+            let code = block.code();
+            button("copy-code", tr(chinese, "Copy", "复制")).on_click(move |_, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(code.to_string()))
+            })
+        })
+}
+
+#[derive(Clone)]
+struct Picture {
+    label: SharedString,
+    data: Arc<RenderImage>,
+    width: f32,
+    height: f32,
+    baseline: f32,
+}
+
+impl Picture {
+    fn from_pixels(label: SharedString, mut rgba: image::RgbaImage, scale: f32) -> Self {
+        let (width, height) = rgba.dimensions();
+        for color in rgba.chunks_exact_mut(4) {
+            color.swap(0, 2);
+        }
+        let data = Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
+            rgba
+        )]));
+        Self {
+            label,
+            data,
+            width: width as f32 / scale,
+            height: height as f32 / scale,
+            baseline: 0.,
+        }
+    }
+}
+
+fn picture(asset: &Picture, copy: bool, inline: bool) -> AnyElement {
+    let width = if inline {
+        asset.width
+    } else {
+        asset.width.min(680.)
+    };
+    let source = asset.label.clone();
+    let element = img(asset.data.clone())
+        .w(px(width))
+        .h(px(asset.height * width / asset.width))
+        .max_w_full()
+        .object_fit(ObjectFit::Contain);
+    if copy {
+        div()
+            .id(("copy-source", asset.data.id.0 as u64))
+            .w(px(width))
+            .max_w_full()
+            .child(element)
+            .on_mouse_down(MouseButton::Right, move |_, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(source.to_string()))
+            })
+            .into_any_element()
+    } else {
+        element.into_any_element()
+    }
+}
+
+struct RichBlock(Arc<Vec<Picture>>);
+struct RichInline(Arc<Vec<Picture>>);
+
+impl MarkdownPlugin for RichBlock {
+    fn is_block(&self) -> bool {
+        true
+    }
+    fn name(&self) -> &str {
+        "chatquay-render"
+    }
+    fn parse(
+        &self,
+        node: &markdown_ast::Node,
+        _: &MarkdownParseContext<'_>,
+    ) -> Option<MarkdownNode> {
+        let markdown_ast::Node::Code(code) = node else {
+            return None;
+        };
+        if code.lang.as_deref() != Some(self.name()) {
+            return None;
+        }
+        let asset = self
+            .0
+            .get(code.value.trim().parse::<usize>().ok()?)?
+            .clone();
+        Some(
+            MarkdownNode::new(self.name(), asset.clone())
+                .text(asset.label.clone())
+                .markdown(asset.label),
+        )
+    }
+    fn render(&self, node: &MarkdownNode, _: &mut Window, _: &mut App) -> impl IntoElement {
+        node.data::<Picture>()
+            .map(|asset| picture(asset, true, false))
+            .unwrap_or_else(|| div().into_any_element())
+    }
+}
+
+impl MarkdownPlugin for RichInline {
+    fn name(&self) -> &str {
+        "chatquay-inline"
+    }
+    fn parse(
+        &self,
+        node: &markdown_ast::Node,
+        _: &MarkdownParseContext<'_>,
+    ) -> Option<MarkdownNode> {
+        let markdown_ast::Node::InlineCode(code) = node else {
+            return None;
+        };
+        let asset = self
+            .0
+            .get(
+                code.value
+                    .strip_prefix("chatquay-inline-")?
+                    .parse::<usize>()
+                    .ok()?,
+            )?
+            .clone();
+        Some(
+            MarkdownNode::new(self.name(), asset.clone())
+                .text(asset.label.clone())
+                .markdown(asset.label),
+        )
+    }
+    fn render_inline(
+        &self,
+        node: &MarkdownNode,
+        _: &InlineRenderContext,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<InlineElement> {
+        let asset = node.data::<Picture>()?;
+        Some(InlineElement::new(picture(asset, true, true)).with_baseline(px(asset.baseline)))
+    }
+}

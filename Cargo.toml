@@ -1,0 +1,66 @@
+[package]
+name = "chatquay"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[features]
+default = ["desktop"]
+desktop = ["dep:gpui-kit", "dep:smallvec"]
+desktop-test = ["desktop", "gpui-kit/test-support"]
+
+[dependencies]
+anyhow = "1"
+async-channel = "2"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+directories = "6"
+futures = "0.3"
+gpui-kit = { version = "=0.12.0", default-features = false, features = ["gpui-pre", "component", "assets", "syntect"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+mermaid-rs-renderer = { version = "=0.3.1", default-features = false }
+pulldown-cmark = { version = "0.13", default-features = false }
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
+ratex-types = "0.1.16"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "stream"] }
+resvg = "0.47"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smallvec = { version = "1", optional = true }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "process", "io-util", "sync"] }
+tokio-util = "0.7"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.12"
+
+[[bin]]
+name = "chatquay"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[bin]]
+name = "chatquay-mcp-fixture"
+path = "tests/fixtures/mcp.rs"
+required-features = ["desktop-test"]
+test = false
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0

@@ -1,0 +1,148 @@
+use std::path::PathBuf;
+
+use chatquay::model::{Api, Assistant, Model, Part, Provider, Usage, id};
+use chatquay::store::{PAGE, Store, Turn};
+use gpui::{
+    AppContext, Entity, EntityInputHandler, FollowMode, ListOffset, TestAppContext,
+    VisualTestContext, WindowOptions, px,
+};
+use gpui_kit::component::Root;
+
+use super::{Desktop, bind};
+
+fn with_desktop(
+    cx: &mut TestAppContext,
+    path: PathBuf,
+    run: impl FnOnce(Entity<Desktop>, &mut VisualTestContext),
+) {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .worker_threads(2)
+        .build()
+        .unwrap();
+    let (view, window) = cx.update(|app| {
+        gpui_kit::init(app);
+        bind(app);
+        let mut view = None;
+        let window = app
+            .open_window(WindowOptions::default(), |window, cx| {
+                let desktop =
+                    cx.new(|cx| Desktop::new(runtime.handle().clone(), Some(path), window, cx));
+                view = Some(desktop.clone());
+                cx.new(|cx| Root::new(desktop, window, cx))
+            })
+            .unwrap();
+        (view.unwrap(), window)
+    });
+    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    visual.run_until_parked();
+    run(view, &mut visual);
+}
+
+#[gpui_kit::test]
+fn chinese_composer_ime_and_draft_restore(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let provider = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            provider,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("第一页".into())]),
+        )
+        .unwrap()
+        .chat;
+    with_desktop(cx, path, move |view, cx| {
+        cx.update(|window, cx| {
+            let composer = view.read(cx).composer.clone();
+            composer.update(cx, |input, cx| {
+                input.replace_and_mark_text_in_range(None, "n", Some(1..1), window, cx);
+                input.replace_and_mark_text_in_range(None, "ni", Some(2..2), window, cx);
+                input.replace_text_in_range(None, "你", window, cx);
+                input.replace_and_mark_text_in_range(None, "hao", Some(3..3), window, cx);
+                input.replace_text_in_range(None, "好", window, cx);
+                assert_eq!(input.value(), "你好");
+            });
+            view.update(cx, |view, cx| {
+                view.open(Some(chat.id.clone()), None, window, cx)
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                assert!(view.composer.read(cx).value().is_empty());
+                view.open(None, None, window, cx);
+                assert_eq!(view.composer.read(cx).value(), "你好");
+            })
+        });
+    });
+}
+
+#[gpui_kit::test]
+fn mixed_height_history_keeps_anchor_when_prepending(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite");
+    let mut db = Store::open(&path).unwrap();
+    let provider = db_provider(&db);
+    let chat = db
+        .prepare(
+            None,
+            provider,
+            Assistant::default(),
+            Turn::Send(vec![Part::Text("起点".into())]),
+        )
+        .unwrap()
+        .chat;
+    for seq in 2..=2_048 {
+        let text = format!(
+            "回复 {seq}\n\n{}",
+            "中文和 variable height.\n\n".repeat(seq % 9)
+        );
+        db.append_answer(&chat.id, vec![Part::Text(text)], Usage::default())
+            .unwrap();
+    }
+    with_desktop(cx, path, move |view, cx| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.open(Some(chat.id), None, window, cx))
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                assert_eq!(view.history.list.item_count(), PAGE);
+                view.history.list.set_follow_mode(FollowMode::Normal);
+                view.history.list.scroll_to(ListOffset {
+                    item_ix: 7,
+                    offset_in_item: px(12.),
+                });
+            })
+        });
+        cx.update(|window, cx| view.update(cx, |view, cx| view.page(false, window, cx)));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            assert_eq!(view.history.list.item_count(), 2 * PAGE);
+            let anchor = view.history.list.logical_scroll_top();
+            assert_eq!(anchor.item_ix, 7 + PAGE);
+            assert_eq!(anchor.offset_in_item, px(12.));
+            assert!(view.history.list.bounds_for_item(anchor.item_ix).is_some());
+        });
+    });
+}
+
+fn db_provider(db: &Store) -> Model {
+    let mut provider = Provider {
+        id: id(),
+        name: "Fixture".into(),
+        api: Api::Chat,
+        base_url: "http://127.0.0.1/v1".into(),
+        models: vec!["fixture".into()],
+        effort: String::new(),
+    };
+    db.save_provider(&mut provider).unwrap();
+    Model {
+        provider: provider.id,
+        name: "fixture".into(),
+    }
+}

@@ -1,9 +1,7 @@
 build*/
-node_modules/
+/target/
 dist/
 artifacts/
-CMakeUserPresets.json
-.qmlls.ini
 .vs/
 .idea/
 *.user
@@ -11,6 +9,9 @@ CMakeUserPresets.json
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 .DS_Store
 Thumbs.db
 desktop.ini

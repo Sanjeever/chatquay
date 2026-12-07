@@ -1,0 +1,602 @@
+use std::{io::Write, path::Path, time::Duration};
+
+use anyhow::{Context, Result, ensure};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use serde::{Serialize, de::DeserializeOwned};
+
+use crate::model::*;
+
+pub const PAGE: usize = 32;
+
+pub struct Store(Connection);
+
+pub struct Workspace {
+    pub chats: Vec<Chat>,
+    pub providers: Vec<Provider>,
+    pub assistants: Vec<Assistant>,
+    pub settings: Settings,
+}
+
+#[derive(Debug)]
+pub struct Hit {
+    pub chat: Id,
+    pub title: String,
+    pub seq: Option<i64>,
+    pub excerpt: String,
+}
+
+pub enum Turn {
+    Send(Vec<Part>),
+    Edit { seq: i64, parts: Vec<Part> },
+    Regenerate(i64),
+    Continue,
+}
+
+pub struct Prepared {
+    pub chat: Chat,
+    pub first_question: Option<(String, String)>,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        let mut db = Connection::open(path)?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
+        let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        ensure!(
+            version <= 1,
+            "Workspace was created by a newer ChatQuay version"
+        );
+        if version == 0 {
+            db.execute_batch("PRAGMA journal_mode=WAL;")?;
+            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let current: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+            if current == 0 {
+                tx.execute_batch(
+                    "CREATE TABLE chats (
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
+                    updated INTEGER NOT NULL, model TEXT NOT NULL, assistant TEXT NOT NULL
+                );
+                CREATE INDEX chat_order ON chats(pinned DESC,updated DESC,id DESC);
+                CREATE TABLE messages (
+                    chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                    seq INTEGER NOT NULL, role INTEGER NOT NULL CHECK (role IN (0,1)),
+                    parts TEXT NOT NULL, body TEXT NOT NULL, usage TEXT NOT NULL,
+                    PRIMARY KEY(chat,seq)
+                ) WITHOUT ROWID;
+                CREATE TABLE profiles (kind INTEGER NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
+                    PRIMARY KEY(kind,id)) WITHOUT ROWID;
+                CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id=1), data TEXT NOT NULL);
+                PRAGMA user_version=1;",
+                )?;
+            }
+            tx.commit()?;
+        }
+        Ok(Self(db))
+    }
+
+    pub fn workspace(&self) -> Result<Workspace> {
+        Ok(Workspace {
+            chats: self.chats(0)?,
+            providers: self.profiles(0)?,
+            assistants: self.profiles(1)?,
+            settings: self.settings()?,
+        })
+    }
+
+    pub fn chats(&self, offset: usize) -> Result<Vec<Chat>> {
+        let mut stmt = self.0.prepare_cached(
+            "SELECT id,title,pinned,model,assistant FROM chats ORDER BY pinned DESC,updated DESC,id DESC LIMIT 64 OFFSET ?1"
+        )?;
+        Ok(stmt
+            .query_map([offset], chat_row)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn chat(&self, id: &str) -> Result<Chat> {
+        chat_by_id(&self.0, id)
+    }
+
+    fn profiles<T: DeserializeOwned>(&self, kind: i64) -> Result<Vec<T>> {
+        let mut stmt = self.0.prepare_cached(
+            "SELECT data FROM profiles WHERE kind=?1 ORDER BY json_extract(data,'$.name') COLLATE NOCASE,id"
+        )?;
+        Ok(stmt
+            .query_map([kind], |row| decode(row, 0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn provider(&self, id: &str) -> Result<Provider> {
+        self.0
+            .query_row(
+                "SELECT data FROM profiles WHERE kind=0 AND id=?1",
+                [id],
+                |r| decode(r, 0),
+            )
+            .optional()?
+            .context("The selected provider was deleted")
+    }
+
+    pub fn save_provider(&self, provider: &mut Provider) -> Result<()> {
+        provider.name = provider.name.trim().to_owned();
+        ensure!(!provider.name.is_empty(), "Enter a provider name");
+        crate::protocol::endpoint(&provider.base_url, provider.api, false)?;
+        let mut seen = std::collections::HashSet::new();
+        provider.models = provider
+            .models
+            .iter()
+            .map(|m| m.trim())
+            .filter(|m| !m.is_empty() && seen.insert(*m))
+            .map(str::to_owned)
+            .collect();
+        ensure!(!provider.models.is_empty(), "Enter at least one model");
+        self.save_profile(0, &provider.id, provider)
+    }
+
+    pub fn save_assistant(&self, assistant: &Assistant) -> Result<()> {
+        ensure!(!assistant.name.trim().is_empty(), "Enter an assistant name");
+        ensure!(
+            assistant
+                .temperature
+                .is_none_or(|n| (0.0..=2.0).contains(&n))
+                && assistant.top_p.is_none_or(|n| (0.0..=1.0).contains(&n))
+                && assistant.max_output != Some(0)
+                && assistant.context_limit != Some(0),
+            "Invalid sampling or token limit"
+        );
+        self.save_profile(1, &assistant.id, assistant)
+    }
+
+    fn save_profile(&self, kind: i64, id: &str, value: &impl Serialize) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO profiles VALUES(?1,?2,?3)
+            ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data",
+            params![kind, id, serde_json::to_string(value)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_profile(&self, provider: bool, id: &str) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM profiles WHERE kind=?1 AND id=?2",
+            params![i64::from(!provider), id],
+        )?;
+        Ok(())
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        read_settings(&self.0)
+    }
+
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        save_settings(&self.0, settings)
+    }
+
+    pub fn rename(&self, id: &str, title: &str) -> Result<()> {
+        ensure!(!title.trim().is_empty(), "Enter a conversation title");
+        self.0.execute(
+            "UPDATE chats SET title=?2,updated=?3 WHERE id=?1",
+            params![id, title.trim(), now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn apply_title(
+        &self,
+        id: &str,
+        previous: &str,
+        question: &str,
+        title: &str,
+    ) -> Result<bool> {
+        Ok(self.0.execute(
+            "UPDATE chats SET title=?4 WHERE id=?1 AND title=?2
+            AND (SELECT body FROM messages WHERE chat=?1 ORDER BY seq LIMIT 1)=?3",
+            params![id, previous, question, title],
+        )? == 1)
+    }
+
+    pub fn pin(&self, id: &str, pinned: bool) -> Result<()> {
+        self.0.execute(
+            "UPDATE chats SET pinned=?2 WHERE id=?1",
+            params![id, pinned],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> Result<()> {
+        self.0.execute("DELETE FROM chats WHERE id=?1", [id])?;
+        Ok(())
+    }
+
+    pub fn truncate_after(&self, id: &str, seq: i64) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM messages WHERE chat=?1 AND seq>?2",
+            params![id, seq],
+        )?;
+        Ok(())
+    }
+
+    pub fn fork(
+        &mut self,
+        source: &str,
+        through: i64,
+        model: Option<Model>,
+        title: &str,
+    ) -> Result<Chat> {
+        let tx = self.0.transaction()?;
+        let original = chat_by_id(&tx, source)?;
+        let chat = Chat {
+            id: id(),
+            title: title.into(),
+            pinned: false,
+            model: model.unwrap_or(original.model),
+            assistant: original.assistant,
+        };
+        insert_chat(&tx, &chat)?;
+        tx.execute(
+            "INSERT INTO messages SELECT ?2,seq,role,parts,body,usage FROM messages
+            WHERE chat=?1 AND seq<=?3",
+            params![source, chat.id, through],
+        )?;
+        tx.commit()?;
+        Ok(chat)
+    }
+
+    pub fn prepare(
+        &mut self,
+        chat: Option<&str>,
+        model: Model,
+        assistant: Assistant,
+        turn: Turn,
+    ) -> Result<Prepared> {
+        let tx = self.0.transaction()?;
+        let mut settings = read_settings(&tx)?;
+        let mut chat = if let Some(id) = chat {
+            chat_by_id(&tx, id)?
+        } else {
+            ensure!(!model.name.trim().is_empty(), "Choose a model");
+            let chat = Chat {
+                id: id(),
+                title: String::new(),
+                pinned: false,
+                model,
+                assistant,
+            };
+            settings.last_model = Some(chat.model.clone());
+            settings.last_assistant = Some(chat.assistant.id.clone()).filter(|id| !id.is_empty());
+            save_settings(&tx, &settings)?;
+            insert_chat(&tx, &chat)?;
+            chat
+        };
+        ensure!(
+            tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM profiles WHERE kind=0 AND id=?1)",
+                [&chat.model.provider],
+                |r| r.get::<_, bool>(0)
+            )?,
+            "Choose an available provider"
+        );
+        let parts = match turn {
+            Turn::Send(parts) => {
+                ensure!(!parts.is_empty(), "Write a message or attach a file");
+                parts
+            }
+            Turn::Edit { seq, mut parts } => {
+                let previous = message_at(&tx, &chat.id, seq)?;
+                ensure!(previous.role == Role::User, "Choose a user message");
+                parts.extend(previous.parts.into_iter().filter(|p| p.name().is_some()));
+                ensure!(!parts.is_empty(), "Write a message or attach a file");
+                replace_suffix(&tx, &chat.id, seq)?;
+                parts
+            }
+            Turn::Regenerate(seq) => {
+                ensure!(
+                    message_at(&tx, &chat.id, seq)?.role == Role::Assistant,
+                    "Choose an assistant reply"
+                );
+                replace_suffix(&tx, &chat.id, seq)?;
+                Vec::new()
+            }
+            Turn::Continue => {
+                let role: Option<u8> = tx
+                    .query_row(
+                        "SELECT role FROM messages WHERE chat=?1 ORDER BY seq DESC LIMIT 1",
+                        [&chat.id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                ensure!(
+                    role == Some(0),
+                    "The conversation must end with a user message"
+                );
+                Vec::new()
+            }
+        };
+        let first_question = if parts.is_empty() {
+            None
+        } else {
+            let message = append(&tx, &chat.id, Role::User, parts, Usage::default())?;
+            if chat.title.is_empty() {
+                let body = search_body(&message.parts);
+                let question = body.split_whitespace().collect::<Vec<_>>().join(" ");
+                chat.title = if question.is_empty() {
+                    if settings.chinese {
+                        "图片对话".into()
+                    } else {
+                        "Image conversation".into()
+                    }
+                } else {
+                    question.chars().take(60).collect()
+                };
+                tx.execute(
+                    "UPDATE chats SET title=?2 WHERE id=?1",
+                    params![chat.id, chat.title],
+                )?;
+                Some((chat.title.clone(), body))
+            } else {
+                None
+            }
+        };
+        tx.execute(
+            "UPDATE chats SET updated=?2 WHERE id=?1",
+            params![chat.id, now()],
+        )?;
+        tx.commit()?;
+        Ok(Prepared {
+            chat,
+            first_question,
+        })
+    }
+
+    pub fn append_answer(&self, id: &str, parts: Vec<Part>, usage: Usage) -> Result<Message> {
+        append(&self.0, id, Role::Assistant, parts, usage)
+    }
+
+    pub fn page(
+        &self,
+        chat: &str,
+        boundary: i64,
+        newer: bool,
+        limit: usize,
+    ) -> Result<Vec<Message>> {
+        let sql = if newer {
+            "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq>?2 ORDER BY seq LIMIT ?3"
+        } else {
+            "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq<?2 ORDER BY seq DESC LIMIT ?3"
+        };
+        let mut stmt = self.0.prepare_cached(sql)?;
+        let mut messages: Vec<_> = stmt
+            .query_map(params![chat, boundary, limit], message_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        if !newer {
+            messages.reverse();
+        }
+        Ok(messages)
+    }
+
+    pub fn search(&self, term: &str, offset: usize) -> Result<Vec<Hit>> {
+        let term = term.trim();
+        if term.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.0.prepare_cached(
+            "SELECT id,title,seq,excerpt FROM (
+                SELECT id,title,NULL AS seq,'' AS excerpt,pinned,updated FROM chats WHERE instr(lower(title),lower(?1))>0
+                UNION ALL
+                SELECT c.id,c.title,m.seq,substr(m.body,max(1,instr(lower(m.body),lower(?1))-32),120),c.pinned,c.updated
+                FROM messages m JOIN chats c ON c.id=m.chat WHERE instr(lower(m.body),lower(?1))>0
+            ) ORDER BY pinned DESC,updated DESC,id DESC,seq DESC LIMIT 64 OFFSET ?2"
+        )?;
+        Ok(stmt
+            .query_map(params![term, offset], |r| {
+                Ok(Hit {
+                    chat: r.get(0)?,
+                    title: r.get(1)?,
+                    seq: r.get(2)?,
+                    excerpt: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn export(&self, chat: &str, mut out: impl Write) -> Result<()> {
+        let title = self.chat(chat)?.title;
+        writeln!(out, "# {title}\n")?;
+        let mut after = 0;
+        let mut image_id = 0;
+        let mut images = tempfile_spool::Spool::new();
+        loop {
+            let rows = self.page(chat, after, true, PAGE)?;
+            if rows.is_empty() {
+                break;
+            }
+            for row in rows {
+                after = row.seq;
+                let role = if row.role == Role::User {
+                    "User"
+                } else {
+                    "Assistant"
+                };
+                writeln!(out, "## {role}\n")?;
+                for part in row.parts {
+                    match part {
+                        Part::Text(text) => writeln!(out, "{text}\n")?,
+                        Part::Document { name, text } => {
+                            let fence = "`".repeat(
+                                text.split(|c| c != '`')
+                                    .map(str::len)
+                                    .max()
+                                    .unwrap_or(0)
+                                    .saturating_add(1)
+                                    .max(3),
+                            );
+                            writeln!(out, "**{name}**\n\n{fence}text\n{text}\n{fence}\n")?;
+                        }
+                        Part::Image { name, mime, data } => {
+                            image_id += 1;
+                            let name = name.replace(['[', ']', '\r', '\n'], " ");
+                            writeln!(out, "![{name}][chatquay-image-{image_id}]\n")?;
+                            writeln!(
+                                images,
+                                "[chatquay-image-{image_id}]: data:{mime};base64,{data}"
+                            )?;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        images.copy_to(out)?;
+        Ok(())
+    }
+}
+
+fn decode<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
+    serde_json::from_str(row.get_ref(index)?.as_str()?).map_err(|err| {
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(err))
+    })
+}
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+fn read_settings(db: &Connection) -> Result<Settings> {
+    Ok(db
+        .query_row("SELECT data FROM settings WHERE id=1", [], |r| decode(r, 0))
+        .optional()?
+        .unwrap_or_default())
+}
+
+fn save_settings(db: &Connection, settings: &Settings) -> Result<()> {
+    db.execute(
+        "INSERT INTO settings VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        [serde_json::to_string(settings)?],
+    )?;
+    Ok(())
+}
+
+fn chat_row(row: &Row<'_>) -> rusqlite::Result<Chat> {
+    Ok(Chat {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        pinned: row.get(2)?,
+        model: decode(row, 3)?,
+        assistant: decode(row, 4)?,
+    })
+}
+
+fn chat_by_id(db: &Connection, id: &str) -> Result<Chat> {
+    db.query_row(
+        "SELECT id,title,pinned,model,assistant FROM chats WHERE id=?1",
+        [id],
+        chat_row,
+    )
+    .optional()?
+    .context("Conversation no longer exists")
+}
+
+fn insert_chat(db: &Connection, chat: &Chat) -> Result<()> {
+    db.execute(
+        "INSERT INTO chats(id,title,updated,model,assistant) VALUES(?1,?2,?3,?4,?5)",
+        params![
+            chat.id,
+            chat.title,
+            now(),
+            serde_json::to_string(&chat.model)?,
+            serde_json::to_string(&chat.assistant)?
+        ],
+    )?;
+    Ok(())
+}
+
+fn replace_suffix(db: &Transaction<'_>, chat: &str, seq: i64) -> Result<()> {
+    db.execute(
+        "DELETE FROM messages WHERE chat=?1 AND seq>=?2",
+        params![chat, seq],
+    )?;
+    Ok(())
+}
+
+fn message_at(db: &Connection, chat: &str, seq: i64) -> Result<Message> {
+    db.query_row(
+        "SELECT seq,role,parts,usage FROM messages WHERE chat=?1 AND seq=?2",
+        params![chat, seq],
+        message_row,
+    )
+    .optional()?
+    .context("Message no longer exists")
+}
+
+fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
+    Ok(Message {
+        seq: row.get(0)?,
+        role: if row.get::<_, u8>(1)? == 0 {
+            Role::User
+        } else {
+            Role::Assistant
+        },
+        parts: decode(row, 2)?,
+        usage: decode(row, 3)?,
+    })
+}
+
+fn search_body(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::Text(text) => Some(text.as_str()),
+            Part::Document { text, .. } => Some(text.as_str()),
+            Part::Image { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn append(
+    db: &Connection,
+    chat: &str,
+    role: Role,
+    parts: Vec<Part>,
+    usage: Usage,
+) -> Result<Message> {
+    let seq = db.query_row(
+        "INSERT INTO messages SELECT ?1,coalesce(max(seq),0)+1,?2,?3,?4,?5 FROM messages WHERE chat=?1 RETURNING seq",
+        params![chat,u8::from(role == Role::Assistant),serde_json::to_string(&parts)?,
+            search_body(&parts),serde_json::to_string(&usage)?],
+        |row| row.get(0)
+    )?;
+    Ok(Message {
+        seq,
+        role,
+        parts,
+        usage,
+    })
+}
+
+mod tempfile_spool {
+    use std::io::{self, Seek, Write};
+
+    pub struct Spool(tempfile::SpooledTempFile);
+
+    impl Spool {
+        pub fn new() -> Self {
+            Self(tempfile::spooled_tempfile(256 * 1024))
+        }
+        pub fn copy_to(mut self, mut out: impl Write) -> io::Result<()> {
+            self.0.rewind()?;
+            io::copy(&mut self.0, &mut out)?;
+            Ok(())
+        }
+    }
+
+    impl Write for Spool {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.write(bytes)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+}
