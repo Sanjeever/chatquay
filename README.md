@@ -11,10 +11,10 @@ The repository pins Go 1.27.3 and MyGo v1.0.0-beta.6. Run `go tool mygo dev` on 
 ## Chat
 
 1. Open **Settings → Providers** and add an OpenAI-compatible Chat Completions, Responses or Anthropic Messages endpoint. Enter model IDs or choose **Discover models**. An API key is optional for providers that allow unauthenticated access.
-2. Choose a model in the composer. Enter any model ID for the selected provider to use a model outside the saved list. **Settings → Assistants** saves reusable instructions, a preferred model and generation parameters.
+2. Open the model picker in the bottom-right of the composer and select a model, or choose **Enter model ID** to use a model outside the saved list. **Settings → Assistants** saves reusable instructions, a preferred model and generation parameters.
 3. Type a message and press ⌘Enter on macOS or Ctrl+Enter on Windows. The composer accepts UTF-8 text files and PNG, JPEG, WebP or GIF attachments. **Stop** saves the received reply. Separate conversations can generate concurrently.
 
-Replies support selectable Markdown, code blocks, tables, formulas and Mermaid. Expand reasoning during generation or open **Details** to see the model, token usage and tool results. The message menu supports editing, retrying with a different model, choosing a reply version and branching. The conversation menu offers Markdown export and context summaries.
+Replies support selectable Markdown, code blocks, tables, formulas and Mermaid. Expand **Reasoning** during generation or use the info icon next to the reply model to open its model, token usage and tool results in the side panel. Use the circular-arrow button to regenerate. The message menu supports editing, retrying with a different model, choosing a reply version and branching. The conversation menu offers Markdown export and context summaries.
 
 Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat** opens on the pointer’s display with the same conversation, draft, model and progress as the main window. The default system shortcut is ⌘⇧Space on macOS and Ctrl+Shift+Space on Windows. Change or disable it in **Settings → Preferences**, alongside language, theme and the send key.
 

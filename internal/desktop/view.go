@@ -105,7 +105,8 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12, 16), s.Gap(2)).Children(func() {
 			navButton(a.words("New chat", "新对话"), editIcon, "").OnClick(run(func() { a.newChat("", workspace.Assistant{}) }))
-			navButton(a.words("Search", "搜索"), searchIcon, ui.ShortcutText(ui.Cmd, ui.KeyK)).OnClick(run(search))
+			navButton(a.words("Search", "搜索"), searchIcon, ui.ShortcutText(ui.Cmd, ui.KeyK)).
+				KeyShortcuts(ui.Cmd, ui.KeyK).OnClick(run(search))
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Gap(2)).Children(func() {
@@ -205,6 +206,16 @@ func (a *app) chatTitle(title string) string {
 }
 
 func (a *app) chatView(compact bool, railVisible func() bool, openRail, search func()) {
+	c := ui.Current()
+	details := ui.NewSignal(false)
+	reply := ui.NewSignal[*messageRow](nil)
+	var detailsTrigger ui.Element
+	ui.Watch(a.active.Get, func(_, _ *conversation) { reply.Set(nil) })
+	closeDetails := func() {
+		details.Set(false)
+		reply.Set(nil)
+		detailsTrigger.Focus()
+	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 		bar := s.Of(s.Height(44), s.Width(s.Fill), s.Padding(0, 12), s.Align(s.Center), s.Gap(4))
 		if !compact {
@@ -235,6 +246,16 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 				})
 				iconButton(a.words("Quick Chat", "快捷聊天"), quickIcon).OnClick(a.toggleCompanion)
 			}
+			detailsTrigger = iconButton(a.words("Conversation details", "对话详情"), inspectorIcon).Selected(details).
+				Style(s.When(details, s.Background(selected), s.TextColor(focus))).OnClick(func() {
+				if details.Peek() && reply.Peek() == nil {
+					closeDetails()
+				} else {
+					reply.Set(nil)
+					details.Set(true)
+				}
+			})
+			ui.Box().Style(s.Width(1), s.Height(16), s.NoShrink(true), s.Background(line), s.Margin(0, 2))
 			iconButton(a.words("Conversation actions", "对话操作"), moreIcon).PopoverMenuButton(func(menu *ui.Menu) {
 				if current := a.active.Peek(); current != nil {
 					a.chatMenu(menu, current, compact)
@@ -243,13 +264,32 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 				menu.Item(a.words("Quit ChatQuay", "退出 ChatQuay")).OnClick(func() { mygo.App.Quit() })
 			}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}, Panel: popupPanel})
 		})
-		ui.Dynamic(func() {
-			current := a.active.Get()
-			if current == nil {
-				return
-			}
-			a.transcript(current, compact)
-			a.composer(current, compact)
+		ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Position(s.Relative)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+				ui.Dynamic(func() {
+					if current := a.active.Get(); current != nil {
+						a.transcript(current, compact, func(row *messageRow) {
+							if details.Peek() && reply.Peek() == row {
+								details.Set(false)
+								reply.Set(nil)
+							} else {
+								reply.Set(row)
+								details.Set(true)
+							}
+						})
+						a.composer(current, compact)
+					}
+				})
+			})
+			ui.Show(details, func() {
+				ui.Dynamic(func() {
+					if current := a.active.Get(); current != nil {
+						a.conversationDetails(current, reply, closeDetails, func() bool {
+							return compact || c.Size().Get().Width < 1088
+						})
+					}
+				})
+			})
 		})
 	})
 }

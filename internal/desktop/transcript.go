@@ -2,9 +2,7 @@ package desktop
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Sanjeever/chatquay/internal/workspace"
@@ -12,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) transcript(current *conversation, compact bool) {
+func (a *app) transcript(current *conversation, compact bool, showDetails func(*messageRow)) {
 	c := ui.Current()
 	visibleRows := make(map[int64]ui.Element)
 	var list *ui.ListElement[*messageRow, int64]
@@ -28,7 +26,7 @@ func (a *app) transcript(current *conversation, compact bool) {
 		list = ui.List(current.rows, func(row *messageRow) int64 { return row.id }, func(row *messageRow, r ui.ListRow) {
 			visibleRows[row.id] = r.Element()
 			ui.OnCleanup(func() { delete(visibleRows, row.id) })
-			a.messageView(current, row, compact)
+			a.messageView(current, row, compact, showDetails)
 		}).FollowEnd().EstimatedRowHeight(112).Overscan(2)
 		list.Label(a.words("Messages", "消息记录")).Hidden(empty).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		ui.Row().Style(contentWidth, s.Justify(s.Center), s.Gap(8)).Children(func() {
@@ -114,20 +112,22 @@ func (a *app) transcript(current *conversation, compact bool) {
 	})
 }
 
-func (a *app) messageView(current *conversation, row *messageRow, compact bool) {
+func (a *app) messageView(current *conversation, row *messageRow, compact bool, showDetails func(*messageRow)) {
 	c := ui.Current()
 	message := row.message.Peek()
 	user := message.Role == workspace.User
-	pad := float32(20)
+	gutter, top := float32(32), float32(12)
 	if compact {
-		pad = 14
+		gutter = 16
+	} else if message.Position == 1 {
+		top = 42
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(10, pad)).Children(func() {
-		panel := ui.Column().Group().Style(contentWidth, s.Gap(6))
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(top, gutter, 12)).Children(func() {
+		panel := ui.Column().Group().Style(contentWidth, s.Gap(4))
 		panel.Children(func() {
 			if user {
-				ui.Column().Style(s.AlignSelf(s.End), s.MaxWidth(s.Percent(84)), s.Background(selected),
-					s.Radius(13), s.Padding(10, 14), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.AlignSelf(s.End), s.MaxWidth(s.Percent(80)), s.Background(surface),
+					s.Radius(14), s.Padding(12, 16), s.Gap(8)).Children(func() {
 					ui.Show(func() bool { return row.message.Get().Text != "" }, func() {
 						ui.Column().Selectable().Children(func() {
 							ui.Text(func() string { return row.message.Get().Text }).Style(s.FontSize(16), s.LineHeight(1.6))
@@ -136,6 +136,17 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool) 
 					a.messageAttachments(row)
 				})
 			} else {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 6)).Children(func() {
+					brandMark(28, surface, ink)
+					ui.Text(func() string {
+						if model := row.message.Get().Model; model != "" {
+							return model
+						}
+						return "ChatQuay"
+					}).Style(s.FontWeight(s.Semibold), s.MaxWidth(s.Percent(72)), s.NoWrap(true)).TooltipTruncated()
+					iconButton(a.words("Reply details", "回复详情"), infoIcon).
+						Style(s.Width(30), s.Height(30), s.MinHeight(30)).OnClick(func() { showDetails(row) })
+				})
 				a.response(c, row)
 			}
 			a.messageActions(c, current, row, user)
@@ -145,16 +156,9 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool) 
 
 func (a *app) response(c *ui.Context, row *messageRow) {
 	ui.Show(func() bool { return row.message.Get().Reasoning != "" }, func() {
-		expanded := ui.NewSignal(false)
-		ui.Button(func() string {
-			if expanded.Get() {
-				return a.words("Hide reasoning", "收起推理")
-			}
-			return a.words("Show reasoning", "显示推理")
-		}).Style(quiet, s.AlignSelf(s.Start)).OnClick(func() { expanded.Set(!expanded.Peek()) })
-		ui.Show(expanded, func() {
+		ui.Collapsible(a.words("Reasoning", "推理"), ui.NewSignal(false), func() {
 			ui.Column().Selectable().Children(func() {
-				ui.Text(func() string { return row.message.Get().Reasoning }).Style(s.TextColor(muted), s.Padding(4, 10))
+				ui.Text(func() string { return row.message.Get().Reasoning }).Style(s.TextColor(muted), s.LineHeight(1.6))
 			})
 		})
 	})
@@ -162,7 +166,7 @@ func (a *app) response(c *ui.Context, row *messageRow) {
 		m := row.message.Get()
 		return m.Text == "" && m.Status == workspace.Generating
 	}, func() {
-		ui.Text(a.words("Generating…", "正在生成…")).Style(s.TextColor(muted))
+		ui.Text(a.replyStatus(workspace.Generating)).Style(s.TextColor(muted))
 	})
 	richMarkdown(c, func() string { return row.message.Get().Text }, func() bool {
 		return row.message.Get().Status != workspace.Generating
@@ -171,43 +175,65 @@ func (a *app) response(c *ui.Context, row *messageRow) {
 		status := row.message.Get().Status
 		return status == workspace.Failed || status == workspace.Stopped || status == workspace.Interrupted
 	}, func() {
-		ui.Text(func() string {
-			switch row.message.Get().Status {
-			case workspace.Stopped:
-				return a.words("Stopped", "已停止")
-			case workspace.Interrupted:
-				return a.words("Interrupted", "生成中断")
-			default:
-				return a.words("Generation failed", "生成失败")
-			}
-		}).Style(s.TextColor(muted), s.FontSize(12))
+		ui.Text(func() string { return a.replyStatus(row.message.Get().Status) }).
+			Style(s.TextColor(muted), s.FontSize(12))
 	})
 }
 
 func (a *app) messageActions(c *ui.Context, current *conversation, row *messageRow, user bool) {
-	detail := ui.NewSignal(false)
-	ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Justify(s.Start),
-		s.When(user, s.Justify(s.End)), s.Opacity(0), s.GroupHover(s.Opacity(1)),
-		s.GroupFocusWithin(s.Opacity(1)), s.When(detail, s.Opacity(1))).Children(func() {
-		ui.Button(a.words("Copy", "复制")).Style(quiet).OnClick(func() { c.WriteClipboard(row.message.Peek().Text) })
-		if !user {
-			ui.Button(a.words("Details", "详情")).Style(quiet).OnClick(func() { detail.Set(true) })
+	copied := ui.NewSignal(false)
+	live := true
+	var resetCopy func()
+	ui.OnCleanup(func() {
+		live = false
+		if resetCopy != nil {
+			resetCopy()
 		}
-		ui.MenuButton("⋯", func(menu *ui.Menu) { a.messageMenu(menu, current, row, user) }).
-			Label(a.words("Message actions", "消息操作")).Style(quiet)
 	})
-	ui.Dialog(detail, func(panel ui.Element) {
-		panel.Label(a.words("Reply details", "回复详情")).Style(s.Width(440))
-		message := row.message.Peek()
-		ui.Text(a.words("Reply details", "回复详情")).Style(s.FontWeight(s.Semibold), s.FontSize(17))
-		ui.Text(strings.Trim(strings.Join([]string{message.Provider, message.Model}, " · "), " ·"))
-		ui.Text(fmt.Sprintf(a.words("%d input · %d output · %d total tokens", "输入 %d · 输出 %d · 共 %d 个令牌"),
-			message.Usage.Input, message.Usage.Output, message.Usage.Total)).Style(s.TextColor(muted))
-		for _, call := range message.ToolCalls {
-			ui.Text(call.Name).Style(s.FontWeight(s.Semibold))
-			ui.Text(call.Output).Style(s.MaxHeight(90))
+	ui.Row().Style(s.Width(s.Fill), s.Gap(2), s.Justify(s.Start), s.Align(s.Center),
+		s.When(user, s.Justify(s.End), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))).Children(func() {
+		buttonSize := s.Of(s.Width(32), s.Height(32), s.MinHeight(32))
+		label := func() string {
+			if copied.Get() {
+				return a.words("Copied", "已复制")
+			}
+			return a.words("Copy message", "复制消息")
 		}
-		ui.Button(a.words("Close", "关闭")).OnClick(func() { detail.Set(false) })
+		ui.ButtonBase().Style(quiet, buttonSize, s.TextColor(muted)).Label(label).Tooltip(label).
+			Disabled(func() bool { return row.message.Get().Text == "" }).OnClick(func() {
+			c.WriteClipboardThen(row.message.Peek().Text, func(err error) {
+				if !live {
+					return
+				}
+				if err != nil {
+					current.notice.Set(a.words("Could not copy message", "无法复制消息"))
+					return
+				}
+				if resetCopy != nil {
+					resetCopy()
+				}
+				copied.Set(true)
+				resetCopy = c.After(1400*time.Millisecond, func() { copied.Set(false); resetCopy = nil })
+			})
+		}).Children(func() {
+			ui.Icon(func() *ui.SVG {
+				if copied.Get() {
+					return checkIcon
+				}
+				return copyIcon
+			}).Style(s.Width(16), s.Height(16))
+		})
+		if !user {
+			iconButton(a.words("Regenerate reply", "重新生成"), retryIcon).Style(buttonSize).
+				Disabled(func() bool { return current.busy.Get() || current.savingModel.Get() > 0 }).
+				OnClick(func() { a.retryReply(current, row.message.Peek(), current.chat.Peek().Model) })
+		}
+		options := ui.PopoverMenuButtonOptions{Panel: popupPanel}
+		if user {
+			options.Placement.Align = s.End
+		}
+		iconButton(a.words("Message actions", "消息操作"), moreIcon).Style(buttonSize).
+			PopoverMenuButton(func(menu *ui.Menu) { a.messageMenu(menu, current, row, user) }, options)
 	})
 }
 

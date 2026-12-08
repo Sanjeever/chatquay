@@ -158,6 +158,23 @@ func TestComposerModelPicker(t *testing.T) {
 	tester.Type("custom/model")
 	tester.Key(0, ui.KeyEnter)
 	verifyChoice("custom/model")
+	current.rows.Set([]*messageRow{newRow(workspace.Message{
+		ID: 1, Position: 1, Role: workspace.AssistantRole, Text: "A completed reply.",
+		Model: "first-model", Status: workspace.Complete, Usage: workspace.Usage{Input: 12, Output: 9, Total: 21},
+	})})
+	tester.Frame()
+	click("Reply details")
+	if _, ok := tester.Find("Total tokens"); !ok {
+		t.Fatal("reply details did not show token usage")
+	}
+	tester.Resize(740, 540)
+	if close, ok := tester.Find("Close details"); !ok || close.X+close.W < 700 {
+		t.Fatalf("reply details did not dock on the right in a narrow window: %+v", close)
+	}
+	click("Close details")
+	if !tester.Focused("Conversation details") {
+		t.Fatal("closing the reply inspector did not restore toolbar focus")
+	}
 	if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
 		t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
 	}
@@ -176,7 +193,7 @@ func BenchmarkTranscriptStream(b *testing.B) {
 	messages[len(messages)-1].Text = seed
 	messages[len(messages)-1].Status = workspace.Generating
 	current := newConversation(workspace.Chat{}, workspace.Draft{}, messages, workspace.Anchor{})
-	tester := ui.NewTester(func() { a.transcript(current, true) }, 580, 420)
+	tester := ui.NewTester(func() { a.transcript(current, true, func(*messageRow) {}) }, 580, 420)
 	defer tester.Close()
 	latest := current.rows.Peek()[len(messages)-1]
 	text := seed

@@ -1,0 +1,114 @@
+package desktop
+
+import (
+	"fmt"
+
+	"github.com/Sanjeever/chatquay/internal/workspace"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *app) conversationDetails(current *conversation, reply *ui.Signal[*messageRow], close func(), overlay func() bool) {
+	latest := ui.NewMemo(func() *messageRow {
+		rows := current.rows.Get()
+		for i := len(rows) - 1; i >= 0; i-- {
+			if rows[i].message.Peek().Role == workspace.AssistantRole {
+				return rows[i]
+			}
+		}
+		return nil
+	})
+	activeReply := ui.NewMemo(func() *messageRow {
+		if row := reply.Get(); row != nil {
+			return row
+		}
+		return latest.Get()
+	})
+	title := func() string {
+		if reply.Get() != nil {
+			return a.words("Reply details", "回复详情")
+		}
+		return a.words("Conversation details", "对话详情")
+	}
+	ui.Column().Label(title).Style(s.Width(270), s.Height(s.Fill), s.NoShrink(true), s.Background(sidebar),
+		s.BorderWidth(0, 0, 0, 1), s.BorderColor(line),
+		s.When(overlay, s.Position(s.Absolute), s.Top(0), s.Right(0), s.ZIndex(2))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, 12, 8, 16), s.Gap(4)).Children(func() {
+			ui.Text(title).Role(ui.RoleHeading).Level(2).Style(s.Grow(1), s.FontWeight(s.Semibold))
+			iconButton(a.words("Close details", "关闭详情"), closeIcon).OnClick(close)
+		})
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(4, 16, 16), s.Gap(10)).Children(func() {
+				ui.Show(func() bool { return reply.Get() == nil }, func() {
+					detailLine(a.words("Model", "模型"), func() string { return current.chat.Get().Model.ID })
+					detailLine(a.words("Loaded messages", "已加载消息"), func() string {
+						return fmt.Sprintf("%d", len(current.rows.Get()))
+					})
+				})
+				ui.Dynamic(func() {
+					if row := activeReply.Get(); row != nil {
+						a.replyDetails(row)
+					}
+				})
+			})
+		})
+	})
+}
+
+func detailLine(label string, value func() string) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(8)).Children(func() {
+		ui.Text(label).Style(s.TextColor(muted), s.FontSize(13), s.NoShrink(true))
+		ui.Text(func() string {
+			if text := value(); text != "" {
+				return text
+			}
+			return "—"
+		}).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextAlign(s.End))
+	})
+}
+
+func (a *app) replyDetails(row *messageRow) {
+	ui.Show(func() bool { return row.message.Get().Model != "" }, func() {
+		detailLine(a.words("Reply model", "回复模型"), func() string { return row.message.Get().Model })
+	})
+	ui.Show(func() bool { return row.message.Get().Provider != "" }, func() {
+		detailLine(a.words("Provider", "服务商"), func() string { return row.message.Get().Provider })
+	})
+	detailLine(a.words("Status", "状态"), func() string { return a.replyStatus(row.message.Get().Status) })
+	ui.Show(func() bool { return row.message.Get().Usage != (workspace.Usage{}) }, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(line))
+		detailLine(a.words("Input tokens", "输入令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Input) })
+		detailLine(a.words("Output tokens", "输出令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Output) })
+		detailLine(a.words("Total tokens", "总令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Total) })
+	})
+	ui.Show(func() bool { return row.message.Get().Effort != "" }, func() {
+		detailLine(a.words("Reasoning effort", "推理强度"), func() string { return row.message.Get().Effort })
+	})
+	calls := ui.NewMemoFunc(func() []workspace.ToolCall { return row.message.Get().ToolCalls }, nil)
+	ui.Show(func() bool { return len(calls.Get()) > 0 }, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(line))
+		ui.Text(a.words("Tool results", "工具结果")).Role(ui.RoleHeading).Level(3).Style(s.FontWeight(s.Semibold))
+		ui.For(calls, func(call workspace.ToolCall) string { return call.ID }, func(call workspace.ToolCall) {
+			ui.Collapsible(call.Name, ui.NewSignal(false), func() {
+				ui.Column().Selectable().Children(func() {
+					ui.Text(call.Output).Style(s.FontSize(13), s.TextColor(muted))
+				})
+			})
+		})
+	})
+}
+
+func (a *app) replyStatus(status workspace.Status) string {
+	switch status {
+	case workspace.Generating:
+		return a.words("Generating…", "正在生成…")
+	case workspace.Stopped:
+		return a.words("Stopped", "已停止")
+	case workspace.Interrupted:
+		return a.words("Interrupted", "生成中断")
+	case workspace.Failed:
+		return a.words("Generation failed", "生成失败")
+	default:
+		return a.words("Completed", "已完成")
+	}
+}

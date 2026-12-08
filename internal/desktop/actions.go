@@ -119,13 +119,11 @@ func (a *app) messageMenu(menu *ui.Menu, current *conversation, row *messageRow,
 		})
 	} else {
 		menu.Item(a.words("Retry", "重试")).OnClick(func() {
-			cutoff := message.Position - 1
-			a.generate(current, chat.Model, nil, &cutoff)
+			a.retryReply(current, message, current.chat.Peek().Model)
 		})
 		menu.Item(a.words("Retry with model…", "换模型重试…")).OnClick(func() {
 			a.modelChoice.Set(&modelSelection{initial: chat.Model, choose: func(model workspace.Model) {
-				cutoff := message.Position - 1
-				a.generate(current, model, nil, &cutoff)
+				a.retryReply(current, message, model)
 			}})
 		})
 		menu.Item(a.words("Reply versions…", "回复版本…")).OnClick(func() { a.replyVersions(current, message) })
@@ -143,6 +141,13 @@ func (a *app) messageMenu(menu *ui.Menu, current *conversation, row *messageRow,
 			a.selectChat(branched, workspace.Anchor{})
 		})
 	})
+}
+
+func (a *app) retryReply(current *conversation, message workspace.Message, model workspace.Model) {
+	if current.savingModel.Peek() == 0 {
+		cutoff := message.Position - 1
+		a.generate(current, model, nil, &cutoff)
+	}
 }
 
 type textEdit struct {
