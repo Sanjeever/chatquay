@@ -67,6 +67,7 @@ type conversation struct {
 	rows        *ui.Signal[[]*messageRow]
 	busy        *ui.Signal[bool]
 	preparing   *ui.Signal[bool]
+	savingModel *ui.Signal[int]
 	paging      *ui.Signal[bool]
 	summarizing *ui.Signal[bool]
 	more        *ui.Signal[bool]
@@ -97,7 +98,8 @@ func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.M
 	return &conversation{
 		id: c.ID, chat: ui.NewSignalFunc(c, nil), draft: ui.NewSignal(d.Text), attachments: ui.NewSignalFunc(d.Attachments, nil),
 		rows: ui.NewSignalFunc(rows, nil), busy: ui.NewSignal(false), preparing: ui.NewSignal(false),
-		paging: ui.NewSignal(false), more: ui.NewSignal(len(rows) > 0 && messages[0].Position > 1), newer: ui.NewSignal(false),
+		savingModel: ui.NewSignal(0),
+		paging:      ui.NewSignal(false), more: ui.NewSignal(len(rows) > 0 && messages[0].Position > 1), newer: ui.NewSignal(false),
 		summarizing: ui.NewSignal(false),
 		notice:      ui.NewSignal(""), jump: ui.NewSignal(workspace.Anchor{}), anchor: anchor,
 	}

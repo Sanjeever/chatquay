@@ -10,7 +10,6 @@ import (
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/command"
 )
 
 type paletteItem struct {
@@ -167,70 +166,4 @@ func (a *app) searchDialog(compact bool) func() {
 		list.Style(s.Height(height))
 	})
 	return func() { open.Set(true) }
-}
-
-func (a *app) modelDialog(open *ui.Signal[bool], modelValue func() workspace.Model, choose func(workspace.Model)) {
-	palette := command.NewState()
-	palette.Label = a.words("Find a model", "查找模型")
-	models := func() []command.Item {
-		var items []command.Item
-		for _, cfg := range a.providers.Get() {
-			for i, name := range cfg.Models {
-				items = append(items, command.Item{ID: fmt.Sprintf("%s/%d", cfg.ID, i), Title: name, Detail: cfg.Name, Keywords: cfg.Name})
-			}
-		}
-		return items
-	}
-	command.Palette(palette, models, func(id string) {
-		for _, cfg := range a.providers.Peek() {
-			for i, name := range cfg.Models {
-				if id == fmt.Sprintf("%s/%d", cfg.ID, i) {
-					choose(workspace.Model{ProviderID: cfg.ID, ID: name})
-					return
-				}
-			}
-		}
-	})
-	ui.Dialog(open, func(panel ui.Element) {
-		panel.Label(a.words("Model", "模型")).Style(s.Width(430))
-		config := a.providers.Peek()
-		if len(config) == 0 {
-			ui.PrimaryButton(a.words("Add provider", "添加服务商")).OnClick(func() {
-				open.Set(false)
-				if a.companion != nil {
-					a.companion.Hide()
-				}
-				a.openSettings("providers")
-			})
-			return
-		}
-		value := modelValue()
-		model := ui.NewSignal(value.ID)
-		defaultProvider := config[0].Name
-		names := make([]string, len(config))
-		for i, p := range config {
-			names[i] = p.Name
-			if p.ID == value.ProviderID {
-				defaultProvider = p.Name
-			}
-		}
-		selected := ui.NewSignal(defaultProvider)
-		ui.Select(selected, names).Label(a.words("Provider", "服务商"))
-		finish := func() {
-			if id := strings.TrimSpace(model.Peek()); id != "" {
-				for _, p := range config {
-					if p.Name == selected.Peek() {
-						choose(workspace.Model{ProviderID: p.ID, ID: id})
-						open.Set(false)
-						return
-					}
-				}
-			}
-		}
-		ui.TextInput(model).Placeholder(a.words("Model ID", "模型 ID")).OnSubmit(finish).Label(a.words("Model ID", "模型 ID")).Focus()
-		ui.Row().Style(s.Justify(s.End), s.Gap(6)).Children(func() {
-			ui.Button(a.words("Browse models", "浏览模型")).OnClick(func() { open.Set(false); palette.Open.Set(true) })
-			ui.PrimaryButton(a.words("Use model", "使用模型")).OnClick(finish)
-		})
-	})
 }

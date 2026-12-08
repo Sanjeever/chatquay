@@ -119,9 +119,11 @@ func (a *app) draftAttachments(current *conversation) {
 					}
 					return items
 				}, func(item attachmentItem) int { return item.index }, func(item attachmentItem) {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.AlignSelf(s.Start), s.Align(s.Center), s.Gap(6), s.Padding(0, 4, 0, 8),
+						s.Background(surface), s.Radius(8)).Children(func() {
+						ui.Icon(clipIcon).Style(s.Width(14), s.Height(14), s.TextColor(muted))
 						ui.Text(item.file.Name).Style(s.TextColor(muted), s.MaxWidth(260), s.NoWrap(true))
-						ui.Button("×").Label(a.words("Remove attachment", "移除附件")).Style(quiet).
+						iconButton(a.words("Remove attachment", "移除附件"), closeIcon).Style(s.Width(28), s.Height(28), s.MinHeight(28)).
 							Disabled(current.preparing).OnClick(func() {
 							files := slices.Clone(current.attachments.Peek())
 							if item.index < len(files) {

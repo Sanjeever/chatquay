@@ -35,7 +35,18 @@ var (
 		s.Radius(12), s.Padding(6), s.Gap(4), s.Shadow(s.BoxShadow{}))
 	filledButton = s.Of(action, s.Background(filled), s.TextColor(onFilled),
 		s.Hover(s.Background(ink)), s.Pressed(s.Background(muted)))
+	overlayMotion = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Opacity: true, Pose: true}
 )
+
+func popupMotion() s.Attr {
+	c := ui.Current()
+	return s.Dynamic(func() s.Attr {
+		if c.Preferences().ReduceMotion {
+			return s.Of()
+		}
+		return s.Of(ui.Animate(overlayMotion), s.Enter(s.Opacity(0), s.Y(-3)))
+	})
+}
 
 func setupThemes(c *ui.Context) {
 	light := ui.LightTheme().WithAccent(s.Hex("#1C2330"))

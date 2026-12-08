@@ -166,13 +166,25 @@ func (a *app) upsertChat(chat workspace.Chat) {
 }
 
 func (a *app) updateChat(current *conversation, chat workspace.Chat) {
-	a.write(current.notice, a.words("Could not update conversation", "无法更新对话"),
-		func(ctx context.Context) error { return a.store.UpdateChat(ctx, chat) }, func() {
-			chat.BranchID = current.chat.Peek().BranchID
-			chat.Updated = current.chat.Peek().Updated
-			current.chat.Set(chat)
-			a.upsertChat(chat)
-		})
+	changedModel := current.chat.Peek().Model != chat.Model
+	if changedModel {
+		current.savingModel.Update(func(count int) int { return count + 1 })
+	}
+	runJob(a, current.notice, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, a.store.UpdateChat(ctx, chat)
+	}, func(_ struct{}, err error) {
+		if changedModel {
+			current.savingModel.Update(func(count int) int { return count - 1 })
+		}
+		if err != nil {
+			current.notice.Set(a.words("Could not update conversation", "无法更新对话"))
+			return
+		}
+		chat.BranchID = current.chat.Peek().BranchID
+		chat.Updated = current.chat.Peek().Updated
+		current.chat.Set(chat)
+		a.upsertChat(chat)
+	})
 }
 
 func (a *app) persistDraft(current *conversation, attachments bool) {
@@ -257,6 +269,9 @@ func (a *app) newest(current *conversation) {
 func (a *app) send(current *conversation) {
 	if current.busy.Peek() {
 		a.gen.Stop(current.id)
+		return
+	}
+	if current.savingModel.Peek() > 0 {
 		return
 	}
 	text := strings.TrimSpace(current.draft.Peek())

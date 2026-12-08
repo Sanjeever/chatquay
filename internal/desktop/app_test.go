@@ -89,6 +89,80 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 	}
 }
 
+func TestComposerModelPicker(t *testing.T) {
+	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "test.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	provider, err := store.SaveProvider(t.Context(), workspace.Provider{
+		Name: "Local Models", Endpoint: "http://127.0.0.1:1", API: workspace.ChatCompletions,
+		Models: []string{"first-model", "second-model"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := loadApp(t.Context(), store, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.quitting = true
+	tester := ui.NewTester(func() {
+		a.mainContext = ui.Current()
+		a.view(false)
+	}, 1160, 790)
+	defer tester.Close()
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	verifyChoice := func(want string) {
+		t.Helper()
+		select {
+		case job := <-a.work:
+			job()
+			tester.Frame()
+		default:
+			t.Fatal("model choice did not schedule a workspace write")
+		}
+		chats, err := store.Chats(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		model := workspace.Model{ProviderID: provider.ID, ID: want}
+		if chats[0].Model != model || a.active.Peek().chat.Peek().Model != model {
+			t.Fatalf("model was not applied to workspace and conversation: %+v, %+v", chats[0].Model, a.active.Peek().chat.Peek().Model)
+		}
+	}
+	click("first-model")
+	if !tester.Focused("Filter models") {
+		t.Fatal("model popover did not focus the filter")
+	}
+	tester.Type("second")
+	tester.Key(0, ui.KeyEnter)
+	current := a.active.Peek()
+	current.draft.Set("Draft waiting for selection")
+	a.send(current)
+	if len(a.work) != 1 || current.busy.Peek() {
+		t.Fatal("send began before the selected model had been saved")
+	}
+	verifyChoice("second-model")
+	click("second-model")
+	click("Enter model ID…")
+	if !tester.Focused("Model ID") {
+		t.Fatal("custom model form did not focus the ID")
+	}
+	tester.Key(ui.Cmd, ui.KeyA)
+	tester.Type("custom/model")
+	tester.Key(0, ui.KeyEnter)
+	verifyChoice("custom/model")
+	if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
+		t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
+	}
+}
+
 func BenchmarkTranscriptStream(b *testing.B) {
 	a := &app{language: ui.NewSignal("en")}
 	messages := make([]workspace.Message, storage.MaxPage)

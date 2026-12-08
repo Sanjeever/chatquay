@@ -1,0 +1,241 @@
+package desktop
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/Sanjeever/chatquay/internal/workspace"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type listedModel struct {
+	model    workspace.Model
+	provider string
+}
+
+func (a *app) composerModel(current *conversation) {
+	open := ui.NewSignal(false)
+	manual := ui.NewSignal(false)
+	value := func() workspace.Model { return current.chat.Get().Model }
+	label := func() string {
+		if model := value(); model.ID != "" {
+			return model.ID
+		}
+		return a.words("Choose model", "选择模型")
+	}
+	choose := func(model workspace.Model) {
+		chat := current.chat.Peek()
+		if model != chat.Model {
+			chat.Model = model
+			a.updateChat(current, chat)
+		}
+	}
+	disabled := func() bool { return current.preparing.Get() || current.savingModel.Get() > 0 }
+	trigger := ui.ButtonBase().Label(label).Tooltip(a.words("Choose model", "选择模型")).
+		Style(quiet, s.MaxWidth(200), s.MinWidth(0), s.Padding(0, 8), s.Gap(6), s.NoShrink(false),
+			s.When(open, s.Background(hover))).
+		Disabled(disabled).OnClick(func() { open.Set(!open.Peek()) }).
+		Children(func() {
+			ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
+			ui.Text(label).Style(s.MinWidth(0), s.NoWrap(true)).TooltipTruncated()
+			ui.Icon(chevronIcon).Style(s.Width(13), s.Height(13), s.TextColor(muted), s.NoShrink(true))
+		})
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, func() {
+		if !ui.Untrack(disabled) {
+			open.Set(true)
+		}
+	})
+	ui.PopoverBase(trigger, open, func(panel ui.Element) {
+		panel.Label(a.words("Choose model", "选择模型")).Style(popupPanel, popupMotion(), s.Width(270))
+		a.modelChoices(value, func(model workspace.Model) {
+			open.Set(false)
+			choose(model)
+		}, func() { open.Set(false); manual.Set(true) }, func() { open.Set(false) })
+	}, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 7})
+	a.customModelDialog(manual, value, choose)
+}
+
+func (a *app) modelDialog(open *ui.Signal[bool], value func() workspace.Model, choose func(workspace.Model), dismiss func()) {
+	manual := ui.NewSignal(false)
+	ui.Watch(func() bool { return open.Get() || manual.Get() }, func(visible, _ bool) {
+		if !visible {
+			dismiss()
+		}
+	})
+	ui.Dialog(open, func(panel ui.Element) {
+		panel.Label(a.words("Choose model", "选择模型")).Style(s.Width(360), popupMotion())
+		a.modelChoices(value, func(model workspace.Model) {
+			open.Set(false)
+			choose(model)
+		}, func() { open.Set(false); manual.Set(true) }, func() { open.Set(false) })
+	})
+	a.customModelDialog(manual, value, choose)
+}
+
+func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Model), custom, close func()) {
+	c := ui.Current()
+	hasProviders := func() bool { return len(a.providers.Get()) != 0 }
+	ui.Show(hasProviders, func() {
+		query := ui.NewSignal("")
+		highlight := ui.NewSignal(workspace.Model{})
+		all := ui.NewMemoFunc(func() []listedModel {
+			current := value()
+			var items []listedModel
+			seen := make(map[workspace.Model]bool)
+			for _, provider := range a.providers.Get() {
+				models := provider.Models
+				if current.ProviderID == provider.ID && current.ID != "" && !slices.Contains(models, current.ID) {
+					models = append(slices.Clone(models), current.ID)
+				}
+				for _, name := range models {
+					model := workspace.Model{ID: name, ProviderID: provider.ID}
+					if !seen[model] {
+						items = append(items, listedModel{model, provider.Name})
+						seen[model] = true
+					}
+				}
+			}
+			return items
+		}, nil)
+		items := ui.NewMemoFunc(func() []listedModel {
+			term := strings.ToLower(strings.TrimSpace(query.Get()))
+			models := all.Get()
+			if term == "" {
+				return models
+			}
+			var matches []listedModel
+			for _, item := range models {
+				if strings.Contains(strings.ToLower(item.model.ID), term) || strings.Contains(strings.ToLower(item.provider), term) {
+					matches = append(matches, item)
+				}
+			}
+			return matches
+		}, nil)
+		index := func(matches []listedModel, model workspace.Model) int {
+			return slices.IndexFunc(matches, func(item listedModel) bool { return item.model == model })
+		}
+		choose := func() {
+			matches := items.Peek()
+			if len(matches) > 0 {
+				pick(matches[max(0, index(matches, highlight.Peek()))].model)
+			}
+		}
+		label := a.words("Filter models", "筛选模型")
+		input := ui.TextInput(query).Placeholder(label).OnSubmit(choose)
+		input.Label(label).Style(s.Width(s.Fill), s.MinHeight(32), s.Padding(5, 8)).Focus()
+		list := ui.List(items, func(item listedModel) workspace.Model { return item.model },
+			func(item listedModel, row ui.ListRow) {
+				row.Element().Label(item.model.ID + ", " + item.provider).OnClick(func() { pick(item.model) })
+				ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+						ui.Text(item.model.ID).Style(s.NoWrap(true)).TooltipTruncated()
+						ui.Text(item.provider).Style(s.NoWrap(true), s.TextColor(muted), s.FontSize(12))
+					})
+					ui.Show(func() bool { return item.model == value() }, func() {
+						ui.Icon(checkIcon).Style(s.Width(16), s.Height(16), s.TextColor(focus))
+					})
+				})
+			}).EstimatedRowHeight(42).Select(highlight).OnActivate(func(item listedModel) { pick(item.model) })
+		list.Label(a.words("Models", "模型")).Hidden(func() bool { return len(items.Get()) == 0 }).
+			Style(s.Width(s.Fill), s.Height(func() float32 {
+				return min(float32(len(items.Get())*42), max(84, min(252, c.Size().Get().Height-160)))
+			}))
+		if pos := index(items.Peek(), ui.Untrack(value)); pos >= 0 {
+			highlight.Set(items.Peek()[pos].model)
+			list.ScrollTo(pos, s.Start)
+		}
+		ui.Watch(query.Get, func(_, _ string) {
+			if matches := items.Peek(); len(matches) > 0 {
+				highlight.Set(matches[0].model)
+				list.ScrollTo(0, s.Start)
+			} else {
+				highlight.Set(workspace.Model{})
+			}
+		})
+		input.OnKey(func(event ui.KeyEvent) bool {
+			if input.Composing() || event.Key != ui.KeyUp && event.Key != ui.KeyDown {
+				return false
+			}
+			matches := items.Peek()
+			if len(matches) > 0 {
+				pos := index(matches, highlight.Peek())
+				next := min(pos+1, len(matches)-1)
+				if event.Key == ui.KeyUp {
+					next = max(pos-1, 0)
+				}
+				highlight.Set(matches[next].model)
+				list.Reveal(next, 0, 42)
+			}
+			return true
+		})
+		ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
+			ui.Text(func() string {
+				if strings.TrimSpace(query.Get()) == "" {
+					return a.words("No models listed", "暂无已配置模型")
+				}
+				return a.words("No matching models", "没有匹配的模型")
+			}).Style(s.TextColor(muted), s.Padding(8))
+		})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(line))
+		navButton(a.words("Enter model ID…", "输入模型 ID…"), addIcon, "").OnClick(custom)
+	}, func() {
+		navButton(a.words("Add provider", "添加服务商"), addIcon, "").OnClick(func() {
+			close()
+			if a.companion != nil {
+				a.companion.Hide()
+			}
+			a.openSettings("providers")
+		}).Focus()
+	})
+}
+
+func (a *app) customModelDialog(open *ui.Signal[bool], value func() workspace.Model, choose func(workspace.Model)) {
+	ui.Dialog(open, func(panel ui.Element) {
+		title := a.words("Enter model ID", "输入模型 ID")
+		panel.Label(title).Style(s.Width(370), popupMotion())
+		providers := a.providers.Peek()
+		if len(providers) == 0 {
+			ui.Button(a.words("Close", "关闭")).OnClick(func() { open.Set(false) })
+			return
+		}
+		current := ui.Untrack(value)
+		names := make([]string, len(providers))
+		counts := make(map[string]int)
+		for _, p := range providers {
+			counts[p.Name]++
+		}
+		selected := 0
+		for i, p := range providers {
+			names[i] = p.Name
+			if counts[p.Name] > 1 {
+				names[i] = fmt.Sprintf("%s (%d)", p.Name, i+1)
+			}
+			if current.ProviderID == p.ID {
+				selected = i
+			}
+		}
+		ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Semibold))
+		provider := ui.NewSignal(names[selected])
+		settingsRow(a.words("Provider", "服务商"), func() {
+			ui.Select(provider, names).Label(a.words("Provider", "服务商")).Style(s.MaxWidth(190))
+		})
+		id := ui.NewSignal(current.ID)
+		valid := func() bool { return strings.TrimSpace(id.Get()) != "" }
+		finish := func() {
+			selected := slices.Index(names, provider.Peek())
+			if selected >= 0 && ui.Untrack(valid) {
+				open.Set(false)
+				choose(workspace.Model{ProviderID: providers[selected].ID, ID: strings.TrimSpace(id.Peek())})
+			}
+		}
+		inputField(a.words("Model ID", "模型 ID"), "model-id", id).OnSubmit(finish).Focus()
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Button(a.words("Cancel", "取消")).Style(quiet).OnClick(func() { open.Set(false) })
+			ui.PrimaryButton(a.words("Use model", "使用模型")).Style(filledButton).
+				Disabled(func() bool { return !valid() }).OnClick(finish)
+		})
+	})
+}

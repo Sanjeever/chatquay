@@ -17,12 +17,20 @@ func (a *app) transcript(current *conversation, compact bool) {
 	visibleRows := make(map[int64]ui.Element)
 	var list *ui.ListElement[*messageRow, int64]
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center)).Children(func() {
+		empty := func() bool { return len(current.rows.Get()) == 0 }
+		ui.Show(empty, func() {
+			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center),
+				s.Gap(16)).Children(func() {
+				brandMark(40, filled, onFilled)
+				ui.Text(a.words("What’s on your mind?", "想聊点什么？")).Style(s.FontSize(26), s.FontWeight(s.Semibold))
+			})
+		})
 		list = ui.List(current.rows, func(row *messageRow) int64 { return row.id }, func(row *messageRow, r ui.ListRow) {
 			visibleRows[row.id] = r.Element()
 			ui.OnCleanup(func() { delete(visibleRows, row.id) })
 			a.messageView(current, row, compact)
 		}).FollowEnd().EstimatedRowHeight(112).Overscan(2)
-		list.Label(a.words("Messages", "消息记录")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		list.Label(a.words("Messages", "消息记录")).Hidden(empty).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		ui.Row().Style(contentWidth, s.Justify(s.Center), s.Gap(8)).Children(func() {
 			ui.Show(current.more, func() {
 				ui.Button(a.words("Earlier messages", "更早消息")).Style(quiet).Disabled(current.paging).

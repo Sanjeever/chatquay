@@ -19,6 +19,15 @@ var (
 	quickIcon    = lineIcon(`<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 9.5h16m-11 4h6"/>`)
 	moreIcon     = lineIcon(`<g fill="#000" stroke="none"><circle cx="5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="19" cy="12" r="1.25"/></g>`)
 	backIcon     = lineIcon(`<path d="m14 6-6 6 6 6"/>`)
+	clipIcon     = lineIcon(`<path d="m9 12.5 6.1-6.1a2.5 2.5 0 0 1 3.5 3.5l-8.1 8.2a4 4 0 0 1-5.7-5.7l8-8"/>`)
+	slidersIcon  = lineIcon(`<path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>`)
+	chevronIcon  = lineIcon(`<path d="m7 10 5 5 5-5"/>`)
+	sendIcon     = lineIcon(`<path d="M12 19V5m-5.5 5.5L12 5l5.5 5.5"/>`)
+	stopIcon     = lineIcon(`<rect x="7" y="7" width="10" height="10" rx="1.5" fill="#000" stroke="none"/>`)
+	modelIcon    = lineIcon(`<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/><rect x="10" y="10" width="4" height="4" rx=".6"/>`)
+	checkIcon    = lineIcon(`<path d="m5 12 4 4 10-10"/>`)
+	addIcon      = lineIcon(`<path d="M12 5v14M5 12h14"/>`)
+	closeIcon    = lineIcon(`<path d="m6 6 12 12m0-12L6 18"/>`)
 )
 
 func lineIcon(shape string) *ui.SVG {

@@ -256,8 +256,6 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 
 func (a *app) composer(current *conversation, compact bool) {
 	c := ui.Current()
-	dialog := ui.NewSignal(false)
-	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, func() { dialog.Set(true) })
 	var cancelDraft func()
 	ui.Watch(current.draft.Get, func(after, before string) {
 		if after == before || current.preparing.Peek() {
@@ -281,23 +279,27 @@ func (a *app) composer(current *conversation, compact bool) {
 			a.persistDraft(current, false)
 		}
 	})
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(0, 20, 16), s.Gap(6)).Children(func() {
+	gutter, bottom := float32(32), float32(24)
+	if compact {
+		gutter, bottom = 16, 12
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, gutter, bottom), s.Gap(6)).Children(func() {
 		ui.Show(func() bool { return current.notice.Get() != "" }, func() {
 			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger))
 		})
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
-			Style(contentWidth, s.Gap(4), s.Padding(7), s.Background(surface),
-				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(14)).Children(func() {
+			Style(contentWidth, s.Gap(4), s.Padding(4, 8), s.Background(canvas),
+				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(18)).Children(func() {
 			a.draftAttachments(current)
 			send := func() {
 				if !current.busy.Peek() {
 					a.send(current)
 				}
 			}
-			input := ui.TextArea(current.draft).Lines(1, 8).Placeholder(a.words("Message ChatQuay", "发送消息给 ChatQuay")).
+			input := ui.TextArea(current.draft).Lines(1, 8).Placeholder(a.words("Message ChatQuay", "给 ChatQuay 发消息")).
 				OnSubmit(send).ReadOnly(current.preparing)
-			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(36), s.Padding(8, 10),
-				s.FontSize(15), s.BorderWidth(0), s.Background(s.Transparent))
+			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(38), s.Padding(8, 8, 4),
+				s.FontSize(16), s.BorderWidth(0), s.Background(s.Transparent), s.Radius(8))
 			input.OnKey(func(key ui.KeyEvent) bool {
 				if key.Mods == ui.Cmd && key.Key == ui.KeyV && !input.Composing() {
 					formats := c.Clipboard().Formats()
@@ -319,41 +321,61 @@ func (a *app) composer(current *conversation, compact bool) {
 			}
 			input.Focus()
 			ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
-				ui.Button(func() string {
-					model := current.chat.Get().Model
-					if model.ID != "" {
-						return model.ID
-					}
-					return a.words("Choose model", "选择模型")
-				}).Style(quiet, s.MaxWidth(220), s.NoWrap(true)).OnClick(func() { dialog.Set(true) })
-				ui.Button(a.words("Attach", "附件")).Style(quiet).Disabled(current.preparing).OnClick(func() { a.attach(current, compact) })
-				ui.Button(func() string {
-					if current.chat.Get().Tools {
-						return a.words("Tools on", "工具已启用")
-					}
-					return a.words("Tools", "工具")
-				}).Style(quiet).OnClick(func() {
-					chat := current.chat.Peek()
-					chat.Tools = !chat.Tools
-					a.updateChat(current, chat)
-				})
+				iconButton(a.words("Attach files", "添加附件"), clipIcon).Disabled(current.preparing).
+					OnClick(func() { a.attach(current, compact) })
+				a.composerTools(current, compact)
 				ui.Box().Style(s.Grow(1))
-				ui.PrimaryButton(func() string {
+				a.composerModel(current)
+				label := func() string {
 					if current.busy.Get() {
-						return a.words("Stop", "停止")
+						return a.words("Stop generating", "停止生成")
 					}
-					return a.words("Send", "发送")
-				}).Style(action).Disabled(func() bool {
-					return current.preparing.Get() || (!current.busy.Get() && strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
-				}).OnClick(func() { a.send(current) })
+					return a.words("Send message", "发送消息")
+				}
+				ui.ButtonBase().Label(label).Tooltip(label).
+					Style(filledButton, s.Width(34), s.Height(34),
+						s.Disabled(s.Background(surface), s.TextColor(muted))).
+					Disabled(func() bool {
+						if current.busy.Get() {
+							return current.preparing.Get()
+						}
+						return current.savingModel.Get() > 0 || (strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
+					}).OnClick(func() { a.send(current) }).Children(func() {
+					ui.Icon(func() *ui.SVG {
+						if current.busy.Get() {
+							return stopIcon
+						}
+						return sendIcon
+					}).Style(s.Width(18), s.Height(18))
+				})
 			})
 		})
 	})
-	a.modelDialog(dialog, func() workspace.Model { return current.chat.Peek().Model }, func(model workspace.Model) {
-		chat := current.chat.Peek()
-		chat.Model = model
-		a.updateChat(current, chat)
-	})
+}
+
+func (a *app) composerTools(current *conversation, compact bool) {
+	open := ui.NewSignal(false)
+	enabled := func() bool { return current.chat.Get().Tools }
+	label := a.words("Conversation tools", "对话工具")
+	trigger := iconButton(label, slidersIcon).Style(s.When(enabled, s.Background(selected), s.TextColor(focus))).
+		OnClick(func() { open.Set(!open.Peek()) })
+	ui.PopoverBase(trigger, open, func(panel ui.Element) {
+		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(205))
+		navButton(a.words("Enable tools", "启用工具"), slidersIcon, "").Role(ui.RoleCheckBox).Checked(enabled).
+			Style(s.When(enabled, s.Background(selected))).
+			OnClick(func() {
+				chat := current.chat.Peek()
+				chat.Tools = !chat.Tools
+				a.updateChat(current, chat)
+			})
+		navButton(a.words("Manage tools…", "管理工具…"), settingsIcon, "").OnClick(func() {
+			open.Set(false)
+			if compact {
+				a.companion.Hide()
+			}
+			a.openSettings("tools")
+		})
+	}, ui.Placement{Side: ui.SideTop, Offset: 7})
 }
 
 func (a *app) openSettings(page string) {

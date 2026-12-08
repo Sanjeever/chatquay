@@ -183,7 +183,7 @@ func (a *app) actionDialogs() {
 			a.modelDialog(show, func() workspace.Model { return current.initial }, func(model workspace.Model) {
 				a.modelChoice.Set(nil)
 				current.choose(model)
-			})
+			}, func() { a.modelChoice.Set(nil) })
 		}
 	})
 	ui.DialogFor(a.versions, func(v *branchSelection, panel ui.Element) {
