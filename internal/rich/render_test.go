@@ -31,7 +31,7 @@ func TestMermaidGallery(t *testing.T) {
 }
 
 func TestMathMetricsAndInlineExtraction(t *testing.T) {
-	inline := InlineFormulas(`Area $\pi r^2$ and \(\frac{a}{b}\) with ` + "`$ignored$`")
+	_, inline := PrepareInlineMarkdown(`Area $\pi r^2$ and \(\frac{a}{b}\) with ` + "`$ignored$`")
 	if len(inline) != 2 {
 		t.Fatalf("inline formulas = %v", inline)
 	}
@@ -44,5 +44,42 @@ func TestMathMetricsAndInlineExtraction(t *testing.T) {
 		if _, err := Typeset(source, true); err != nil {
 			t.Errorf("%q: %v", source, err)
 		}
+	}
+}
+
+func TestPaddedTableFormulas(t *testing.T) {
+	source := `| 半径 $r$ | 面积 $A$ |
+| --- | --- |
+| 1 | $ \pi \times 1^2 = \pi $ |
+| 2 | $ \pi \times 2^2 = 4\pi $ |
+| 3 | $ \pi \times 3^2 = 9\pi $ |
+| 值 | $ 2x$ |
+| 绝对值 | $ \|x\| $ |
+| 价格 | $ 5 and $ 10 |
+| 文本 | \$ x \$ |
+| 代码 | ` + "`$ x $`" + ` |
+| 空白 | $  $ |
+
+普通文本 $ x $。
+
+` + "```md\n| 半径 | 面积 |\n| --- | --- |\n| 1 | $ \\pi \\times 1^2 = \\pi $ |\n```\n"
+	normalized, formulas := PrepareInlineMarkdown(source)
+	areas := []string{`\pi \times 1^2 = \pi`, `\pi \times 2^2 = 4\pi`, `\pi \times 3^2 = 9\pi`}
+	want := source
+	for _, tex := range append(areas, `\|x\|`) {
+		want = strings.Replace(want, "$ "+tex+" $", `\(`+tex+`\)`, 1)
+	}
+	want = strings.Replace(want, "$ 2x$", `\(2x\)`, 1)
+	if normalized != want {
+		t.Errorf("unexpected normalized Markdown:\n%s", normalized)
+	}
+	wantFormulas := append(areas, "r", "A", "2x", "|x|")
+	for _, tex := range wantFormulas {
+		if formulas[tex].SVG == nil {
+			t.Errorf("formula %q did not render", tex)
+		}
+	}
+	if len(formulas) != len(wantFormulas) {
+		t.Errorf("parsed %d formulas, want %d", len(formulas), len(wantFormulas))
 	}
 }

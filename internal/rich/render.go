@@ -48,12 +48,16 @@ func Typeset(tex string, display bool) (Formula, error) {
 	return Formula{SVG: svg, Width: float32(box.Width), Ascent: float32(box.Height), Depth: float32(box.Depth)}, err
 }
 
-func InlineFormulas(text string) map[string]Formula {
+func PrepareInlineMarkdown(text string) (string, map[string]Formula) {
 	if len(text) > 1<<20 || !strings.ContainsAny(text, "\\$") {
-		return nil
+		return text, nil
 	}
 	document := parser.New(parser.Default | parser.ExtDollarMath)
 	document.Set(text)
+	if normalized := normalizeTableMath(document); normalized != text {
+		text = normalized
+		document.Set(text)
+	}
 	formulas := make(map[string]Formula)
 	for i := 1; i < document.Len(); i++ {
 		for _, inline := range document.Inlines(i) {
@@ -64,13 +68,46 @@ func InlineFormulas(text string) map[string]Formula {
 				continue
 			}
 			if len(formulas) >= 96 {
-				return formulas
+				return text, formulas
 			}
 			f, _ := Typeset(inline.Text, false)
 			formulas[inline.Text] = f
 		}
 	}
-	return formulas
+	return text, formulas
+}
+
+// MyGo omits padded dollar math to keep currency readable. Accept the
+// padded delimiters when they enclose the entire contents of a table cell.
+func normalizeTableMath(document *parser.Document) string {
+	source := document.Source()
+	var normalized strings.Builder
+	var written int
+	for i := 1; i < document.Len(); i++ {
+		cell := document.Block(i)
+		if cell.Kind != parser.TableCell {
+			continue
+		}
+		raw := source[cell.Start:cell.End]
+		if len(raw) < 3 || raw[0] != '$' || raw[len(raw)-1] != '$' || strings.HasSuffix(raw, `\$`) {
+			continue
+		}
+		body := raw[1 : len(raw)-1]
+		tex := strings.TrimSpace(body)
+		if tex == "" || tex == body || strings.Contains(tex, "$") || strings.Contains(tex, `\)`) {
+			continue
+		}
+		normalized.WriteString(source[written:cell.Start])
+		normalized.WriteString(`\(`)
+		normalized.WriteString(tex)
+		normalized.WriteString(`\)`)
+		written = cell.End
+	}
+	if written == 0 {
+		return source
+	}
+	normalized.WriteString(source[written:])
+	return normalized.String()
 }
 
 func Diagram(source string, dark bool) (*ui.SVG, error) {

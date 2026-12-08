@@ -12,8 +12,11 @@ import (
 )
 
 func richMarkdown(c *ui.Context, text func() string, done func() bool) {
-	formulas := ui.NewSignalFunc[map[string]rich.Formula](nil, nil)
-	ready := ui.NewSignal(false)
+	type inlineMarkdown struct {
+		original, source string
+		formulas         map[string]rich.Formula
+	}
+	prepared := ui.NewSignal[*inlineMarkdown](nil)
 	query := func() string {
 		if done() {
 			value := text()
@@ -32,11 +35,10 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 		}
 		pending = value
 		go func() {
-			cache := rich.InlineFormulas(value)
+			source, cache := rich.PrepareInlineMarkdown(value)
 			c.Post(func() {
 				if mounted && query() == value && len(cache) > 0 {
-					formulas.Set(cache)
-					ready.Set(true)
+					prepared.Set(&inlineMarkdown{original: value, source: source, formulas: cache})
 				}
 			})
 		}()
@@ -48,7 +50,7 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 	})
 	ui.Watch(query, func(value, _ string) { renderInline(value) })
 
-	render := func(cache map[string]rich.Formula) {
+	render := func(source func() string, cache map[string]rich.Formula) {
 		opts := &markdown.Options{
 			Theme: &markdown.Theme{
 				Font: "Geist", FontSize: 16, LineHeight: 1.65, CodeFont: "Geist Mono", CodeSize: 0.8125,
@@ -95,9 +97,22 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 					Draw: func(p *ui.Painter, r ui.Rect) { p.Icon(f.SVG, r, ink) }}, true
 			},
 		}
-		markdown.Stream(text, done, opts)
+		markdown.Stream(source, done, opts)
 	}
-	ui.Show(ready, func() { render(formulas.Peek()) }, func() { render(nil) })
+	ui.Dynamic(func() {
+		result := prepared.Get()
+		if result == nil {
+			render(text, nil)
+			return
+		}
+		render(func() string {
+			value := text()
+			if value == result.original && done() {
+				return result.source
+			}
+			return value
+		}, result.formulas)
+	})
 }
 
 func renderSVG(c *ui.Context, render func() (*ui.SVG, error), fallback func(), formula bool) {
