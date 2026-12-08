@@ -1,0 +1,102 @@
+package storage
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"strings"
+
+	"github.com/Sanjeever/chatquay/internal/workspace"
+)
+
+func (s *Store) Projects(ctx context.Context) ([]workspace.Project, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id,name,instruction FROM projects ORDER BY name COLLATE NOCASE,id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var projects []workspace.Project
+	for rows.Next() {
+		var p workspace.Project
+		if err := rows.Scan(&p.ID, &p.Name, &p.Instruction); err != nil {
+			return nil, err
+		}
+		projects = append(projects, p)
+	}
+	return projects, rows.Err()
+}
+
+func (s *Store) SaveProject(ctx context.Context, p workspace.Project) (workspace.Project, error) {
+	if strings.TrimSpace(p.Name) == "" {
+		return p, errors.New("project name is required")
+	}
+	if p.ID == "" {
+		p.ID = rand.Text()
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO projects VALUES (?,?,?) ON CONFLICT(id)
+		DO UPDATE SET name=excluded.name,instruction=excluded.instruction`, p.ID, p.Name, p.Instruction)
+	return p, err
+}
+
+func (s *Store) DeleteProject(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM projects WHERE id=?", id)
+	return err
+}
+
+type ProjectFile struct {
+	ID   int64
+	Name string
+}
+
+func (s *Store) ProjectFiles(ctx context.Context, id string) ([]ProjectFile, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id,name FROM project_files WHERE project_id=? ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var files []ProjectFile
+	for rows.Next() {
+		var f ProjectFile
+		if err := rows.Scan(&f.ID, &f.Name); err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	return files, rows.Err()
+}
+
+func (s *Store) ProjectContext(ctx context.Context, id string, budget int) (string, []workspace.Attachment, error) {
+	if id == "" {
+		return "", nil, nil
+	}
+	var instruction string
+	if err := s.db.QueryRowContext(ctx, "SELECT instruction FROM projects WHERE id=?", id).Scan(&instruction); err != nil {
+		return "", nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT name,mime,data FROM (
+		SELECT name,mime,data,id,sum(length(data)) OVER (ORDER BY id) AS used FROM project_files WHERE project_id=?
+	) WHERE used<=? ORDER BY id`, id, budget)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	var docs []workspace.Attachment
+	for rows.Next() {
+		var a workspace.Attachment
+		if err := rows.Scan(&a.Name, &a.MIME, &a.Data); err != nil {
+			return "", nil, err
+		}
+		docs = append(docs, a)
+	}
+	return instruction, docs, rows.Err()
+}
+
+func (s *Store) SaveProjectFile(ctx context.Context, id string, a workspace.Attachment) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO project_files(project_id,name,mime,data) VALUES (?,?,?,?)", id, a.Name, a.MIME, a.Data)
+	return err
+}
+
+func (s *Store) DeleteProjectFile(ctx context.Context, project string, id int64) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM project_files WHERE project_id=? AND id=?", project, id)
+	return err
+}

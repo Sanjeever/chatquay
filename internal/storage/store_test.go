@@ -1,0 +1,105 @@
+package storage
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Sanjeever/chatquay/internal/workspace"
+)
+
+func TestWorkspaceHistoryAndSnapshot(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "聊天 #1.sqlite")
+	s, err := Open(ctx, path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { s.Close() }()
+	if duplicate, err := Open(ctx, path, false); err == nil {
+		duplicate.Close()
+		t.Fatal("opened the same workspace twice")
+	}
+
+	chat, err := s.CreateChat(ctx, workspace.Chat{Title: "Quartz"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachment := workspace.Attachment{Name: "notes.txt", MIME: "text/plain", Data: []byte("context")}
+	draft := workspace.Draft{Text: "请介绍灯塔", Attachments: []workspace.Attachment{attachment}}
+	if err := s.SaveDraft(ctx, chat.ID, draft); err != nil {
+		t.Fatal(err)
+	}
+	prompt := workspace.Message{Text: draft.Text, Attachments: draft.Attachments}
+	reply := workspace.Message{Model: "model-one"}
+	if _, err := s.BeginTurn(ctx, chat, nil, &prompt, &reply); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Draft(ctx, chat.ID); err != nil || d.Text != "" || len(d.Attachments) != 0 {
+		t.Fatalf("draft after sending: %+v, %v", d, err)
+	}
+	if _, err := s.BeginTurn(ctx, chat, nil, &prompt, &workspace.Message{}); err == nil {
+		t.Fatal("accepted concurrent turn")
+	}
+	reply.Status, reply.Text = workspace.Stopped, "介绍灯塔的部分回答"
+	if err := s.SaveReply(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"Quartz", "灯", "灯塔", "介绍灯塔"} {
+		hits, err := s.Search(ctx, query)
+		if err != nil || len(hits) == 0 || hits[0].ChatID != chat.ID {
+			t.Fatalf("search %q: %+v, %v", query, hits, err)
+		}
+	}
+	retry := workspace.Message{Model: "model-two"}
+	branch, err := s.BeginTurn(ctx, chat, &prompt.Position, nil, &retry)
+	if err != nil || branch == chat.BranchID {
+		t.Fatalf("retry branch %d: %v", branch, err)
+	}
+	if err := s.SaveDraftText(ctx, chat.ID, "草稿"); err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(dir, "backup.sqlite")
+	if err := s.Backup(ctx, backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Backup(ctx, backup); err == nil {
+		t.Fatal("backup replaced an existing file")
+	}
+	restored := filepath.Join(dir, "restored.sqlite")
+	if err := Restore(ctx, backup, restored); err != nil {
+		t.Fatal(err)
+	}
+	copy, err := Open(ctx, restored, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copy.Close()
+	page, err := copy.Page(ctx, branch, 0, PageSize)
+	if err != nil || len(page) != 2 || page[0].ID != prompt.ID || page[1].Status != workspace.Interrupted {
+		t.Fatalf("restored page: %+v, %v", page, err)
+	}
+	if d, err := copy.Draft(ctx, chat.ID); err != nil || d.Text != "草稿" {
+		t.Fatalf("restored draft: %+v, %v", d, err)
+	}
+	media, err := copy.Attachments(ctx, prompt.ID)
+	if err != nil || len(media) != 1 || !bytes.Equal(media[0].Data, attachment.Data) {
+		t.Fatalf("restored attachment: %+v, %v", media, err)
+	}
+	if versions, err := copy.Versions(ctx, chat.ID, 2, prompt.ID); err != nil || len(versions) != 2 {
+		t.Fatalf("versions: %v, %v", versions, err)
+	}
+}
+
+func TestRejectForeignWorkspace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "foreign.sqlite")
+	if err := os.WriteFile(path, []byte("foreign application data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(context.Background(), path); err == nil {
+		t.Fatal("accepted a corrupt workspace")
+	}
+}
