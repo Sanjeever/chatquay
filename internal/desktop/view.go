@@ -136,7 +136,7 @@ func navButton(label string, image *ui.SVG, shortcut string) ui.Element {
 	return ui.ButtonBase().Label(label).TooltipTruncated().Style(quiet, s.Width(s.Fill), s.Justify(s.Start),
 		s.Padding(0, 8), s.Gap(8), s.TextColor(muted)).Children(func() {
 		ui.Icon(image).Style(s.Width(16), s.Height(16), s.NoShrink(true))
-		ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.NoWrap(true), s.TextColor(ink))
+		ui.Text(label).Style(s.Grow(1), s.SingleLine(true), s.TextColor(ink))
 		if shortcut != "" {
 			ui.Text(shortcut).Style(s.NoShrink(true), s.TextColor(muted), s.FontSize(11), s.Padding(1, 4),
 				s.BorderWidth(1), s.BorderColor(line), s.Radius(4))
@@ -235,7 +235,7 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 					return a.chatTitle(current.chat.Get().Title)
 				}
 				return a.chatTitle("")
-			}).Style(s.Grow(1), s.MinWidth(0), s.NoWrap(true), s.FontWeight(s.Semibold)).TooltipTruncated()
+			}).Style(s.Grow(1), s.SingleLine(true), s.FontWeight(s.Semibold)).TooltipTruncated()
 			if compact {
 				iconButton(a.words("Open in main window", "在主窗口打开"), quickIcon).OnClick(func() {
 					a.companion.Hide()
