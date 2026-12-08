@@ -34,6 +34,7 @@ func (a *app) composerModel(current *conversation) {
 	}
 	disabled := func() bool { return current.preparing.Get() || current.savingModel.Get() > 0 }
 	trigger := ui.ButtonBase().Label(label).Tooltip(a.words("Choose model", "选择模型")).
+		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyM).
 		Style(quiet, s.MaxWidth(200), s.MinWidth(0), s.Padding(0, 8), s.Gap(6), s.NoShrink(false),
 			s.When(open, s.Background(hover))).
 		Disabled(disabled).OnClick(func() { open.Set(!open.Peek()) }).
@@ -79,7 +80,7 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 	hasProviders := func() bool { return len(a.providers.Get()) != 0 }
 	ui.Show(hasProviders, func() {
 		query := ui.NewSignal("")
-		highlight := ui.NewSignal(workspace.Model{})
+		highlight := ui.NewSignal(ui.Untrack(value))
 		all := ui.NewMemoFunc(func() []listedModel {
 			current := value()
 			var items []listedModel
@@ -144,7 +145,6 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 				return min(float32(len(items.Get())*42), max(84, min(252, c.Size().Get().Height-160)))
 			}))
 		if pos := index(items.Peek(), ui.Untrack(value)); pos >= 0 {
-			highlight.Set(items.Peek()[pos].model)
 			list.ScrollTo(pos, s.Start)
 		}
 		ui.Watch(query.Get, func(_, _ string) {

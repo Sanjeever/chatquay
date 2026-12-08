@@ -71,6 +71,18 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 	if !main.Focused("Message") {
 		t.Fatal("closing the model picker did not return focus to the composer")
 	}
+	main.Key(ui.Cmd, ui.KeyK)
+	if !main.Focused("Search chats, messages, and commands") {
+		t.Fatal("search did not focus its input")
+	}
+	main.Type("new chat")
+	if _, ok := main.Find("New chat"); !ok {
+		t.Fatal("search did not match the new chat command")
+	}
+	main.Key(0, ui.KeyEscape)
+	if !main.Focused("Message") {
+		t.Fatal("closing search did not restore the composer focus")
+	}
 	a.sendWithEnter.Set(true)
 	beforeComposition := a.active.Peek().draft.Peek()
 	main.Compose("ni", 2)
