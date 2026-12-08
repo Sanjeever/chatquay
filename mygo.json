@@ -1,0 +1,6 @@
+{
+  "name": "ChatQuay",
+  "identifier": "com.chatquay.desktop.go",
+  "version": "0.1.0",
+  "out": "dist/mygo"
+}

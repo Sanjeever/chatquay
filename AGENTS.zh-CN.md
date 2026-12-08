@@ -4,9 +4,9 @@
 
 ## 模块边界
 
-- 使用 rust-toolchain.toml 固定的 Rust 工具链，提交 Cargo.lock。GPUI Kit 和平台界面适配位于 `src/desktop` 和 `src/main.rs`。存储、服务商协议、生成、工具和离线渲染位于库中。
+- 使用 go.mod 固定的 Go 1.27.3 和 MyGo v1.0.0-beta.6，提交 go.mod 和 go.sum。MyGo 界面和窗口适配位于 `internal/desktop`。迁移期间以 `src/` 为行为参照。
 - SQLite、文件、网络和排版工作放在后台。历史消息分页读取。保留变高消息、可见滚动锚点、尾部跟随、取消和已接收的部分回复。
-- 为 Rust 工作区数据库设置版本，使用事务保持写入一致。Qt 版工作区和凭据保留独立文件及命名空间。
+- 为 Go 工作区数据库设置版本，使用事务保持写入一致。使用全新数据库和 `com.chatquay.desktop.go` 凭据命名空间。
 - 凭据保存在 macOS 钥匙串或 Windows 凭据管理器。诊断信息不得包含凭据、请求正文、对话或工具结果。
 - 服务商端点支持用户配置的 HTTP 和 HTTPS 地址，拒绝重定向。界面从内存加载生成的富媒体和用户附件。用户主动点击后再打开 HTTP(S) 链接。
 - 用户发起生成时才按配置启动 MCP 程序及参数。限制工具轮次、调用数、子进程 I/O 和结果大小。
@@ -15,9 +15,10 @@
 ## 构建与验证
 
 ```sh
-pnpm run fmt:check
-pnpm run test
-pnpm run build
+CGO_ENABLED=0 go test ./...
+go vet ./...
+go tool mygo vet .
+CGO_ENABLED=0 go build ./...
 ```
 
-测试使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。GPUI 测试平台离屏运行。使用 `pnpm run package` 验证暂存的可执行文件。数据和打包产物留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。
+测试使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。用 MyGo 测试器离屏运行，再在原生窗口核对平台行为。使用 `go tool mygo build` 打包，Windows 设置 `GOFLAGS=-tags=mygo_nowebview`。数据和打包产物留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。

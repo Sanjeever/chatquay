@@ -4,9 +4,9 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 
 ## Boundaries
 
-- Use the Rust toolchain pinned in rust-toolchain.toml and commit Cargo.lock. Keep GPUI Kit and platform UI adapters in `src/desktop` and `src/main.rs`. Storage, provider protocols, generation, tools and offline rendering belong in the library.
+- Use Go 1.27.3 and MyGo v1.0.0-beta.6 as pinned in go.mod. Commit go.mod and go.sum. Keep MyGo UI and window adapters in `internal/desktop`. Use `src/` as a behavior reference during migration.
 - Keep SQLite, filesystem, network and typesetting work off the GUI thread. Read history in bounded pages. Preserve variable row heights, the visible scroll anchor, tail following, cancellation and partially received replies.
-- Version the Rust workspace schema and keep writes transactional. The Qt workspace and its credentials have their own files and namespace.
+- Version the Go workspace schema and keep writes transactional. Use a fresh database and the `com.chatquay.desktop.go` credential namespace.
 - Store credentials in macOS Keychain or Windows Credential Manager. Keep credentials, request bodies, conversations and tool results out of diagnostics.
 - Accept user-configured HTTP and HTTPS provider endpoints. Refuse redirects. Load generated rich media and user attachments from memory. Open HTTP(S) links only after explicit user interaction.
 - Start only the configured MCP program and arguments during a user-initiated generation. Limit tool rounds, calls, subprocess I/O and tool response sizes.
@@ -15,9 +15,10 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 ## Build and verify
 
 ```sh
-pnpm run fmt:check
-pnpm run test
-pnpm run build
+CGO_ENABLED=0 go test ./...
+go vet ./...
+go tool mygo vet .
+CGO_ENABLED=0 go build ./...
 ```
 
-Use temporary profiles, loopback HTTP and local MCP fixtures. Run the GPUI test platform without creating a native window. Use `pnpm run package` to verify the staged executable. Keep data and package output outside Git. Commit or publish only as authorized, using Conventional Commits.
+Use temporary profiles, loopback HTTP and local MCP fixtures. Run MyGo's offscreen tester and verify platform behavior in native windows. Package with `go tool mygo build`, using `GOFLAGS=-tags=mygo_nowebview` on Windows. Keep data and package output outside Git. Commit or publish only as authorized, using Conventional Commits.
