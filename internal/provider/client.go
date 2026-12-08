@@ -87,7 +87,11 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "text/event-stream")
+		accept := "application/json"
+		if encoded, ok := body.(object); ok && encoded["stream"] == true {
+			accept = "text/event-stream"
+		}
+		req.Header.Set("Accept", accept)
 	}
 	if cfg.API == workspace.Messages {
 		req.Header.Set("anthropic-version", "2023-06-01")
