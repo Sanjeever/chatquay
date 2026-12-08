@@ -180,7 +180,10 @@ func (a *app) actionDialogs() {
 		current := a.modelChoice.Get()
 		if current != nil {
 			show := ui.NewSignal(true)
-			a.modelDialog(show, current.initial, func(model workspace.Model) { a.modelChoice.Set(nil); current.choose(model) })
+			a.modelDialog(show, func() workspace.Model { return current.initial }, func(model workspace.Model) {
+				a.modelChoice.Set(nil)
+				current.choose(model)
+			})
 		}
 	})
 	ui.DialogFor(a.versions, func(v *branchSelection, panel ui.Element) {
@@ -236,7 +239,8 @@ func (a *app) switchBranch(current *conversation, branch int64) {
 			rows = append(rows, newRow(message))
 		}
 		current.rows.Set(rows)
-		current.more.Set(len(rows) >= storage.PageSize)
+		current.more.Set(len(rows) > 0 && page[0].Position > 1)
+		current.newer.Set(false)
 	})
 }
 

@@ -169,11 +169,9 @@ func (a *app) searchDialog(compact bool) func() {
 	return func() { open.Set(true) }
 }
 
-func (a *app) modelDialog(open *ui.Signal[bool], value workspace.Model, choose func(workspace.Model)) {
+func (a *app) modelDialog(open *ui.Signal[bool], modelValue func() workspace.Model, choose func(workspace.Model)) {
 	palette := command.NewState()
 	palette.Label = a.words("Find a model", "查找模型")
-	from := ui.NewSignal(value.ProviderID)
-	model := ui.NewSignal(value.ID)
 	models := func() []command.Item {
 		var items []command.Item
 		for _, cfg := range a.providers.Get() {
@@ -206,11 +204,13 @@ func (a *app) modelDialog(open *ui.Signal[bool], value workspace.Model, choose f
 			})
 			return
 		}
+		value := modelValue()
+		model := ui.NewSignal(value.ID)
 		defaultProvider := config[0].Name
 		names := make([]string, len(config))
 		for i, p := range config {
 			names[i] = p.Name
-			if p.ID == from.Peek() {
+			if p.ID == value.ProviderID {
 				defaultProvider = p.Name
 			}
 		}
@@ -220,7 +220,6 @@ func (a *app) modelDialog(open *ui.Signal[bool], value workspace.Model, choose f
 			if id := strings.TrimSpace(model.Peek()); id != "" {
 				for _, p := range config {
 					if p.Name == selected.Peek() {
-						from.Set(p.ID)
 						choose(workspace.Model{ProviderID: p.ID, ID: id})
 						open.Set(false)
 						return

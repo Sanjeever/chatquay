@@ -28,7 +28,7 @@ func (a *app) transcript(current *conversation, compact bool) {
 				ui.Button(a.words("Earlier messages", "更早消息")).Style(quiet).Disabled(current.paging).
 					OnClick(func() { a.loadEarlier(current) })
 			})
-			ui.Show(func() bool { return len(current.rows.Get()) > 0 && !list.AtEnd() }, func() {
+			ui.Show(func() bool { return current.newer.Get() || (len(current.rows.Get()) > 0 && !list.AtEnd()) }, func() {
 				ui.Button(a.words("Jump to latest", "跳到最新")).Style(quiet).OnClick(func() { a.newest(current) })
 			})
 		})
@@ -53,42 +53,57 @@ func (a *app) transcript(current *conversation, compact bool) {
 			}
 		})
 	}
-	jump(current.jump.Peek())
+	initial := current.anchor
+	if compact {
+		initial = current.panelAnchor
+	}
+	jump(initial)
 	ui.Watch(current.jump.Get, func(anchor, _ workspace.Anchor) { jump(anchor) })
-	if !compact {
-		saveAnchor := func() {
-			rows := current.rows.Peek()
-			first, _ := list.Visible()
-			if first >= len(rows) {
+	saveAnchor := func() {
+		if !list.Valid() {
+			return
+		}
+		rows := current.rows.Peek()
+		first, _ := list.Visible()
+		if first >= len(rows) {
+			return
+		}
+		var anchor workspace.Anchor
+		if current.newer.Peek() || !list.AtEnd() {
+			row := rows[first]
+			el := visibleRows[row.id]
+			if !el.Valid() {
 				return
 			}
-			var anchor workspace.Anchor
-			if !list.AtEnd() {
-				row := rows[first]
-				el := visibleRows[row.id]
-				anchor = workspace.Anchor{MessageID: row.id, Position: row.message.Peek().Position, Offset: list.Bounds().Y - el.Bounds().Y}
-			}
-			if anchor != current.anchor {
-				current.anchor = anchor
-				branch := current.chat.Peek().BranchID
-				a.write(current.notice, a.words("Could not save reading position", "无法保存阅读位置"),
-					func(ctx context.Context) error { return a.store.SaveAnchor(ctx, branch, anchor) }, nil)
+			anchor = workspace.Anchor{MessageID: row.id, Position: row.message.Peek().Position, Offset: list.Bounds().Y - el.Bounds().Y}
+		}
+		if compact {
+			current.panelAnchor = anchor
+			return
+		}
+		if anchor != current.anchor {
+			current.anchor = anchor
+			branch := current.chat.Peek().BranchID
+			a.write(current.notice, a.words("Could not save reading position", "无法保存阅读位置"),
+				func(ctx context.Context) error { return a.store.SaveAnchor(ctx, branch, anchor) }, nil)
+		}
+	}
+	var cancel func()
+	list.OnScroll(func(ui.ScrollEvent) bool {
+		if cancel != nil {
+			cancel()
+		}
+		cancel = c.After(220*time.Millisecond, func() { cancel = nil; saveAnchor() })
+		return false
+	})
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+			if !a.quitting {
+				saveAnchor()
 			}
 		}
-		var cancel func()
-		list.OnScroll(func(ui.ScrollEvent) bool {
-			if cancel != nil {
-				cancel()
-			}
-			cancel = c.After(220*time.Millisecond, saveAnchor)
-			return false
-		})
-		ui.OnCleanup(func() {
-			if cancel != nil {
-				cancel()
-			}
-		})
-	}
+	})
 }
 
 func (a *app) messageView(current *conversation, row *messageRow, compact bool) {

@@ -69,6 +69,13 @@ func (s *Store) Page(ctx context.Context, branch, before int64, limit int) ([]wo
 	return messages, rows.Err()
 }
 
+func (s *Store) HasLater(ctx context.Context, branch, position int64) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM branch_messages WHERE branch_id=? AND position>?)", branch, position).Scan(&exists)
+	return exists, err
+}
+
 func (s *Store) Message(ctx context.Context, branch, position int64) (workspace.Message, error) {
 	m, err := scanMessage(s.db.QueryRowContext(ctx, "SELECT "+messageColumns+`
 		FROM branch_messages bm JOIN messages m ON m.id=bm.message_id WHERE bm.branch_id=? AND bm.position=?`, branch, position))

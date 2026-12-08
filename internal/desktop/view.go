@@ -179,6 +179,7 @@ func (a *app) chatView(compact bool, drawer *ui.Signal[bool], search func()) {
 func (a *app) composer(current *conversation, compact bool) {
 	c := ui.Current()
 	dialog := ui.NewSignal(false)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, func() { dialog.Set(true) })
 	var cancelDraft func()
 	ui.Watch(current.draft.Get, func(after, before string) {
 		if after == before || current.preparing.Peek() {
@@ -208,7 +209,7 @@ func (a *app) composer(current *conversation, compact bool) {
 		})
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
 			Style(contentWidth, s.Gap(4), s.Padding(7), s.Background(surface),
-				s.BorderWidth(1), s.BorderColor(line), s.Radius(14)).Children(func() {
+				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(14)).Children(func() {
 			a.draftAttachments(current)
 			send := func() {
 				if !current.busy.Peek() {
@@ -270,7 +271,7 @@ func (a *app) composer(current *conversation, compact bool) {
 			})
 		})
 	})
-	a.modelDialog(dialog, current.chat.Peek().Model, func(model workspace.Model) {
+	a.modelDialog(dialog, func() workspace.Model { return current.chat.Peek().Model }, func(model workspace.Model) {
 		chat := current.chat.Peek()
 		chat.Model = model
 		a.updateChat(current, chat)

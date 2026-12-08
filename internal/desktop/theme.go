@@ -16,6 +16,7 @@ var (
 	surface      = colors("#FFFFFF", "#222A26")
 	selected     = colors("#E9ECE7", "#2A342E")
 	line         = colors("#D9DDD7", "#36423B")
+	controlLine  = colors("#858F88", "#687E71")
 	ink          = colors("#1B231F", "#E8EEE9")
 	muted        = colors("#58635D", "#ADBAB1")
 	danger       = colors("#A83932", "#FFA59E")
@@ -32,7 +33,7 @@ func setupThemes(c *ui.Context) {
 	dark.AccentText = s.Hex("#132821")
 	for _, t := range []*ui.Theme{light, dark} {
 		t.Background, t.Surface, t.SurfaceHover, t.SurfacePressed = canvas, surface, selected, selected
-		t.Text, t.TextMuted, t.Border, t.Danger = ink, muted, line, danger
+		t.Text, t.TextMuted, t.Border, t.Danger = ink, muted, controlLine, danger
 		t.Font, t.FontSize, t.Radius = "Geist", 13, 7
 	}
 	c.SetThemes(light, dark)

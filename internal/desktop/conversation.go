@@ -25,10 +25,13 @@ type conversationData struct {
 	draft  workspace.Draft
 	page   []workspace.Message
 	anchor workspace.Anchor
+	newer  bool
 }
 
 func (d conversationData) mount() *conversation {
-	return newConversation(d.chat, d.draft, d.page, d.anchor)
+	current := newConversation(d.chat, d.draft, d.page, d.anchor)
+	current.newer.Set(d.newer)
+	return current
 }
 
 func (a *app) loadConversation(ctx context.Context, chat workspace.Chat, position int64) (conversationData, error) {
@@ -51,7 +54,11 @@ func (a *app) loadConversation(ctx context.Context, chat workspace.Chat, positio
 	if err != nil {
 		return conversationData{}, err
 	}
-	return conversationData{chat, draft, page, anchor}, nil
+	newer := false
+	if before > 0 && len(page) > 0 {
+		newer, err = a.store.HasLater(ctx, chat.BranchID, page[len(page)-1].Position)
+	}
+	return conversationData{chat, draft, page, anchor, newer}, err
 }
 
 func (a *app) selectChat(chat workspace.Chat, hit workspace.Anchor) {
@@ -87,6 +94,9 @@ func (a *app) selectChat(chat workspace.Chat, hit workspace.Anchor) {
 			current.draftDirty = true
 		}
 		a.sessions[current.id] = current
+		if hit.MessageID != 0 {
+			current.anchor, current.panelAnchor = hit, hit
+		}
 		a.activate(current)
 		if hit.MessageID != 0 {
 			current.jump.Set(hit)
@@ -206,8 +216,12 @@ func (a *app) loadEarlier(current *conversation) {
 		for _, message := range messages {
 			paged = append(paged, newRow(message))
 		}
-		paged = append(paged, latest[:min(len(latest), storage.MaxPage-len(paged))]...)
-		current.more.Set(len(messages) == storage.PageSize)
+		kept := min(len(latest), storage.MaxPage-len(paged))
+		paged = append(paged, latest[:kept]...)
+		current.more.Set(len(paged) > 0 && paged[0].message.Peek().Position > 1)
+		if kept < len(latest) {
+			current.newer.Set(true)
+		}
 		current.rows.Set(paged)
 	})
 }
@@ -229,8 +243,13 @@ func (a *app) newest(current *conversation) {
 				rows = append(rows, newRow(m))
 			}
 		}
-		current.more.Set(len(rows) >= storage.PageSize)
+		current.more.Set(len(rows) > 0 && page[0].Position > 1)
+		current.newer.Set(false)
 		current.rows.Set(rows)
+		current.panelAnchor = workspace.Anchor{}
+		current.anchor = workspace.Anchor{}
+		a.write(current.notice, a.words("Could not save reading position", "无法保存阅读位置"),
+			func(ctx context.Context) error { return a.store.SaveAnchor(ctx, chat.BranchID, workspace.Anchor{}) }, nil)
 		current.jump.Set(workspace.Anchor{MessageID: -time.Now().UnixNano()})
 	})
 }

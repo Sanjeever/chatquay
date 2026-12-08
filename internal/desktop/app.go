@@ -70,11 +70,13 @@ type conversation struct {
 	paging      *ui.Signal[bool]
 	summarizing *ui.Signal[bool]
 	more        *ui.Signal[bool]
+	newer       *ui.Signal[bool]
 	notice      *ui.Signal[string]
 	jump        *ui.Signal[workspace.Anchor]
 	draftDirty  bool
 	draftEpoch  uint64
 	anchor      workspace.Anchor
+	panelAnchor workspace.Anchor
 	visited     uint64
 }
 
@@ -95,9 +97,9 @@ func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.M
 	return &conversation{
 		id: c.ID, chat: ui.NewSignalFunc(c, nil), draft: ui.NewSignal(d.Text), attachments: ui.NewSignalFunc(d.Attachments, nil),
 		rows: ui.NewSignalFunc(rows, nil), busy: ui.NewSignal(false), preparing: ui.NewSignal(false),
-		paging: ui.NewSignal(false), more: ui.NewSignal(len(rows) >= storage.PageSize),
+		paging: ui.NewSignal(false), more: ui.NewSignal(len(rows) > 0 && messages[0].Position > 1), newer: ui.NewSignal(false),
 		summarizing: ui.NewSignal(false),
-		notice:      ui.NewSignal(""), jump: ui.NewSignal(anchor), anchor: anchor,
+		notice:      ui.NewSignal(""), jump: ui.NewSignal(workspace.Anchor{}), anchor: anchor,
 	}
 }
 
@@ -382,10 +384,10 @@ func runJob[T any](a *app, notice *ui.Signal[string], fn func(context.Context) (
 	select {
 	case a.work <- job:
 	default:
+		notice.Set(a.words("Workspace is busy", "工作区繁忙"))
 		var empty T
 		done(empty, errors.New("workspace is busy"))
 	}
-	_ = notice
 }
 
 func (a *app) write(notice *ui.Signal[string], errorText string, fn func(context.Context) error, saved func()) {
