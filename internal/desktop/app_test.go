@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,9 +48,47 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 	if _, ok := main.Find("Chats"); !ok {
 		t.Fatal("narrow window did not expose the chat drawer")
 	}
+	main.Key(ui.Cmd|ui.Shift, ui.KeyM)
+	if _, ok := main.Find("Add provider"); !ok {
+		t.Fatal("model shortcut did not open the provider entry point")
+	}
+	main.Key(0, ui.KeyEscape)
+	if !main.Focused("Message") {
+		t.Fatal("closing the model picker did not return focus to the composer")
+	}
 	for _, tester := range []*ui.Tester{main, panel} {
 		if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
 			t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
 		}
+	}
+}
+
+func BenchmarkTranscriptStream(b *testing.B) {
+	a := &app{language: ui.NewSignal("en")}
+	messages := make([]workspace.Message, storage.MaxPage)
+	for i := range messages {
+		messages[i] = workspace.Message{
+			ID: int64(i + 1), Position: int64(i + 1), Role: workspace.AssistantRole, Status: workspace.Complete,
+			Text: strings.Repeat("A paragraph of **Markdown** with some Chinese text 灯塔.\n\n", 1+i%7),
+		}
+	}
+	seed := strings.Repeat("A streamed line of Markdown with Chinese text 灯塔.\n\n", 320)
+	messages[len(messages)-1].Text = seed
+	messages[len(messages)-1].Status = workspace.Generating
+	current := newConversation(workspace.Chat{}, workspace.Draft{}, messages, workspace.Anchor{})
+	tester := ui.NewTester(func() { a.transcript(current, true) }, 580, 420)
+	defer tester.Close()
+	latest := current.rows.Peek()[len(messages)-1]
+	text := seed
+	b.ReportAllocs()
+	for b.Loop() {
+		if len(text) >= len(seed)+(8<<10) {
+			text = seed
+		}
+		text += "A streamed update with a sentence. "
+		reply := latest.message.Peek()
+		reply.Text = text
+		latest.message.Set(reply)
+		tester.Frame()
 	}
 }

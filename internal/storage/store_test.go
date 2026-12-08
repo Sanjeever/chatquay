@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -91,6 +92,38 @@ func TestWorkspaceHistoryAndSnapshot(t *testing.T) {
 	}
 	if versions, err := copy.Versions(ctx, chat.ID, 2, prompt.ID); err != nil || len(versions) != 2 {
 		t.Fatalf("versions: %v, %v", versions, err)
+	}
+}
+
+func BenchmarkHistoryPage(b *testing.B) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(b.TempDir(), "history.sqlite"), true)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer s.Close()
+	chat, err := s.CreateChat(ctx, workspace.Chat{Title: "Long conversation"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := s.write(ctx, func(tx *sql.Tx) error {
+		for seq := int64(1); seq <= 16_000; seq++ {
+			message := workspace.Message{Position: seq, Role: workspace.AssistantRole, Status: workspace.Complete,
+				Text: "A completed Markdown **reply** in a long conversation 灯塔."}
+			if err := insertMessage(ctx, tx, chat.BranchID, &message); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		messages, err := s.Page(ctx, chat.BranchID, 8000, PageSize)
+		if err != nil || len(messages) != PageSize || messages[len(messages)-1].Position != 7999 {
+			b.Fatalf("invalid history page: %v", err)
+		}
 	}
 }
 
