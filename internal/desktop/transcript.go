@@ -126,14 +126,17 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 		panel := ui.Column().Group().Style(contentWidth, s.Gap(4))
 		panel.Children(func() {
 			if user {
-				ui.Column().Style(s.AlignSelf(s.End), s.MaxWidth(s.Percent(80)), s.Background(surface),
-					s.Radius(14), s.Padding(12, 16), s.Gap(8)).Children(func() {
-					ui.Show(func() bool { return row.message.Get().Text != "" }, func() {
-						ui.Column().Selectable().Children(func() {
-							ui.Text(func() string { return row.message.Get().Text }).Style(s.FontSize(16), s.LineHeight(1.6))
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
+					a.messageActions(c, current, row, true)
+					ui.Column().Style(s.MaxWidth(s.Percent(80)), s.Background(surface),
+						s.Radius(14), s.Padding(12, 16), s.Gap(8)).Children(func() {
+						ui.Show(func() bool { return row.message.Get().Text != "" }, func() {
+							ui.Column().Selectable().Children(func() {
+								ui.Text(func() string { return row.message.Get().Text }).Style(s.FontSize(16), s.LineHeight(1.6))
+							})
 						})
+						a.messageAttachments(row)
 					})
-					a.messageAttachments(row)
 				})
 			} else {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 6)).Children(func() {
@@ -148,8 +151,8 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 						Style(s.Width(30), s.Height(30), s.MinHeight(30)).OnClick(func() { showDetails(row) })
 				})
 				a.response(c, row)
+				a.messageActions(c, current, row, false)
 			}
-			a.messageActions(c, current, row, user)
 		})
 	})
 }
@@ -191,7 +194,7 @@ func (a *app) messageActions(c *ui.Context, current *conversation, row *messageR
 		}
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(2), s.Justify(s.Start), s.Align(s.Center),
-		s.When(user, s.Justify(s.End), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))).Children(func() {
+		s.When(user, s.Width(s.Auto), s.NoShrink(true), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))).Children(func() {
 		buttonSize := s.Of(s.Width(32), s.Height(32), s.MinHeight(32))
 		label := func() string {
 			if copied.Get() {

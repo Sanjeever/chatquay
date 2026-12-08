@@ -15,6 +15,8 @@ type listedModel struct {
 	provider string
 }
 
+const modelRowHeight = 46
+
 func (a *app) composerModel(current *conversation) {
 	open := ui.NewSignal(false)
 	manual := ui.NewSignal(false)
@@ -139,10 +141,10 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 						ui.Icon(checkIcon).Style(s.Width(16), s.Height(16), s.TextColor(focus))
 					})
 				})
-			}).EstimatedRowHeight(42).Select(highlight).OnActivate(func(item listedModel) { pick(item.model) })
+			}).EstimatedRowHeight(modelRowHeight).Select(highlight).OnActivate(func(item listedModel) { pick(item.model) })
 		list.Label(a.words("Models", "模型")).Hidden(func() bool { return len(items.Get()) == 0 }).
 			Style(s.Width(s.Fill), s.Height(func() float32 {
-				return min(float32(len(items.Get())*42), max(84, min(252, c.Size().Get().Height-160)))
+				return min(float32(len(items.Get())*modelRowHeight), max(2*modelRowHeight, min(6*modelRowHeight, c.Size().Get().Height-160)))
 			}))
 		if pos := index(items.Peek(), ui.Untrack(value)); pos >= 0 {
 			list.ScrollTo(pos, s.Start)
@@ -167,7 +169,7 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 					next = max(pos-1, 0)
 				}
 				highlight.Set(matches[next].model)
-				list.Reveal(next, 0, 42)
+				list.Reveal(next, 0, modelRowHeight)
 			}
 			return true
 		})

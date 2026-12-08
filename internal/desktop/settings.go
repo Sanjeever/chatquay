@@ -35,7 +35,7 @@ func (a *app) settingsView() {
 				a.navLabel("Settings", "设置")
 				for _, page := range settingsPages {
 					active := func() bool { return a.configPage.Get() == page.key }
-					ui.Button(a.words(page.en, page.zh)).Selected(active).
+					ui.Button(a.words(page.en, page.zh)).AccessSelected(active).
 						Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.When(active, s.Background(selected))).
 						OnClick(func() { a.configPage.Set(page.key); a.notice.Set("") })
 				}

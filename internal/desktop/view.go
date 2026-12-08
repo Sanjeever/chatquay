@@ -134,9 +134,9 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 
 func navButton(label string, image *ui.SVG, shortcut string) ui.Element {
 	return ui.ButtonBase().Label(label).TooltipTruncated().Style(quiet, s.Width(s.Fill), s.Justify(s.Start),
-		s.Padding(0, 8), s.Gap(8)).Children(func() {
-		ui.Icon(image).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
-		ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.NoWrap(true))
+		s.Padding(0, 8), s.Gap(8), s.TextColor(muted)).Children(func() {
+		ui.Icon(image).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+		ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.NoWrap(true), s.TextColor(ink))
 		if shortcut != "" {
 			ui.Text(shortcut).Style(s.NoShrink(true), s.TextColor(muted), s.FontSize(11), s.Padding(1, 4),
 				s.BorderWidth(1), s.BorderColor(line), s.Radius(4))
@@ -190,9 +190,12 @@ func (a *app) chatGroup(pinned bool, en, zh string, run func(func()) func()) {
 			if pinned {
 				image = pinIcon
 			}
-			active := func() bool { return a.active.Get() != nil && a.active.Get().id == chat.ID }
+			active := func() bool {
+				current := a.active.Get()
+				return current != nil && current.id == chat.ID
+			}
 			navButton(a.chatTitle(chat.Title), image, "").
-				Selected(active).Style(s.When(active, s.Background(selected), s.Hover(s.Background(selected)))).
+				AccessSelected(active).Style(s.When(active, s.Background(selected), s.TextColor(focus), s.Hover(s.Background(selected)))).
 				OnClick(run(func() { a.selectChat(chat, workspace.Anchor{}) }))
 		})
 	})
@@ -246,7 +249,7 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 				})
 				iconButton(a.words("Quick Chat", "快捷聊天"), quickIcon).OnClick(a.toggleCompanion)
 			}
-			detailsTrigger = iconButton(a.words("Conversation details", "对话详情"), inspectorIcon).Selected(details).
+			detailsTrigger = iconButton(a.words("Conversation details", "对话详情"), inspectorIcon).Checked(details).
 				Style(s.When(details, s.Background(selected), s.TextColor(focus))).OnClick(func() {
 				if details.Peek() && reply.Peek() == nil {
 					closeDetails()

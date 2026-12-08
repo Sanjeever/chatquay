@@ -50,8 +50,13 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 
 	render := func(cache map[string]rich.Formula) {
 		opts := &markdown.Options{
-			Theme: &markdown.Theme{Font: "Geist", FontSize: 16, LineHeight: 1.55, CodeFont: "Geist Mono", CodeSize: 0.8125,
-				Text: ink, Muted: muted, CodeBlockBackground: surface, CodeBlockBorder: line},
+			Theme: &markdown.Theme{
+				Font: "Geist", FontSize: 16, LineHeight: 1.65, CodeFont: "Geist Mono", CodeSize: 0.8125,
+				Text: ink, Muted: muted, Link: focus, Rule: line, QuoteBar: line,
+				Headings:            [6]markdown.HeadingStyle{{Size: 1.38, Weight: s.Semibold}, {Size: 1.2, Weight: s.Semibold}},
+				CodeBlockBackground: surface, CodeBlockBorder: line,
+				TableHeader: canvas, TableBorder: line, TableCellPadding: [2]float32{0.75, 0.5},
+			},
 			Extensions: parser.Default | parser.ExtDollarMath,
 			OnLink: func(raw string) {
 				dest, err := url.Parse(raw)
