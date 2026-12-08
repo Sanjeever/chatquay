@@ -1,6 +1,8 @@
 package desktop
 
 import (
+	"time"
+
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -11,30 +13,41 @@ func colors(light, dark string) s.Color {
 }
 
 var (
-	canvas       = colors("#FCFCFA", "#171C1A")
-	sidebar      = colors("#F2F3EF", "#1C2320")
-	surface      = colors("#FFFFFF", "#222A26")
-	selected     = colors("#E9ECE7", "#2A342E")
-	line         = colors("#D9DDD7", "#36423B")
-	controlLine  = colors("#858F88", "#687E71")
-	ink          = colors("#1B231F", "#E8EEE9")
-	muted        = colors("#58635D", "#ADBAB1")
-	danger       = colors("#A83932", "#FFA59E")
-	contentWidth = s.Of(s.Width(s.Fill), s.MaxWidth(740))
-	action       = s.Of(s.MinHeight(32), s.Radius(7))
+	canvas       = colors("#F9FAFB", "#121417")
+	sidebar      = colors("#F2F4F7", "#181B20")
+	surface      = colors("#EBEEF2", "#1E2228")
+	hover        = colors("#E7EBF1", "#262A31")
+	selected     = colors("#E0E5EE", "#2C333D")
+	line         = colors("#DCE1E9", "#2B3038")
+	controlLine  = colors("#818B9C", "#687484")
+	ink          = colors("#191F28", "#E6EBF2")
+	muted        = colors("#505B6C", "#A1ADBE")
+	focus        = colors("#005FCC", "#83B7FF")
+	danger       = colors("#A53535", "#F89796")
+	filled       = colors("#1C2330", "#E0E7F1")
+	onFilled     = colors("#F8FAFD", "#19212B")
+	scrim        = colors("#222B3752", "#090C1299")
+	contentWidth = s.Of(s.Width(s.Fill), s.MaxWidth(688))
+	action       = s.Of(s.MinHeight(34), s.Radius(8))
 	quiet        = s.Of(action, s.Background(s.Transparent), s.BorderWidth(0),
-		s.Hover(s.Background(selected)), s.Pressed(s.Background(line)))
+		s.Hover(s.Background(hover)), s.Pressed(s.Background(selected)))
+	popupPanel = s.Of(s.Background(canvas), s.BorderColor(line), s.BorderWidth(1),
+		s.Radius(12), s.Padding(6), s.Gap(4), s.Shadow(s.BoxShadow{}))
+	filledButton = s.Of(action, s.Background(filled), s.TextColor(onFilled),
+		s.Hover(s.Background(ink)), s.Pressed(s.Background(muted)))
 )
 
 func setupThemes(c *ui.Context) {
-	light := ui.LightTheme().WithAccent(s.Hex("#225F56"))
-	dark := ui.DarkTheme().WithAccent(s.Hex("#A0DFCA"))
-	light.Focus, dark.Focus = s.Hex("#28796A"), s.Hex("#82D4BA")
-	dark.AccentText = s.Hex("#132821")
+	light := ui.LightTheme().WithAccent(s.Hex("#1C2330"))
+	dark := ui.DarkTheme().WithAccent(s.Hex("#E0E7F1"))
+	light.Focus, dark.Focus = s.Hex("#005FCC"), s.Hex("#83B7FF")
+	light.AccentText, dark.AccentText = s.Hex("#F8FAFD"), s.Hex("#19212B")
 	for _, t := range []*ui.Theme{light, dark} {
-		t.Background, t.Surface, t.SurfaceHover, t.SurfacePressed = canvas, surface, selected, selected
+		t.Background, t.Surface, t.SurfaceHover, t.SurfacePressed = canvas, surface, hover, selected
 		t.Text, t.TextMuted, t.Border, t.Danger = ink, muted, controlLine, danger
-		t.Font, t.FontSize, t.Radius = "Geist", 13, 7
+		t.Selection = selected
+		t.Font, t.FontSize, t.Radius = "Geist", 14, 8
+		t.TooltipDelay = 800 * time.Millisecond
 	}
 	c.SetThemes(light, dark)
 }
@@ -57,4 +70,10 @@ func (a *app) applyAppearance() {
 		language = "en"
 	}
 	mygo.App.SetLocale(language)
+}
+
+func (a *app) setTheme(value string) {
+	a.theme.Set(value)
+	a.applyAppearance()
+	a.savePreference("theme", value)
 }

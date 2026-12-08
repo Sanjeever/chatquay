@@ -26,6 +26,14 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 		a.view(false)
 	}, 1160, 790)
 	defer main.Close()
+	main.SetTitleBar(ui.TitleBar{Height: 56, Right: 138, Bottom: 56})
+	actions, ok := main.Find("Conversation actions")
+	if !ok || actions.X+actions.W > 1160-138 || main.DragRegionAt(actions.Center()) {
+		t.Fatalf("conversation actions overlap the Windows caption buttons or drag region: %+v", actions)
+	}
+	if !main.DragRegionAt(ui.Point{X: 550, Y: 26}) {
+		t.Fatal("conversation title bar lost its drag region")
+	}
 	panel := ui.NewTester(func() { a.view(true) }, 580, 420)
 	defer panel.Close()
 	if err := panel.Click("Message"); err != nil {
@@ -45,8 +53,15 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 		t.Fatalf("main window lost shared draft: %q", draft)
 	}
 	main.Resize(700, 500)
-	if _, ok := main.Find("Chats"); !ok {
-		t.Fatal("narrow window did not expose the chat drawer")
+	main.SetTitleBar(ui.TitleBar{Height: 42, Left: 82, Bottom: 34})
+	drawer, ok := main.Find("Chats")
+	if !ok || drawer.X < 82 {
+		t.Fatalf("chat drawer trigger overlaps the macOS window buttons: %+v", drawer)
+	}
+	main.SetTitleBar(ui.TitleBar{})
+	fullscreen, ok := main.Find("Chats")
+	if !ok || fullscreen.X >= drawer.X {
+		t.Fatalf("chat drawer did not reclaim the macOS control inset in full screen: %+v", fullscreen)
 	}
 	main.Key(ui.Cmd|ui.Shift, ui.KeyM)
 	if _, ok := main.Find("Add provider"); !ok {

@@ -307,6 +307,8 @@ func (a *app) openMain() {
 	}
 	a.main = mygo.NewWindow(mygo.WindowOptions{
 		Title: "ChatQuay", Width: 1160, Height: 790, MinWidth: 620, MinHeight: 480, StateKey: "main",
+		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: titleBarHeight,
+		TrafficLightPosition: &mygo.Point{X: 16, Y: 22},
 		Content: ui.View(func() {
 			a.mainContext = ui.Current()
 			a.view(false)

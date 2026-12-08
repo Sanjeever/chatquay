@@ -25,46 +25,58 @@ var settingsPages = []preferencesPage{
 
 func (a *app) settingsView() {
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(195), s.Height(s.Fill), s.Padding(12), s.Gap(5), s.Background(sidebar),
+		ui.Column().Style(s.Width(sidebarWidth), s.Height(s.Fill), s.Background(sidebar),
 			s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
-			ui.Button(a.words("‹ Chats", "‹ 对话")).Style(quiet, s.Justify(s.Start)).OnClick(func() { a.settings.Set(false) })
-			a.navLabel("Settings", "设置")
-			for _, page := range settingsPages {
-				ui.Button(a.words(page.en, page.zh)).Style(quiet, s.Width(s.Fill), s.Justify(s.Start),
-					s.When(func() bool { return a.configPage.Get() == page.key }, s.Background(selected))).
-					OnClick(func() { a.configPage.Set(page.key); a.notice.Set("") })
-			}
+			ui.Row().DragWindow().Style(windowBar(func() bool { return true }, false, 14)).Children(func() {
+				navButton(a.words("Back to chats", "返回对话"), backIcon, "").Style(s.Width(s.Auto), s.Grow(1)).
+					OnClick(func() { a.settings.Set(false) })
+			})
+			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Gap(4)).Children(func() {
+				a.navLabel("Settings", "设置")
+				for _, page := range settingsPages {
+					active := func() bool { return a.configPage.Get() == page.key }
+					ui.Button(a.words(page.en, page.zh)).Selected(active).
+						Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.When(active, s.Background(selected))).
+						OnClick(func() { a.configPage.Set(page.key); a.notice.Set("") })
+				}
+			})
 		})
-		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
-				ui.Column().Style(contentWidth, s.Gap(16)).Children(func() {
-					ui.Text(func() string {
-						key := a.configPage.Get()
-						for _, p := range settingsPages {
-							if p.key == key {
-								return a.words(p.en, p.zh)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+			ui.Row().DragWindow().Style(windowBar(nil, true, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(line)).
+				Children(func() {
+					ui.Text(a.words("Settings", "设置")).Style(s.FontWeight(s.Semibold))
+				})
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(contentWidth, s.Gap(16)).Children(func() {
+						ui.Text(func() string {
+							key := a.configPage.Get()
+							for _, p := range settingsPages {
+								if p.key == key {
+									return a.words(p.en, p.zh)
+								}
 							}
-						}
-						return ""
-					}).Style(s.FontSize(22), s.FontWeight(s.Semibold))
-					ui.Show(func() bool { return a.notice.Get() != "" }, func() {
-						ui.Text(a.notice).Style(s.TextColor(danger))
-					})
-					ui.Dynamic(func() {
-						switch a.configPage.Get() {
-						case "providers":
-							a.providersPage()
-						case "assistants":
-							a.assistantsPage()
-						case "projects":
-							a.projectsPage()
-						case "tools":
-							a.toolsPage()
-						case "preferences":
-							a.preferencesPage()
-						case "data":
-							a.dataPage()
-						}
+							return ""
+						}).Style(s.FontSize(22), s.FontWeight(s.Semibold))
+						ui.Show(func() bool { return a.notice.Get() != "" }, func() {
+							ui.Text(a.notice).Style(s.TextColor(danger))
+						})
+						ui.Dynamic(func() {
+							switch a.configPage.Get() {
+							case "providers":
+								a.providersPage()
+							case "assistants":
+								a.assistantsPage()
+							case "projects":
+								a.projectsPage()
+							case "tools":
+								a.toolsPage()
+							case "preferences":
+								a.preferencesPage()
+							case "data":
+								a.dataPage()
+							}
+						})
 					})
 				})
 			})
@@ -279,9 +291,7 @@ func (a *app) preferencesPage() {
 		ui.Select(signal, items).Label(a.words("Theme", "主题"))
 		ui.Watch(signal.Get, func(value, _ string) {
 			if i := slices.Index(items, value); i >= 0 {
-				a.theme.Set(values[i])
-				a.applyAppearance()
-				a.savePreference("theme", values[i])
+				a.setTheme(values[i])
 			}
 		})
 	})
