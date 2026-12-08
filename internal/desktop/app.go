@@ -1,30 +1,149 @@
 package desktop
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
+	"slices"
+	"sync"
 
+	"github.com/Sanjeever/chatquay/assets"
+	"github.com/Sanjeever/chatquay/internal/credentials"
+	"github.com/Sanjeever/chatquay/internal/generation"
+	"github.com/Sanjeever/chatquay/internal/provider"
+	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/tools"
+	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 type app struct {
-	draft     *ui.Signal[string]
-	main      *mygo.Window
-	companion *mygo.Window
-	input     ui.Element
-	quitting  bool
-	hotkey    *ui.Signal[bool]
+	store   *storage.Store
+	secrets credentials.Store
+	client  *provider.Client
+	gen     *generation.Service
+	work    chan func()
+	workers sync.WaitGroup
+	ctx     context.Context
+	cancel  context.CancelFunc
+
+	main, companion *mygo.Window
+	mainContext     *ui.Context
+	mainInput       ui.Element
+	panelInput      ui.Element
+	quitting        bool
+	registered      string
+	hotkey          *ui.Signal[string]
+	hotkeyError     *ui.Signal[bool]
+	language        *ui.Signal[string]
+	theme           *ui.Signal[string]
+	sendWithEnter   *ui.Signal[bool]
+	settings        *ui.Signal[bool]
+	configPage      *ui.Signal[string]
+	edit            *ui.Signal[*textEdit]
+	modelChoice     *ui.Signal[*modelSelection]
+	versions        *ui.Signal[*branchSelection]
+	notice          *ui.Signal[string]
+	restored        *ui.Signal[string]
+	toolConfig      *ui.Signal[tools.Config]
+	chats           *ui.Signal[[]workspace.Chat]
+	providers       *ui.Signal[[]workspace.Provider]
+	assistants      *ui.Signal[[]workspace.Assistant]
+	projects        *ui.Signal[[]workspace.Project]
+	active          *ui.Signal[*conversation]
+	sessions        map[string]*conversation
+	navigation      uint64
+}
+
+type conversation struct {
+	id          string
+	chat        *ui.Signal[workspace.Chat]
+	draft       *ui.Signal[string]
+	attachments *ui.Signal[[]workspace.Attachment]
+	rows        *ui.Signal[[]*messageRow]
+	busy        *ui.Signal[bool]
+	preparing   *ui.Signal[bool]
+	paging      *ui.Signal[bool]
+	summarizing *ui.Signal[bool]
+	more        *ui.Signal[bool]
+	notice      *ui.Signal[string]
+	jump        *ui.Signal[workspace.Anchor]
+	draftDirty  bool
+	draftEpoch  uint64
+	anchor      workspace.Anchor
+	visited     uint64
+}
+
+type messageRow struct {
+	id      int64
+	message *ui.Signal[workspace.Message]
+}
+
+func newRow(m workspace.Message) *messageRow {
+	return &messageRow{id: m.ID, message: ui.NewSignalFunc(m, nil)}
+}
+
+func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.Message, anchor workspace.Anchor) *conversation {
+	rows := make([]*messageRow, 0, len(messages))
+	for _, m := range messages {
+		rows = append(rows, newRow(m))
+	}
+	return &conversation{
+		id: c.ID, chat: ui.NewSignalFunc(c, nil), draft: ui.NewSignal(d.Text), attachments: ui.NewSignalFunc(d.Attachments, nil),
+		rows: ui.NewSignalFunc(rows, nil), busy: ui.NewSignal(false), preparing: ui.NewSignal(false),
+		paging: ui.NewSignal(false), more: ui.NewSignal(len(rows) >= storage.PageSize),
+		summarizing: ui.NewSignal(false),
+		notice:      ui.NewSignal(""), jump: ui.NewSignal(anchor), anchor: anchor,
+	}
 }
 
 const defaultHotkey = "CmdOrCtrl+Shift+Space"
 
-func Run() error {
-	a := &app{draft: ui.NewSignal(""), hotkey: ui.NewSignal(false)}
+func Run(path string) error {
 	mygo.App.SetName("ChatQuay")
-	if path := os.Getenv("CHATQUAY_DATA_DIR"); path != "" {
-		mygo.App.SetPath(mygo.PathUserData, path)
+	if err := ui.RegisterFont(assets.Geist, "Geist"); err != nil {
+		return err
 	}
+	if err := ui.RegisterFont(assets.GeistMono, "Geist Mono"); err != nil {
+		return err
+	}
+	profile := os.Getenv("CHATQUAY_DATA_DIR")
+	if profile == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			return err
+		}
+		profile = filepath.Join(dir, "com.chatquay.desktop.go")
+	}
+	mygo.App.SetPath(mygo.PathUserData, profile)
+	create := path == ""
+	if create {
+		path = filepath.Join(profile, "chatquay-go.sqlite")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store, err := storage.Open(ctx, path, create)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	secrets, err := credentials.Open()
+	if err != nil {
+		return err
+	}
+	a, err := loadApp(ctx, store, secrets)
+	if err != nil {
+		return err
+	}
+	a.cancel = cancel
+	a.workers.Go(func() {
+		for job := range a.work {
+			job()
+		}
+	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
 	mygo.App.OnQuitCanceled(func() { a.quitting = false })
 	mygo.App.OnActivate(func(visible bool) {
@@ -34,9 +153,104 @@ func Run() error {
 	})
 	mygo.App.WhenReady(func() {
 		a.openMain()
-		a.hotkey.Set(mygo.GlobalShortcut.Register(defaultHotkey, a.toggleCompanion) == nil)
+		a.registerHotkey(a.hotkey.Peek())
+		a.applyAppearance()
 	})
-	return mygo.App.Run()
+	err = mygo.App.Run()
+	a.cancel()
+	a.gen.Close()
+	close(a.work)
+	a.workers.Wait()
+	for _, chat := range a.sessions {
+		if chat.draftDirty {
+			// Read signals on the main goroutine after the event loop ends.
+			err = errors.Join(err, a.store.SaveDraft(context.Background(), chat.id,
+				workspace.Draft{Text: chat.draft.Peek(), Attachments: chat.attachments.Peek()}))
+		}
+	}
+	return err
+}
+
+func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (*app, error) {
+	a := &app{
+		store: s, secrets: secrets, client: provider.New(), ctx: ctx, work: make(chan func(), 64),
+		settings: ui.NewSignal(false), configPage: ui.NewSignal("providers"), notice: ui.NewSignal(""),
+		edit: ui.NewSignal[*textEdit](nil), modelChoice: ui.NewSignal[*modelSelection](nil), versions: ui.NewSignal[*branchSelection](nil),
+		hotkeyError: ui.NewSignal(false), active: ui.NewSignal[*conversation](nil), sessions: make(map[string]*conversation),
+	}
+	a.gen = generation.New(s, secrets, a.client)
+	a.restored = ui.NewSignal("")
+	var cfg tools.Config
+	raw, err := s.Setting(ctx, "tools")
+	if err != nil {
+		return nil, err
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+			return nil, err
+		}
+	}
+	a.toolConfig = ui.NewSignalFunc(cfg, nil)
+	chats, err := s.Chats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	providers, err := s.Providers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	assistants, err := s.Assistants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.Projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.chats, a.providers = ui.NewSignalFunc(chats, nil), ui.NewSignalFunc(providers, nil)
+	a.assistants, a.projects = ui.NewSignalFunc(assistants, nil), ui.NewSignalFunc(projects, nil)
+	language, err := s.Setting(ctx, "language")
+	if err != nil {
+		return nil, err
+	}
+	theme, err := s.Setting(ctx, "theme")
+	if err != nil {
+		return nil, err
+	}
+	hotkey, err := s.Setting(ctx, "hotkey")
+	if err != nil {
+		return nil, err
+	}
+	sendKey, err := s.Setting(ctx, "send_key")
+	if err != nil {
+		return nil, err
+	}
+	if hotkey == "" {
+		hotkey = defaultHotkey
+	}
+	a.theme, a.language = ui.NewSignal(theme), ui.NewSignal(language)
+	a.hotkey, a.sendWithEnter = ui.NewSignal(hotkey), ui.NewSignal(sendKey == "enter")
+	if len(chats) == 0 {
+		p, err := s.CreateChat(ctx, workspace.Chat{Model: a.defaultModel()})
+		if err != nil {
+			return nil, err
+		}
+		chats = append(chats, p)
+		a.chats.Set(chats)
+	}
+	recent, err := s.Setting(ctx, "active_chat")
+	if err != nil {
+		return nil, err
+	}
+	index := slices.IndexFunc(chats, func(chat workspace.Chat) bool { return chat.ID == recent })
+	data, err := a.loadConversation(ctx, chats[max(0, index)], 0)
+	if err != nil {
+		return nil, err
+	}
+	current := data.mount()
+	a.sessions[current.id] = current
+	a.active.Set(current)
+	return a, nil
 }
 
 func (a *app) openMain() {
@@ -46,21 +260,52 @@ func (a *app) openMain() {
 		return
 	}
 	a.main = mygo.NewWindow(mygo.WindowOptions{
-		Title: "ChatQuay", Width: 1160, Height: 790, MinWidth: 620, MinHeight: 480,
-		Content: ui.View(func() { a.view(false) }),
+		Title: "ChatQuay", Width: 1160, Height: 790, MinWidth: 620, MinHeight: 480, StateKey: "main",
+		Content: ui.View(func() {
+			a.mainContext = ui.Current()
+			a.view(false)
+		}),
+	})
+	a.main.OnClose(func(e *mygo.CloseEvent) {
+		if !a.quitting && a.registered != "" {
+			e.PreventDefault()
+			a.main.Hide()
+		}
 	})
 	a.main.OnClosed(func() {
 		a.main = nil
-		if !a.quitting && !a.hotkey.Peek() {
+		if !a.quitting {
 			mygo.App.Quit()
 		}
 	})
 }
 
+func (a *app) registerHotkey(accelerator string) bool {
+	if a.registered == accelerator {
+		a.hotkeyError.Set(false)
+		return true
+	}
+	if accelerator != "off" {
+		if err := mygo.GlobalShortcut.Register(accelerator, a.toggleCompanion); err != nil {
+			a.hotkeyError.Set(true)
+			return false
+		}
+	}
+	if a.registered != "" {
+		mygo.GlobalShortcut.Unregister(a.registered)
+	}
+	a.registered = ""
+	if accelerator != "off" {
+		a.registered = accelerator
+	}
+	a.hotkeyError.Set(false)
+	return true
+}
+
 func (a *app) toggleCompanion() {
 	if a.companion == nil {
 		a.companion = mygo.NewWindow(mygo.WindowOptions{
-			Title: "Quick Chat", Width: 580, Height: 420, MinWidth: 420, MinHeight: 320,
+			Title: a.words("Quick Chat", "快捷聊天"), Width: 580, Height: 420, MinWidth: 420, MinHeight: 320,
 			Panel: true, Hidden: true, Frameless: true, Content: ui.View(func() { a.view(true) }),
 		})
 		a.companion.OnClose(func(e *mygo.CloseEvent) {
@@ -79,32 +324,34 @@ func (a *app) toggleCompanion() {
 	area := display.WorkArea
 	a.companion.SetPosition(area.X+(area.Width-w)/2, area.Y+(area.Height-h)/3)
 	a.companion.Show()
-	if a.input.Valid() {
-		a.input.Focus()
-	}
+	a.panelInput.Focus()
 }
 
-func (a *app) view(compact bool) {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Padding(24), s.Gap(12)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.MaxWidth(740), s.Align(s.Center), s.Gap(8)).Children(func() {
-			if compact {
-				ui.Text("Quick Chat").Style(s.Grow(1), s.FontWeight(s.Bold))
-				ui.Button("Open in main window").OnClick(func() {
-					a.companion.Hide()
-					a.openMain()
-				})
-			} else {
-				ui.Text("ChatQuay").Style(s.Grow(1), s.FontWeight(s.Bold))
-				ui.Button("Quick Chat").OnClick(a.toggleCompanion)
-			}
-		})
-		ui.Column().Style(s.Grow(1))
-		input := ui.TextArea(a.draft).Lines(2, 8).Placeholder("Message ChatQuay")
-		input.Label("Message")
-		input.Style(s.Width(s.Fill), s.MaxWidth(740))
-		if compact {
-			a.input = input.Element
+func runJob[T any](a *app, notice *ui.Signal[string], fn func(context.Context) (T, error), done func(T, error)) {
+	post := a.mainContext.Post
+	job := func() {
+		v, err := fn(a.ctx)
+		if a.ctx.Err() == nil {
+			post(func() { done(v, err) })
 		}
-		input.Focus()
+	}
+	select {
+	case a.work <- job:
+	default:
+		var empty T
+		done(empty, errors.New("workspace is busy"))
+	}
+	_ = notice
+}
+
+func (a *app) write(notice *ui.Signal[string], errorText string, fn func(context.Context) error, saved func()) {
+	runJob(a, notice, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, fn(ctx)
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			notice.Set(errorText)
+		} else if saved != nil {
+			saved()
+		}
 	})
 }

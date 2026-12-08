@@ -1,0 +1,327 @@
+package desktop
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Sanjeever/chatquay/internal/credentials"
+	"github.com/Sanjeever/chatquay/internal/provider"
+	"github.com/Sanjeever/chatquay/internal/workspace"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type preferencesPage struct{ key, en, zh string }
+
+var settingsPages = []preferencesPage{
+	{"providers", "Providers", "服务商"}, {"assistants", "Assistants", "助手"},
+	{"projects", "Projects", "项目"}, {"tools", "Tools", "工具"},
+	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
+}
+
+func (a *app) settingsView() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(195), s.Height(s.Fill), s.Padding(12), s.Gap(5), s.Background(sidebar),
+			s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
+			ui.Button(a.words("‹ Chats", "‹ 对话")).Style(quiet, s.Justify(s.Start)).OnClick(func() { a.settings.Set(false) })
+			a.navLabel("Settings", "设置")
+			for _, page := range settingsPages {
+				ui.Button(a.words(page.en, page.zh)).Style(quiet, s.Width(s.Fill), s.Justify(s.Start),
+					s.When(func() bool { return a.configPage.Get() == page.key }, s.Background(selected))).
+					OnClick(func() { a.configPage.Set(page.key); a.notice.Set("") })
+			}
+		})
+		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(contentWidth, s.Gap(16)).Children(func() {
+					ui.Text(func() string {
+						key := a.configPage.Get()
+						for _, p := range settingsPages {
+							if p.key == key {
+								return a.words(p.en, p.zh)
+							}
+						}
+						return ""
+					}).Style(s.FontSize(22), s.FontWeight(s.Semibold))
+					ui.Show(func() bool { return a.notice.Get() != "" }, func() {
+						ui.Text(a.notice).Style(s.TextColor(danger))
+					})
+					ui.Dynamic(func() {
+						switch a.configPage.Get() {
+						case "providers":
+							a.providersPage()
+						case "assistants":
+							a.assistantsPage()
+						case "projects":
+							a.projectsPage()
+						case "tools":
+							a.toolsPage()
+						case "preferences":
+							a.preferencesPage()
+						case "data":
+							a.dataPage()
+						}
+					})
+				})
+			})
+		})
+	})
+}
+
+func settingsRow(label string, contents func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(0, 0, 10),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(line)).Children(func() {
+		ui.Text(label).Style(s.Grow(1), s.MinWidth(120))
+		contents()
+	})
+}
+
+func inputField(label, placeholder string, value *ui.Signal[string]) *ui.TextInputElement {
+	var field *ui.TextInputElement
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		ui.Text(label).Style(s.TextColor(muted))
+		field = ui.TextInput(value).Placeholder(placeholder)
+		field.Label(label).Style(s.Width(s.Fill))
+	})
+	return field
+}
+
+func textField(label string, value *ui.Signal[string], minLines, maxLines int) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		ui.Text(label).Style(s.TextColor(muted))
+		ui.TextArea(value).Lines(minLines, maxLines).Label(label).Style(s.Width(s.Fill), s.MinHeight(0))
+	})
+}
+
+func (a *app) providersPage() {
+	editor := ui.NewSignal[*workspace.Provider](nil)
+	ui.Button(a.words("Add provider", "添加服务商")).Style(s.AlignSelf(s.Start)).
+		OnClick(func() { editor.Set(&workspace.Provider{API: workspace.ChatCompletions}) })
+	ui.For(a.providers, func(p workspace.Provider) string { return p.ID }, func(p workspace.Provider) {
+		settingsRow(p.Name, func() {
+			ui.Text(string(p.API)).Style(s.TextColor(muted))
+			ui.Button(a.words("Edit", "编辑")).Style(quiet).OnClick(func() { editor.Set(&p) })
+		})
+	})
+	ui.DialogFor(editor, func(p *workspace.Provider, panel ui.Element) {
+		a.providerForm(panel, *p, func() { editor.Set(nil) })
+	})
+}
+
+func (a *app) providerForm(panel ui.Element, original workspace.Provider, close func()) {
+	panel.Label(a.words("Provider", "服务商")).Style(s.Width(540), s.MaxHeight(s.Percent(93)), s.Gap(8))
+	name := ui.NewSignal(original.Name)
+	endpoint := ui.NewSignal(original.Endpoint)
+	effort := ui.NewSignal(original.Effort)
+	protocols := []string{"Chat Completions", "Responses", "Anthropic Messages"}
+	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages}
+	protocol := ui.NewSignal(protocols[max(0, slices.Index(apis, original.API))])
+	key := ui.NewSignal("")
+	models := ui.NewSignal(strings.Join(original.Models, "\n"))
+	busy := ui.NewSignal(false)
+	status := ui.NewSignal("")
+	mounted := true
+	ui.OnCleanup(func() { mounted = false })
+	read := func() workspace.Provider {
+		result := original
+		result.Name = strings.TrimSpace(name.Peek())
+		result.Endpoint = strings.TrimSpace(endpoint.Peek())
+		result.API = apis[max(0, slices.Index(protocols, protocol.Peek()))]
+		result.Effort = strings.TrimSpace(effort.Peek())
+		result.Models = splitModels(models.Peek())
+		return result
+	}
+	ui.Text(a.words("Provider", "服务商")).Style(s.FontSize(18), s.FontWeight(s.Semibold))
+	ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2)).Children(func() {
+			inputField(a.words("Name", "名称"), "", name).Focus()
+			settingsRow(a.words("Protocol", "协议"), func() { ui.Select(protocol, protocols).Label(a.words("Protocol", "协议")) })
+			inputField(a.words("Base URL", "基础 URL"), "https://api.example.com/v1", endpoint)
+			inputField(a.words("API key", "API 密钥"), a.words("Optional", "可选"), key).Password(true)
+			inputField(a.words("Reasoning effort", "推理强度"), a.words("Default", "默认"), effort)
+			textField(a.words("Model IDs, one per line", "模型 ID，每行一个"), models, 3, 6)
+		})
+	})
+	ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
+	ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Width(s.Fill)).Children(func() {
+		ui.Button(a.words("Discover models", "发现模型")).Disabled(busy).OnClick(func() {
+			cfg, entered := read(), strings.TrimSpace(key.Peek())
+			busy.Set(true)
+			status.Set("")
+			post := a.mainContext.Post
+			a.workers.Go(func() {
+				ctx, cancel := context.WithTimeout(a.ctx, 25*time.Second)
+				defer cancel()
+				secret := entered
+				var err error
+				if cfg.ID != "" && secret == "" {
+					secret, err = a.secrets.Get(cfg.ID)
+					if errors.Is(err, credentials.ErrNotFound) {
+						err = nil
+					}
+				}
+				var ids []string
+				if err == nil {
+					ids, err = a.client.Models(ctx, cfg, secret)
+				}
+				post(func() {
+					if !mounted {
+						return
+					}
+					busy.Set(false)
+					if err != nil {
+						status.Set(a.words("Could not discover models", "无法发现模型"))
+						return
+					}
+					models.Set(strings.Join(ids, "\n"))
+				})
+			})
+		})
+		if original.ID != "" {
+			ui.MenuButton("⋯", func(menu *ui.Menu) {
+				menu.Item(a.words("Remove API key", "移除 API 密钥")).OnClick(func() {
+					a.write(status, a.words("Could not remove key", "无法移除密钥"), func(context.Context) error {
+						err := a.secrets.Delete(original.ID)
+						if errors.Is(err, credentials.ErrNotFound) {
+							return nil
+						}
+						return err
+					}, func() { key.Set("") })
+				})
+				menu.Item(a.words("Delete provider", "删除服务商")).OnClick(func() {
+					a.confirm(a.words("Delete provider?", "删除服务商？"), original.Name, func() {
+						a.write(status, a.words("Could not delete provider", "无法删除服务商"), func(ctx context.Context) error {
+							if err := a.secrets.Delete(original.ID); err != nil && !errors.Is(err, credentials.ErrNotFound) {
+								return err
+							}
+							return a.store.DeleteProvider(ctx, original.ID)
+						}, func() {
+							a.providers.Set(slices.DeleteFunc(slices.Clone(a.providers.Peek()), func(p workspace.Provider) bool { return p.ID == original.ID }))
+							close()
+						})
+					})
+				})
+			}).Label(a.words("Provider actions", "服务商操作"))
+		}
+		ui.Box().Style(s.Grow(1))
+		ui.Button(a.words("Cancel", "取消")).OnClick(close)
+		ui.PrimaryButton(a.words("Save", "保存")).Disabled(busy).OnClick(func() {
+			cfg := read()
+			if _, err := provider.Endpoint(cfg.Endpoint, cfg.API, false); err != nil || cfg.Name == "" {
+				status.Set(a.words("Enter a name and valid HTTP(S) URL", "请输入名称和有效的 HTTP(S) 地址"))
+				return
+			}
+			if slices.ContainsFunc(a.providers.Peek(), func(p workspace.Provider) bool {
+				return p.ID != cfg.ID && strings.EqualFold(p.Name, cfg.Name)
+			}) {
+				status.Set(a.words("Provider name already exists", "服务商名称已存在"))
+				return
+			}
+			secret := strings.TrimSpace(key.Peek())
+			busy.Set(true)
+			status.Set("")
+			runJob(a, status, func(ctx context.Context) (workspace.Provider, error) {
+				if cfg.ID == "" {
+					cfg.ID = rand.Text()
+				}
+				if secret != "" {
+					if err := a.secrets.Set(cfg.ID, secret); err != nil {
+						return cfg, err
+					}
+				}
+				out, err := a.store.SaveProvider(ctx, cfg)
+				if err != nil && original.ID == "" && secret != "" {
+					err = errors.Join(err, a.secrets.Delete(cfg.ID))
+				}
+				return out, err
+			}, func(out workspace.Provider, err error) {
+				if err != nil {
+					if mounted {
+						busy.Set(false)
+						status.Set(a.words("Could not save provider or credential", "无法保存服务商或密钥"))
+					}
+					return
+				}
+				items := slices.DeleteFunc(slices.Clone(a.providers.Peek()), func(p workspace.Provider) bool { return p.ID == out.ID })
+				a.providers.Set(append(items, out))
+				if c := a.active.Peek(); c.chat.Peek().Model.ID == "" && len(out.Models) > 0 {
+					chat := c.chat.Peek()
+					chat.Model = workspace.Model{ProviderID: out.ID, ID: out.Models[0]}
+					a.updateChat(c, chat)
+				}
+				if mounted {
+					close()
+				}
+			})
+		})
+	})
+}
+
+func splitModels(value string) []string {
+	var result []string
+	for _, line := range strings.Split(value, "\n") {
+		if model := strings.TrimSpace(line); model != "" && !slices.Contains(result, model) {
+			result = append(result, model)
+		}
+	}
+	return result
+}
+
+func (a *app) preferencesPage() {
+	settingsRow(a.words("Theme", "主题"), func() {
+		items := []string{a.words("System", "系统"), a.words("Light", "浅色"), a.words("Dark", "深色")}
+		values := []string{"system", "light", "dark"}
+		signal := ui.NewSignal(items[max(0, slices.Index(values, a.theme.Peek()))])
+		ui.Select(signal, items).Label(a.words("Theme", "主题"))
+		ui.Watch(signal.Get, func(value, _ string) {
+			if i := slices.Index(items, value); i >= 0 {
+				a.theme.Set(values[i])
+				a.applyAppearance()
+				a.savePreference("theme", values[i])
+			}
+		})
+	})
+	settingsRow(a.words("Language", "语言"), func() {
+		values := []string{"English", "简体中文"}
+		choices := []string{"en", "zh-Hans"}
+		signal := ui.NewSignal(values[max(0, slices.Index(choices, a.language.Peek()))])
+		ui.Select(signal, values).Label(a.words("Language", "语言"))
+		ui.Watch(signal.Get, func(value, _ string) {
+			if i := slices.Index(values, value); i >= 0 {
+				a.savePreference("language", choices[i])
+				a.language.Set(choices[i])
+				a.applyAppearance()
+			}
+		})
+	})
+	settingsRow(a.words("Send with Enter", "按 Enter 发送"), func() {
+		ui.Checkbox(a.sendWithEnter, a.words("Send with Enter", "按 Enter 发送"))
+		ui.Watch(a.sendWithEnter.Get, func(current, _ bool) {
+			value := "shortcut"
+			if current {
+				value = "enter"
+			}
+			a.savePreference("send_key", value)
+		})
+	})
+	settingsRow(a.words("Quick Chat shortcut", "快捷聊天键"), func() {
+		record := ui.NewSignal(a.hotkey.Peek())
+		ui.TextInput(record).Label(a.words("Quick Chat shortcut", "快捷聊天键")).Style(s.Width(190))
+		apply := func(accelerator string) {
+			accelerator = strings.TrimSpace(accelerator)
+			if accelerator != "" && a.registerHotkey(accelerator) {
+				a.hotkey.Set(accelerator)
+				a.savePreference("hotkey", accelerator)
+			}
+		}
+		ui.Button(a.words("Apply", "应用")).OnClick(func() { apply(record.Peek()) })
+		ui.Button(a.words("Disable", "停用")).OnClick(func() { apply("off"); record.Set("off") })
+	})
+	ui.Show(a.hotkeyError, func() {
+		ui.Text(a.words("Shortcut unavailable. Choose a different combination.", "快捷键不可用。请选择其他组合。")).Style(s.TextColor(danger))
+	})
+}

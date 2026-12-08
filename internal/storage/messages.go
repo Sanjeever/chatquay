@@ -14,6 +14,8 @@ import (
 
 const messageColumns = "m.id,bm.position,m.role,m.text,m.status,m.detail"
 
+func NoMessage(err error) bool { return errors.Is(err, sql.ErrNoRows) }
+
 type messageDetail struct {
 	Reasoning, Provider, Model, Effort string
 	Assistant                          workspace.Assistant

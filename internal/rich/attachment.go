@@ -44,18 +44,40 @@ func ReadAttachment(path string) (workspace.Attachment, error) {
 		return out, errors.New("attachment exceeds 16 MiB")
 	}
 	out = workspace.Attachment{Name: filepath.Base(path), Data: raw, MIME: "text/plain"}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err == nil {
-		if !imageSizeOK(cfg) {
-			return workspace.Attachment{}, errors.New("attachment image is too large")
-		}
-		out.MIME = "image/" + format
+	if mime, err := imageMIME(raw); err == nil {
+		out.MIME = mime
 		return out, nil
+	} else if mime != "" {
+		return workspace.Attachment{}, err
 	}
 	if !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 {
 		return workspace.Attachment{}, errors.New("attachment must be UTF-8 text or an image")
 	}
 	return out, nil
+}
+
+func PastedImage(raw []byte) (workspace.Attachment, error) {
+	if len(raw) > MaxAttachment {
+		return workspace.Attachment{}, errors.New("attachment exceeds 16 MiB")
+	}
+	mime, err := imageMIME(raw)
+	if err != nil {
+		return workspace.Attachment{}, err
+	}
+	format := mime[len("image/"):]
+	return workspace.Attachment{Name: "clipboard." + format, MIME: mime, Data: raw}, nil
+}
+
+func imageMIME(raw []byte) (string, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	mime := "image/" + format
+	if !imageSizeOK(cfg) {
+		return mime, errors.New("attachment image is too large")
+	}
+	return mime, nil
 }
 
 func DecodeImage(raw []byte) (image.Image, error) {

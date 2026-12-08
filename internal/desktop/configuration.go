@@ -1,0 +1,364 @@
+package desktop
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Sanjeever/chatquay/internal/credentials"
+	"github.com/Sanjeever/chatquay/internal/generation"
+	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/tools"
+	"github.com/Sanjeever/chatquay/internal/workspace"
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *app) assistantsPage() {
+	editor := ui.NewSignal[*workspace.Assistant](nil)
+	ui.Button(a.words("Add assistant", "添加助手")).Style(s.AlignSelf(s.Start)).OnClick(func() { editor.Set(&workspace.Assistant{}) })
+	ui.For(a.assistants, func(assistant workspace.Assistant) string { return assistant.ID }, func(assistant workspace.Assistant) {
+		settingsRow(assistant.Name, func() {
+			ui.Button(a.words("Start chat", "开始对话")).Style(quiet).OnClick(func() { a.newChat("", assistant) })
+			ui.Button(a.words("Edit", "编辑")).Style(quiet).OnClick(func() { editor.Set(&assistant) })
+		})
+	})
+	ui.DialogFor(editor, func(original *workspace.Assistant, panel ui.Element) {
+		panel.Label(a.words("Assistant", "助手")).Style(s.Width(520), s.MaxHeight(s.Percent(94)))
+		name, instruction := ui.NewSignal(original.Name), ui.NewSignal(original.Instruction)
+		model, status := ui.NewSignal(original.Model), ui.NewSignal("")
+		maxTokens, contextLimit := ui.NewSignal(number(original.MaxOutput)), ui.NewSignal(number(original.Context))
+		temp, topP := ui.NewSignal(decimal(original.Temperature)), ui.NewSignal(decimal(original.TopP))
+		ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(7)).Children(func() {
+				inputField(a.words("Name", "名称"), "", name).Focus()
+				textField(a.words("Instructions", "指令"), instruction, 3, 6)
+				settingsRow(a.words("Default model", "默认模型"), func() {
+					ui.Button(func() string {
+						if m := model.Get(); m.ID != "" {
+							return m.ID
+						}
+						return a.words("Choose model", "选择模型")
+					}).OnClick(func() { a.modelChoice.Set(&modelSelection{initial: model.Peek(), choose: model.Set}) })
+				})
+				inputField(a.words("Temperature", "温度"), a.words("Default", "默认"), temp)
+				inputField("Top P", a.words("Default", "默认"), topP)
+				inputField(a.words("Maximum output tokens", "最大输出令牌数"), "", maxTokens)
+				inputField(a.words("Context tokens", "上下文令牌数"), "", contextLimit)
+			})
+		})
+		ui.Text(status).Style(s.TextColor(danger))
+		ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
+			if original.ID != "" {
+				ui.Button(a.words("Delete", "删除")).OnClick(func() {
+					a.confirm(a.words("Delete assistant?", "删除助手？"), original.Name, func() {
+						a.write(status, a.words("Could not delete assistant", "无法删除助手"), func(ctx context.Context) error {
+							return a.store.DeleteAssistant(ctx, original.ID)
+						}, func() {
+							a.assistants.Set(slices.DeleteFunc(slices.Clone(a.assistants.Peek()), func(assistant workspace.Assistant) bool { return assistant.ID == original.ID }))
+							editor.Set(nil)
+						})
+					})
+				})
+			}
+			ui.Button(a.words("Cancel", "取消")).OnClick(func() { editor.Set(nil) })
+			ui.PrimaryButton(a.words("Save", "保存")).OnClick(func() {
+				entry := *original
+				entry.Name, entry.Instruction, entry.Model = strings.TrimSpace(name.Peek()), instruction.Peek(), model.Peek()
+				var err error
+				if entry.MaxOutput, err = integer(maxTokens.Peek()); err == nil {
+					entry.Context, err = integer(contextLimit.Peek())
+				}
+				if err == nil {
+					entry.Temperature, err = optionalFloat(temp.Peek(), 2)
+				}
+				if err == nil {
+					entry.TopP, err = optionalFloat(topP.Peek(), 1)
+				}
+				if err != nil || entry.Name == "" {
+					status.Set(a.words("Enter a name and valid generation parameters", "请输入名称和有效的生成参数"))
+					return
+				}
+				runJob(a, status, func(ctx context.Context) (workspace.Assistant, error) {
+					return a.store.SaveAssistant(ctx, entry)
+				}, func(saved workspace.Assistant, err error) {
+					if err != nil {
+						status.Set(a.words("Could not save assistant", "无法保存助手"))
+						return
+					}
+					entries := slices.DeleteFunc(slices.Clone(a.assistants.Peek()), func(assistant workspace.Assistant) bool { return assistant.ID == saved.ID })
+					a.assistants.Set(append(entries, saved))
+					editor.Set(nil)
+				})
+			})
+		})
+	})
+}
+
+func number(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+func decimal(n *float64) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*n, 'f', -1, 64)
+}
+
+func integer(value string) (int, error) {
+	if value == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n <= 0 {
+		return 0, errors.New("invalid positive integer")
+	}
+	return n, nil
+}
+
+func optionalFloat(value string, max float64) (*float64, error) {
+	if value == "" {
+		return nil, nil
+	}
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil || !(n >= 0 && n <= max) {
+		return nil, errors.New("invalid parameter")
+	}
+	return &n, nil
+}
+
+func (a *app) projectsPage() {
+	editor := ui.NewSignal[*workspace.Project](nil)
+	ui.Button(a.words("Add project", "添加项目")).Style(s.AlignSelf(s.Start)).OnClick(func() { editor.Set(&workspace.Project{}) })
+	ui.For(a.projects, func(p workspace.Project) string { return p.ID }, func(p workspace.Project) {
+		settingsRow(p.Name, func() {
+			ui.Button(a.words("New chat", "新对话")).Style(quiet).OnClick(func() { a.newChat(p.ID, workspace.Assistant{}) })
+			ui.Button(a.words("Edit", "编辑")).Style(quiet).OnClick(func() { editor.Set(&p) })
+		})
+	})
+	ui.DialogFor(editor, func(p *workspace.Project, panel ui.Element) {
+		panel.Label(a.words("Project", "项目")).Style(s.Width(510), s.MaxHeight(s.Percent(92)))
+		name, instructions, status := ui.NewSignal(p.Name), ui.NewSignal(p.Instruction), ui.NewSignal("")
+		inputField(a.words("Name", "名称"), "", name).Focus()
+		textField(a.words("Instructions", "指令"), instructions, 3, 8)
+		ui.Text(status).Style(s.TextColor(danger))
+		if p.ID != "" {
+			a.projectFiles(p.ID, status)
+		}
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			if p.ID != "" {
+				ui.Button(a.words("Delete", "删除")).OnClick(func() {
+					a.confirm(a.words("Delete project?", "删除项目？"), p.Name, func() {
+						a.write(status, a.words("Could not delete project", "无法删除项目"), func(ctx context.Context) error {
+							return a.store.DeleteProject(ctx, p.ID)
+						}, func() {
+							a.projects.Set(slices.DeleteFunc(slices.Clone(a.projects.Peek()), func(old workspace.Project) bool { return old.ID == p.ID }))
+							for _, chat := range a.sessions {
+								c := chat.chat.Peek()
+								if c.ProjectID == p.ID {
+									c.ProjectID = ""
+									chat.chat.Set(c)
+									a.upsertChat(c)
+								}
+							}
+							editor.Set(nil)
+						})
+					})
+				})
+			}
+			ui.Button(a.words("Cancel", "取消")).OnClick(func() { editor.Set(nil) })
+			ui.PrimaryButton(a.words("Save", "保存")).OnClick(func() {
+				entry := workspace.Project{ID: p.ID, Name: strings.TrimSpace(name.Peek()), Instruction: instructions.Peek()}
+				runJob(a, status, func(ctx context.Context) (workspace.Project, error) { return a.store.SaveProject(ctx, entry) },
+					func(saved workspace.Project, err error) {
+						if err != nil {
+							status.Set(a.words("Could not save project", "无法保存项目"))
+							return
+						}
+						items := slices.DeleteFunc(slices.Clone(a.projects.Peek()), func(old workspace.Project) bool { return old.ID == saved.ID })
+						a.projects.Set(append(items, saved))
+						editor.Set(nil)
+					})
+			})
+		})
+	})
+}
+
+func (a *app) projectFiles(project string, status *ui.Signal[string]) {
+	files := ui.NewSignalFunc[[]storage.ProjectFile](nil, nil)
+	refresh := func() {
+		runJob(a, status, func(ctx context.Context) ([]storage.ProjectFile, error) {
+			return a.store.ProjectFiles(ctx, project)
+		}, func(all []storage.ProjectFile, err error) {
+			if err == nil {
+				files.Set(all)
+			}
+		})
+	}
+	refresh()
+	ui.ScrollView().Style(s.MaxHeight(165), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
+			ui.For(files, func(file storage.ProjectFile) int64 { return file.ID }, func(file storage.ProjectFile) {
+				settingsRow(file.Name, func() {
+					ui.Button(a.words("Remove", "移除")).Style(quiet).OnClick(func() {
+						a.write(status, a.words("Could not remove file", "无法移除文件"), func(ctx context.Context) error {
+							return a.store.DeleteProjectFile(ctx, project, file.ID)
+						}, refresh)
+					})
+				})
+			})
+		})
+	})
+	ui.Button(a.words("Add project documents", "添加项目资料")).OnClick(func() {
+		parent, post := a.main, a.mainContext.Post
+		title := a.words("Add project documents", "添加项目资料")
+		a.workers.Go(func() {
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Multiple: true})
+			if err == nil && len(paths) > 0 {
+				var attachments []workspace.Attachment
+				attachments, err = readFiles(nil, paths, true)
+				if err == nil {
+					err = a.store.SaveProjectFiles(a.ctx, project, attachments)
+				}
+			}
+			post(func() {
+				if err != nil {
+					status.Set(a.words("Could not add project documents", "无法添加项目资料"))
+				} else {
+					refresh()
+				}
+			})
+		})
+	})
+}
+
+func (a *app) toolsPage() {
+	config := a.toolConfig.Peek()
+	engines, choices := []string{"off", "tavily", "brave"}, []string{a.words("Off", "关闭"), "Tavily", "Brave"}
+	search := ui.NewSignal(choices[max(0, slices.Index(engines, config.Search))])
+	key, program := ui.NewSignal(""), ui.NewSignal(config.Program)
+	raw, _ := json.Marshal(config.Args)
+	if len(config.Args) == 0 {
+		raw = []byte("[]")
+	}
+	args := ui.NewSignal(string(raw))
+	settingsRow(a.words("Web search", "网页搜索"), func() { ui.Select(search, choices).Label(a.words("Web search", "网页搜索")) })
+	inputField(a.words("Search API key", "搜索 API 密钥"), a.words("Stored in system credentials", "保存在系统凭据中"), key).Password(true)
+	inputField(a.words("MCP program", "MCP 程序"), "", program)
+	inputField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), "[]", args)
+	ui.PrimaryButton(a.words("Save", "保存")).Style(s.AlignSelf(s.Start)).OnClick(func() {
+		cfg := tools.Config{Search: engines[max(0, slices.Index(choices, search.Peek()))], Program: strings.TrimSpace(program.Peek())}
+		if err := json.Unmarshal([]byte(args.Peek()), &cfg.Args); err != nil || len(cfg.Args) > 64 {
+			a.notice.Set(a.words("Enter a JSON array of program arguments", "请输入程序参数的 JSON 数组"))
+			return
+		}
+		data, err := json.Marshal(cfg)
+		if err != nil {
+			return
+		}
+		secret := strings.TrimSpace(key.Peek())
+		a.write(a.notice, a.words("Could not save tools", "无法保存工具配置"), func(ctx context.Context) error {
+			if cfg.Search != "off" && secret != "" {
+				if err := a.secrets.Set("search/"+cfg.Search, secret); err != nil {
+					return err
+				}
+			}
+			return a.store.SetSetting(ctx, "tools", string(data))
+		}, func() { a.toolConfig.Set(cfg); key.Set(""); a.notice.Set("") })
+	})
+}
+
+func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
+	cfg := a.toolConfig.Peek()
+	if !chat.Tools || (cfg.Program == "" && (cfg.Search == "" || cfg.Search == "off")) {
+		return nil
+	}
+	return func(ctx context.Context) (generation.Tools, error) {
+		key := ""
+		if cfg.Search == "tavily" || cfg.Search == "brave" {
+			var err error
+			key, err = a.secrets.Get("search/" + cfg.Search)
+			if errors.Is(err, credentials.ErrNotFound) {
+				return nil, errors.New("web search requires an API key")
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		return tools.Open(ctx, cfg, key)
+	}
+}
+
+func (a *app) dataPage() {
+	settingsRow(a.words("Workspace backup", "工作区备份"), func() {
+		ui.Button(a.words("Save backup…", "保存备份…")).OnClick(func() {
+			a.saveFile(a.main, a.words("Save backup", "保存备份"), "chatquay-backup.sqlite", "sqlite", a.notice, a.store.Backup)
+		})
+	})
+	settingsRow(a.words("Restore to a new workspace", "恢复到新工作区"), func() {
+		ui.Button(a.words("Restore…", "恢复…")).OnClick(a.restore)
+	})
+	ui.Show(func() bool { return a.restored.Get() != "" }, func() { ui.Text(a.restored).Style(s.TextColor(muted)) })
+	settingsRow(a.words("Open workspace", "打开工作区"), func() {
+		ui.Button(a.words("Choose workspace…", "选择工作区…")).OnClick(a.openWorkspace)
+	})
+}
+
+func (a *app) restore() {
+	post, parent := a.mainContext.Post, a.main
+	title, saveTitle := a.words("Choose backup", "选择备份"), a.words("Restore workspace", "恢复工作区")
+	a.workers.Go(func() {
+		sources, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title})
+		if err == nil && len(sources) == 0 {
+			return
+		}
+		var destination string
+		if err == nil {
+			destination, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: parent, Title: saveTitle, DefaultPath: "chatquay-restored.sqlite"})
+		}
+		if err == nil && destination == "" {
+			return
+		}
+		if err == nil {
+			err = storage.Restore(a.ctx, sources[0], destination)
+		}
+		post(func() {
+			if err != nil {
+				a.notice.Set(a.words("Could not restore workspace", "无法恢复工作区"))
+				return
+			}
+			a.notice.Set("")
+			a.restored.Set(filepath.Base(destination))
+		})
+	})
+}
+
+func (a *app) openWorkspace() {
+	post, parent := a.mainContext.Post, a.main
+	title := a.words("Choose workspace", "选择工作区")
+	a.workers.Go(func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title})
+		if err == nil && len(paths) == 0 {
+			return
+		}
+		if err == nil {
+			err = storage.Validate(a.ctx, paths[0])
+		}
+		post(func() {
+			if err != nil {
+				a.notice.Set(a.words("Could not open this workspace", "无法打开此工作区"))
+				return
+			}
+			mygo.App.Relaunch("--workspace", paths[0])
+		})
+	})
+}

@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"strings"
 
@@ -91,9 +92,15 @@ func (s *Store) ProjectContext(ctx context.Context, id string, budget int) (stri
 	return instruction, docs, rows.Err()
 }
 
-func (s *Store) SaveProjectFile(ctx context.Context, id string, a workspace.Attachment) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO project_files(project_id,name,mime,data) VALUES (?,?,?,?)", id, a.Name, a.MIME, a.Data)
-	return err
+func (s *Store) SaveProjectFiles(ctx context.Context, id string, files []workspace.Attachment) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		for _, a := range files {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO project_files(project_id,name,mime,data) VALUES (?,?,?,?)", id, a.Name, a.MIME, a.Data); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) DeleteProjectFile(ctx context.Context, project string, id int64) error {
