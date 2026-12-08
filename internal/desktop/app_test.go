@@ -56,6 +56,17 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 	if !main.Focused("Message") {
 		t.Fatal("closing the model picker did not return focus to the composer")
 	}
+	a.sendWithEnter.Set(true)
+	beforeComposition := a.active.Peek().draft.Peek()
+	main.Compose("ni", 2)
+	main.Key(0, ui.KeyEnter)
+	if a.active.Peek().draft.Peek() != beforeComposition || a.active.Peek().notice.Peek() != "" {
+		t.Fatal("Enter submitted the draft during IME composition")
+	}
+	main.Type("你")
+	if !strings.Contains(a.active.Peek().draft.Peek(), "你") {
+		t.Fatal("IME candidate was not committed to the draft")
+	}
 	for _, tester := range []*ui.Tester{main, panel} {
 		if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
 			t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
