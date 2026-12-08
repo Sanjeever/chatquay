@@ -3,7 +3,7 @@
 ChatQuay’s original application code is available under the [MIT License](LICENSE).
 
 - GPUI Kit, GPUI Base, GPUI Component and the GPUI pre-release platform crates use Apache-2.0. Their packaged SVG icons are from Lucide. [GPUI Kit source](https://github.com/longbridge/gpui-kit) · [Lucide license](licenses/Lucide.txt)
-- The `gpui-kit` and `gpui-kit-design-guides` project skills are distributed under Apache-2.0. [GPUI Kit skills](https://github.com/longbridge/gpui-kit/tree/main/skills) · [Apache-2.0 license](licenses/GPUI-Kit-Apache-2.0.txt)
+- The `mygo-maintenance` and `mygo-native-modules` project skills originate from the MyGo v1.0.0-beta.6 templates and are distributed under the MIT License. [MyGo project skills](https://github.com/egoist/mygo/tree/v1.0.0-beta.6/cmd/mygo/template/shared/.agents/skills) · [MyGo license](licenses/MyGo-MIT.txt)
 - Geist and Geist Mono are embedded in the application under the SIL Open Font License 1.1. [Font license](licenses/Geist-OFL.txt) · [Upstream notice](licenses/Geist-LICENSE.txt)
 - Source Serif 4 Regular (4.005R) is embedded under the SIL Open Font License 1.1. [Font license](licenses/SourceSerif4-OFL.txt) · [Upstream release](https://github.com/adobe-fonts/source-serif/tree/4.005R)
 - RaTeX uses the MIT license. Its bundled KaTeX fonts use the SIL Open Font License 1.1. [RaTeX source](https://github.com/erweixin/RaTeX) · [KaTeX font license](licenses/KaTeX-OFL.txt)
