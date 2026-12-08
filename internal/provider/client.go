@@ -1,0 +1,138 @@
+package provider
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Sanjeever/chatquay/internal/workspace"
+)
+
+const maxPayload = 16 << 20
+
+type Client struct{ http *http.Client }
+
+func New() *Client {
+	return &Client{http: &http.Client{
+		Transport: &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          32,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ResponseHeaderTimeout: 90 * time.Second,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+func Endpoint(base string, api workspace.API, models bool) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(base, "#") {
+		return "", errors.New("invalid provider endpoint")
+	}
+	var suffix string
+	switch api {
+	case workspace.ChatCompletions:
+		suffix = "/chat/completions"
+	case workspace.Responses:
+		suffix = "/responses"
+	case workspace.Messages:
+		suffix = "/messages"
+	default:
+		return "", errors.New("unknown provider protocol")
+	}
+	path := strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), suffix)
+	if models {
+		suffix = "/models"
+	}
+	u.RawPath = path + suffix
+	u.Path, err = url.PathUnescape(u.RawPath)
+	if err != nil {
+		return "", errors.New("invalid provider endpoint path")
+	}
+	return u.String(), nil
+}
+
+func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret string, body any) (*http.Response, error) {
+	endpoint, err := Endpoint(cfg.Endpoint, cfg.API, body == nil)
+	if err != nil {
+		return nil, err
+	}
+	method := http.MethodGet
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, errors.New("cannot encode provider request")
+		}
+		if len(data) > 64<<20 {
+			return nil, errors.New("provider request exceeds 64 MiB")
+		}
+		method, reader = http.MethodPost, bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
+	if err != nil {
+		return nil, errors.New("invalid provider request")
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/event-stream")
+	}
+	if cfg.API == workspace.Messages {
+		req.Header.Set("anthropic-version", "2023-06-01")
+		if secret != "" {
+			req.Header.Set("x-api-key", secret)
+		}
+	} else if secret != "" {
+		req.Header.Set("Authorization", "Bearer "+secret)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("cannot connect to provider")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		resp.Body.Close()
+		return nil, fmt.Errorf("provider returned HTTP %d", resp.StatusCode)
+	}
+	return resp, nil
+}
+
+func (c *Client) Models(ctx context.Context, cfg workspace.Provider, secret string) ([]string, error) {
+	resp, err := c.request(ctx, cfg, secret, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxPayload+1))
+	if err != nil || len(raw) > maxPayload {
+		return nil, errors.New("cannot read provider model list")
+	}
+	var result struct {
+		Data []struct{ ID string }
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, errors.New("invalid provider model list")
+	}
+	models := make([]string, 0, len(result.Data))
+	for _, v := range result.Data {
+		if v.ID != "" {
+			models = append(models, v.ID)
+		}
+	}
+	slices.Sort(models)
+	return slices.Compact(models), nil
+}

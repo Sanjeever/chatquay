@@ -1,0 +1,323 @@
+package generation
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Sanjeever/chatquay/internal/credentials"
+	"github.com/Sanjeever/chatquay/internal/provider"
+	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/workspace"
+)
+
+const (
+	maxReply   = 32 << 20
+	maxRunning = 8
+	maxRounds  = 6
+	maxCalls   = 16
+)
+
+type Tools interface {
+	Definitions() []provider.Tool
+	Call(context.Context, workspace.ToolCall) (string, error)
+	Close() error
+}
+
+type ToolFactory func(context.Context) (Tools, error)
+
+type Request struct {
+	Chat      workspace.Chat
+	Provider  workspace.Provider
+	Prompt    *workspace.Message
+	Cutoff    *int64
+	OpenTools ToolFactory
+}
+
+type Update struct {
+	Branch int64
+	Prompt *workspace.Message
+	Reply  workspace.Message
+}
+
+type Service struct {
+	store   *storage.Store
+	secrets credentials.Store
+	client  *provider.Client
+	mu      sync.Mutex
+	active  map[string]context.CancelFunc
+	jobs    sync.WaitGroup
+	closed  bool
+}
+
+func New(store *storage.Store, secrets credentials.Store, client *provider.Client) *Service {
+	return &Service{store: store, secrets: secrets, client: client, active: make(map[string]context.CancelFunc)}
+}
+
+func (s *Service) Stop(chat string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cancel := s.active[chat]; cancel != nil {
+		cancel()
+	}
+}
+
+func (s *Service) Close() {
+	s.mu.Lock()
+	s.closed = true
+	for _, cancel := range s.active {
+		cancel()
+	}
+	s.mu.Unlock()
+	s.jobs.Wait()
+}
+
+// Run takes ownership of the submitted turn until its final status is
+// durable. The receiver runs on the caller's worker.
+func (s *Service) Run(request Request, receive func(Update)) error {
+	id := request.Chat.ID
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	s.mu.Lock()
+	if s.closed || len(s.active) >= maxRunning || s.active[id] != nil {
+		s.mu.Unlock()
+		return errors.New("conversation generation is unavailable")
+	}
+	s.active[id] = cancel
+	s.jobs.Add(1)
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.active, id)
+		s.mu.Unlock()
+		s.jobs.Done()
+	}()
+
+	if request.Chat.Model.ID == "" || request.Chat.Model.ProviderID != request.Provider.ID {
+		return errors.New("select a provider and model")
+	}
+	if _, err := provider.Endpoint(request.Provider.Endpoint, request.Provider.API, false); err != nil {
+		return err
+	}
+	secret, err := s.secrets.Get(request.Provider.ID)
+	if err != nil && !errors.Is(err, credentials.ErrNotFound) {
+		return errors.New("cannot read provider credential")
+	}
+	reply := workspace.Message{
+		Provider: request.Provider.Name, Model: request.Chat.Model.ID,
+		Assistant: request.Chat.Assistant, Effort: request.Provider.Effort, ToolsEnabled: request.OpenTools != nil,
+	}
+	branch, err := s.store.BeginTurn(ctx, request.Chat, request.Cutoff, request.Prompt, &reply)
+	if err != nil {
+		return err
+	}
+	receive(Update{Branch: branch, Prompt: request.Prompt, Reply: reply})
+	events := make(chan provider.Delta, 32)
+	result := make(chan streamResult, 1)
+	go func() {
+		result <- s.stream(ctx, request, branch, reply.Position, secret, events)
+		close(events)
+	}()
+	frames := time.NewTicker(33 * time.Millisecond)
+	defer frames.Stop()
+	checkpoints := time.NewTicker(time.Second)
+	defer checkpoints.Stop()
+	var text, reasoning strings.Builder
+	var failure error
+	dirty, uncommitted := false, false
+	emit := func() {
+		reply.Text, reply.Reasoning = text.String(), reasoning.String()
+		receive(Update{Branch: branch, Reply: reply})
+		dirty = false
+	}
+	persist := func() error {
+		reply.Text, reply.Reasoning = text.String(), reasoning.String()
+		persistCtx, stop := context.WithTimeout(context.Background(), 6*time.Second)
+		defer stop()
+		return s.store.SaveReply(persistCtx, reply)
+	}
+	for events != nil {
+		select {
+		case delta, more := <-events:
+			if !more {
+				events = nil
+				continue
+			}
+			text.WriteString(delta.Text)
+			reasoning.WriteString(delta.Reasoning)
+			dirty, uncommitted = true, true
+		case <-frames.C:
+			if dirty {
+				emit()
+			}
+		case <-checkpoints.C:
+			if uncommitted && failure == nil {
+				failure = persist()
+				uncommitted = false
+				if failure != nil {
+					cancel()
+				}
+			}
+		}
+	}
+	final := <-result
+	reply.Usage, reply.ToolCalls = final.usage, final.calls
+	err = errors.Join(failure, final.err)
+	switch {
+	case failure != nil:
+		reply.Status = workspace.Failed
+	case errors.Is(ctx.Err(), context.Canceled):
+		reply.Status, err = workspace.Stopped, nil
+	case err != nil:
+		reply.Status = workspace.Failed
+	default:
+		reply.Status = workspace.Complete
+	}
+	if finalErr := persist(); finalErr != nil {
+		reply.Status = workspace.Failed
+		err = errors.Join(err, finalErr)
+	}
+	emit()
+	return err
+}
+
+type streamResult struct {
+	usage workspace.Usage
+	calls []workspace.ToolCall
+	err   error
+}
+
+func (s *Service) stream(ctx context.Context, request Request, branch, position int64, secret string, events chan<- provider.Delta) (result streamResult) {
+	input, err := s.input(ctx, request, branch, position)
+	if err != nil {
+		result.err = err
+		return result
+	}
+	var tools Tools
+	if request.OpenTools != nil {
+		tools, err = request.OpenTools(ctx)
+		if err != nil {
+			result.err = err
+			return result
+		}
+		defer func() { result.err = errors.Join(result.err, tools.Close()) }()
+		input.Tools = tools.Definitions()
+	}
+	history := provider.History(request.Provider.API, input.History)
+	size := 0
+	for range maxRounds {
+		round, err := s.client.Stream(ctx, request.Provider, secret, input, history, func(delta provider.Delta) error {
+			size += len(delta.Text) + len(delta.Reasoning)
+			if size > maxReply {
+				return errors.New("reply exceeds 32 MiB")
+			}
+			select {
+			case events <- delta:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+		result.usage.Input += round.Usage.Input
+		result.usage.Output += round.Usage.Output
+		result.usage.Total += round.Usage.Total
+		if err != nil || len(round.Calls) == 0 {
+			result.err = err
+			return result
+		}
+		if tools == nil || len(result.calls)+len(round.Calls) > maxCalls {
+			result.err = errors.New("provider exceeded the enabled tool calls")
+			return result
+		}
+		for i, call := range round.Calls {
+			call.Output, err = tools.Call(ctx, call)
+			if err != nil {
+				result.err = err
+				return result
+			}
+			round.Calls[i] = call
+			result.calls = append(result.calls, call)
+		}
+		history, err = round.Continue(request.Provider.API, history)
+		if err != nil {
+			result.err = err
+			return result
+		}
+	}
+	result.err = errors.New("provider exceeded the tool round limit")
+	return result
+}
+
+func (s *Service) input(ctx context.Context, request Request, branch, before int64) (provider.Input, error) {
+	a := request.Chat.Assistant
+	window := a.Context
+	if window <= 0 {
+		window = 32_000
+	}
+	budget := min(window, 2_000_000) * 4
+	input := provider.Input{Model: request.Chat.Model.ID, Assistant: a, Effort: request.Provider.Effort}
+	instruction, files, err := s.store.ProjectContext(ctx, request.Chat.ProjectID, budget/2)
+	if err != nil {
+		return input, err
+	}
+	summary, err := s.store.Summary(ctx, branch)
+	if err != nil {
+		return input, err
+	}
+	var guidance []string
+	for _, text := range []string{a.Instruction, instruction} {
+		if text != "" {
+			guidance = append(guidance, text)
+		}
+	}
+	if summary.Text != "" {
+		guidance = append(guidance, "Conversation summary\n"+summary.Text)
+	}
+	for _, file := range files {
+		guidance = append(guidance, "Project document "+file.Name+"\n"+string(file.Data))
+	}
+	input.Instruction = strings.Join(guidance, "\n\n")
+	budget -= len(input.Instruction)
+history:
+	for budget > 0 || len(input.History) == 0 {
+		page, err := s.store.Page(ctx, branch, before, 16)
+		if err != nil {
+			return input, err
+		}
+		if len(page) == 0 {
+			break
+		}
+		for i := len(page) - 1; i >= 0; i-- {
+			message := page[i]
+			if message.Position <= summary.Through {
+				break history
+			}
+			before = message.Position
+			message.Attachments, err = s.store.Attachments(ctx, message.ID)
+			if err != nil {
+				return input, err
+			}
+			cost := len(message.Text) + 16
+			for _, file := range message.Attachments {
+				if strings.HasPrefix(file.MIME, "image/") {
+					cost += 4096
+				} else {
+					cost += len(file.Data)
+				}
+			}
+			if len(input.History) > 0 && cost > budget {
+				break history
+			}
+			budget -= cost
+			input.History = append(input.History, message)
+		}
+	}
+	slices.Reverse(input.History)
+	for len(input.History) > 0 && input.History[0].Role == workspace.AssistantRole {
+		input.History = input.History[1:]
+	}
+	return input, nil
+}
