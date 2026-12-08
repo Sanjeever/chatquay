@@ -1,38 +1,37 @@
-# 开发指南
+# 开发
 
-使用 rustup 安装 `rust-toolchain.toml` 固定的工具链。Windows x64 使用 MSVC 工具链和 Windows SDK。macOS 使用系统开发工具，最低目标版本为 macOS 13。请在对应架构上构建安装包。
-
-安装 Node.js 22 或更高版本，以及 `package.json` 指定版本的 pnpm。从仓库根目录运行以下命令。
+使用 Go 1.27.3。`go tool mygo` 按 go.mod 选择 MyGo v1.0.0-beta.6。macOS 构建使用命令行开发工具，目标为 macOS 13 或更高版本。Windows 构建启用 `mygo_nowebview` 标签，目标为 x64。
 
 ```sh
-pnpm run dev
-pnpm run check
-pnpm run fmt:check
-pnpm run lint
-pnpm run test
-pnpm run build
+go fmt ./...
+CGO_ENABLED=0 go test ./...
+go vet ./...
+go tool mygo vet .
+go test -race ./internal/storage ./internal/generation ./internal/provider ./internal/tools
 ```
 
-用 `pnpm run fmt` 格式化 Rust 代码。
+在 Windows PowerShell 中设置 `$env:CGO_ENABLED = '0'` 和 `$env:GOFLAGS = '-tags=mygo_nowebview'` 再执行检查。Go 测试使用离屏 MyGo 测试器、回环 HTTP 和本地 MCP 子进程。
 
-## Windows 和 macOS 打包
+## 打包
 
-先用 `cargo install cargo-about --version 0.9.3 --locked --features cli` 安装许可证生成器，再从仓库根目录运行 `pnpm run package`。打包目标由当前 Rust 工具链的主机架构决定。Windows 使用系统 `tar.exe` 生成 ZIP。
+在 macOS 上生成采用临时签名的通用应用和磁盘映像。
 
-| 平台 | 产物 |
-| --- | --- |
-| Windows x64 | `dist/ChatQuay-win-x64.zip` |
-| macOS，Apple Silicon | `dist/ChatQuay-mac-arm64.zip` |
-| macOS，Intel | `dist/ChatQuay-mac-x86_64.zip` |
+```sh
+CGO_ENABLED=0 go tool mygo build -platform darwin/universal -skip-notarize .
+```
 
-脚本构建发布版程序，暂存图标和许可证，并运行 `--smoke-test`。测试使用临时 SQLite 工作区和回环 HTTP 服务验证模型发现、流式回复、公式及 Mermaid 离线渲染。macOS 包使用临时签名。公开分发 macOS 应用时需使用 Developer ID 签名并完成公证。Windows 包包含免安装程序和许可证声明。
+在 Windows 上生成可执行文件与 NSIS 安装包。
 
-Windows 程序动态加载 Microsoft v14 运行库。在干净的 Windows 系统启动前，需安装 x64 Visual C++ Redistributable。[Microsoft 下载](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)
+```powershell
+$env:CGO_ENABLED = '0'
+$env:GOFLAGS = '-tags=mygo_nowebview'
+go tool mygo build -platform windows/amd64 .
+```
 
-## 验证
+在 macOS 上，将 `makensis` 加到 PATH 后也可交叉生成 Windows 程序及安装包。产物位于 `dist/mygo`。CI 构建并检查各目标平台产物。
 
-- `cargo test --locked --no-default-features` 运行核心测试。回环服务覆盖跨读边界的 UTF-8、流式合批、协议工具回传及取消后保存正文。SQLite 测试构造 2,048 条消息，验证分页、搜索、分支和导出。
-- `desktop-test` 使用 GPUI 进程内测试窗口，覆盖中文组合输入、草稿切换、变高历史和逻辑滚动锚点。公式及 Mermaid 图集使用离线测试数据。
-- GitHub Actions 按架构运行检查并生成打包产物。真机验收涉及系统输入法候选窗口、DirectWrite 或 Core Text 字体回退、高 DPI 和触控板下的 GPU 渲染、文件选择器、系统凭据、剪贴板及干净系统上的应用启动。
+## 暂存程序验证
 
-通过 `CHATQUAY_DATA_DIR` 独立存放开发数据。复现问题时使用临时数据库和回环端点。报告测试实际运行的平台，区分离屏渲染和原生系统集成。
+将 `CHATQUAY_DATA_DIR` 指向新建的临时目录，然后用 `--smoke-test` 启动暂存程序。冒烟检查会打开原生窗口并捕获一帧。macOS 使用 `ChatQuay.app/Contents/MacOS` 中的程序。Windows 可直接执行暂存程序，也可先安装 NSIS 包。
+
+离屏测试、交叉编译和暂存程序启动分别记录。在可交互桌面上验证 IME 候选确认、辅助技术、DPI 和快捷键冲突。在没有安装 WebView2 的 Windows 环境检查安装包启动。

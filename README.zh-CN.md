@@ -1,40 +1,27 @@
 # ChatQuay
 
-ChatQuay 是面向 Windows 和 macOS 的原生 LLM 聊天客户端，使用 Rust 和 GPUI Kit，采用 MIT 许可证。对话、助手和服务商设置存放在本地 SQLite 工作区，API 密钥保存在系统凭据存储。
+ChatQuay 是面向 Windows 和 macOS 的原生 LLM 聊天客户端，使用 Go 和 MyGo。对话、草稿和服务商配置保存在本地 SQLite 工作区。API 密钥存放在系统凭据库。
 
-[English](README.md) · [开发指南](docs/zh-CN/DEVELOPMENT.md) · [架构](docs/zh-CN/ARCHITECTURE.md)
+[English](README.md) · [开发](docs/zh-CN/DEVELOPMENT.md) · [架构](docs/zh-CN/ARCHITECTURE.md)
 
 ## 构建和运行
 
-通过 rustup 安装 Rust。仓库固定使用 Rust 1.100.1。安装 Node.js 22 或更高版本，以及 `package.json` 指定版本的 pnpm。Windows 需要 Visual Studio C++ 构建工具和 Windows SDK。macOS 需要 Xcode 或其命令行开发工具。
-
-```sh
-pnpm run dev
-pnpm run test
-```
-
-`pnpm run package` 生成免安装的 Windows x64 ZIP，或按架构生成 macOS 应用 ZIP。测试使用离屏界面和本地测试数据。[构建和打包说明](docs/zh-CN/DEVELOPMENT.md)
-
-Windows 程序需要 x64 Visual C++ v14 Redistributable。[Microsoft 下载](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)
+仓库固定 Go 1.27.3 和 MyGo v1.0.0-beta.6。macOS 运行 `go tool mygo dev`。Windows 先设置 `GOFLAGS=-tags=mygo_nowebview`，再执行同一命令。 [构建和打包](docs/zh-CN/DEVELOPMENT.md)
 
 ## 聊天
 
-1. 在输入区选择**添加服务商…**，或打开**设置 → 服务商**。选择 Chat Completions、Responses 或 Messages，填写 HTTP(S) 基础地址或完整端点、模型 ID 和可选 API 密钥。可通过**发现模型**从服务商获取模型列表。
-2. 在输入区按服务商选择模型。点击**输入模型 ID**可以试用现有服务商尚未列出的模型。新建对话时，在输入区上方选择助手。在**设置 → 助手**保存常用提示词、首选模型、采样参数和上下文预算。ChatQuay 会把助手设置保存在对话中。
-3. Windows 按 Ctrl+Enter 发送，macOS 按 ⌘Enter 发送。支持 UTF-8 文档及 PNG、JPEG、WebP、GIF 图片。可拖入文件或粘贴剪贴板图片。点击**停止**会保留已收到的回复。
+1. 在 **设置 → 服务商** 添加 OpenAI 兼容 Chat Completions、Responses 或 Anthropic Messages 端点。填写模型 ID 或选择 **发现模型**。支持匿名访问的服务商可留空 API 密钥。
+2. 在输入区选择模型。输入当前服务商的任意模型 ID，即可临时使用列表之外的模型。在 **设置 → 助手** 保存常用指令、首选模型和生成参数。
+3. 输入消息，按 macOS 的 ⌘Enter 或 Windows 的 Ctrl+Enter 发送。支持 UTF-8 文本和 PNG、JPEG、WebP、GIF 附件。点击 **停止** 保留已接收内容。多个对话可独立生成。
 
-在输入区切换模型会应用到后续消息。在回复菜单选择**重新生成**或**换模型重试**可创建新版本。用回复下方的箭头切换版本及各自的后续消息。消息菜单也支持编辑提问、另建对话和删除后续消息。
+回复支持可选中的 Markdown、代码块、表格、公式和 Mermaid。生成时可展开推理，点击 **详情** 查看模型、令牌用量和工具结果。消息菜单支持编辑、换模型重试、切换回复版本和创建分支。对话菜单支持导出 Markdown 和生成上下文摘要。
 
-Windows 按 **Ctrl+K**，macOS 按 **⌘K**，可搜索标题、消息正文和命令。选择搜索结果可跳转并高亮消息。**Ctrl+Shift+M** 或 **⌘⇧M** 打开模型选择，**Ctrl+B** 或 **⌘B** 切换侧栏，**Ctrl+,** 或 **⌘,** 打开设置。两个对话可以同时生成，并各自停止。切换对话会恢复阅读位置，草稿和草稿附件可在重启后恢复。
+按 ⌘K 或 Ctrl+K 搜索对话、消息和命令。**快捷聊天** 在指针所在屏幕唤起小窗，与主窗口共享对话、草稿、模型和生成进度。macOS 默认 ⌘⇧Space，Windows 默认 Ctrl+Shift+Space。在 **设置 → 偏好** 可以重绑或停用快捷键，并选择语言、主题和发送方式。
 
-回复支持可选中的 Markdown、代码高亮、表格、HTTP(S) 链接、公式和 Mermaid 图。右键点击公式或图形可复制源文本。生成时可展开**推理**查看实时内容。**详情**显示模型、请求参数、推理、工具结果和 Token 用量。Markdown 导出包含当前对话分支的模型来源与用户附件。
+## 工作区
 
-在**设置 → 偏好设置**调整语言、主题和动态效果，也可配置 Tavily、Brave 搜索和本地 MCP stdio 服务。在输入区的**工具**菜单设置当前对话的搜索、MCP 和推理强度。点击**摘要截至此回复的内容**可压缩后续请求使用的上下文。对话菜单可查看或移除摘要，历史正文保留在时间线中。
+使用 **项目** 归类对话，添加项目指令和 UTF-8 参考资料。在 **设置 → 工具** 配置 Tavily、Brave 或 MCP stdio 程序，再在对话中启用 **工具**。
 
-## 数据
-
-侧栏**项目**可组织对话，添加项目指令和 UTF-8 资料。点击输入区的项目名称，可查看随项目对话发送的资料。
-
-通过**设置 → 工作区文件**创建备份或恢复到独立数据库。备份包含 SQLite 工作区，API 密钥仍保存在系统凭据存储。默认文件名为 `workspace-v1.sqlite`。用 `CHATQUAY_DATA_DIR` 指定数据目录，或用 `--workspace <文件>` 打开已有工作区。 [存储细节](docs/zh-CN/ARCHITECTURE.md)
+**设置 → 数据** 可创建 SQLite 备份、将备份恢复为新文件，或打开已有的 Go 工作区。默认文件名为 `chatquay-go.sqlite`。设置 `CHATQUAY_DATA_DIR` 使用隔离数据目录，或以 `--workspace <文件>` 启动。Go 版使用全新的工作区和凭据命名空间。 [存储说明](docs/zh-CN/ARCHITECTURE.md)
 
 [MIT 许可证](LICENSE) · [第三方声明](THIRD-PARTY-NOTICES.md)

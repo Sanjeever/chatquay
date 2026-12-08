@@ -1,24 +1,21 @@
 # Architecture
 
-| Location | Responsibility |
-| --- | --- |
-| `src/desktop` | GPUI Kit workspace, composer, preferences, command search and variable-height message viewport |
-| `src/store.rs`, `src/store/` | Versioned SQLite schema, transactional turns, branches, paging, projects, drafts and backup |
-| `src/protocol.rs`, `src/generation.rs`, `src/tools.rs` | Provider protocols, cancellable streams, tools, title requests and context summaries |
-| `src/rich.rs` | Offline math, Mermaid and bounded attachment decoding |
+`main.go` starts one MyGo process. Both native windows read the same conversation and draft signals. Screen position, focus and transcript scroll belong to each window. Background operations post results to the main event loop. Conversation, branch and message IDs route updates to the owning thread of conversation even when another conversation is on screen.
 
-## Workspace and generation
+## Workspace
 
-The GUI thread handles layout and input. Background workers handle SQLite and rich media. Tokio drives HTTP and stdio. A turn saves the user message before sending and captures the conversation path, model and tool settings. Up to two conversations can stream concurrently. Context is paged backwards within the assistant’s budget. Project context and an optional summary belong to the request’s project and conversation path. A turn may execute up to eight tool rounds.
+`internal/storage` uses modernc.org/sqlite via `database/sql`. Workspaces use WAL, foreign keys, an application ID and a schema version. One process holds the workspace’s file lock. Prompt, attachment, draft and reply-placeholder writes commit as one turn. Versions share unchanged messages through branch relations. Active workspaces interrupted by a shutdown keep the last persisted reply.
 
-The SSE framer operates on bytes so UTF-8 can span network reads. Text and reasoning batches travel over a bounded channel and apply to their own conversation and generation ID. Stop cancels the pending HTTP or tool operation and saves received content with its effective parameters. Closing the window cancels active requests and flushes pending drafts.
+History is read in pages of 32, with up to 256 rows in a displayed window. MyGo’s variable-height list retains visible rows as earlier pages appear and follows the end while the reader remains there. Search indexes full message text using FTS5 trigrams. Queries shorter than three characters use substring matching.
 
-`workspace-v1.sqlite` uses WAL and foreign keys. Each conversation path has an ordered sequence of references to message records. Alternative replies share earlier records, including attachment payloads. A migration assigns existing linear conversations their original path. SQLite backs up the workspace to a staged snapshot, which is checked before it is moved to its destination. Restore creates a separate workspace file. API credentials live under the `ChatQuay Rust` namespace in Windows Credential Manager or macOS Keychain.
+Backups stage a SQLite snapshot with `VACUUM INTO`, verify its application ID, schema version and integrity and then link it into the destination. Restoring creates a new file. API keys use the `com.chatquay.desktop.go` system credential namespace.
 
-Search checks recent history first for frequent terms. Its FTS5 trigram index stores one entry per message record and queries the active path. One- and two-character queries retain literal substring matching.
+## Providers and tools
 
-## Viewport
+`internal/provider` builds requests and decodes bounded streams for Chat Completions, Responses and Messages. It supports HTTP(S) endpoints and refuses redirects. `internal/generation` owns cancellation, coalesced updates, checkpoints and the final reply per conversation.
 
-The viewport reads 32 messages at a time and holds up to 256 rows. The timeline omits attachment payloads. Rich row workers load images when messages approach the viewport. GPUI’s variable-height list anchors scrolling to a message and an offset within it. That position is restored when switching conversations. Tail following pauses while the user reads older messages and resumes when they jump to the latest reply.
+An enabled tool session starts only the configured MCP command and arguments. It limits protocol pages, message and response sizes, provider rounds and tool calls. Search credentials use the operating system store. Logs omit credentials, provider payloads, tool results and conversations.
 
-Markdown deltas go to GPUI Kit’s incremental text view. Background workers prepare visible rich rows and decode raster attachments. Completed formulas are typeset with RaTeX. Mermaid diagrams are laid out locally and rasterized with resvg. Markdown image resource loading is disabled. Copy and export use the original message text.
+## Rendering
+
+MyGo renders Markdown, code and tables in native UI. ChatQuay typesets TeX and renders Mermaid as in-memory SVGs on workers. It interprets user attachments as UTF-8 text or bounded images. Markdown uses the active window only to open HTTP(S) links after a click.

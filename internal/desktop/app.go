@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/Sanjeever/chatquay/assets"
 	"github.com/Sanjeever/chatquay/internal/credentials"
@@ -102,7 +103,7 @@ func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.M
 
 const defaultHotkey = "CmdOrCtrl+Shift+Space"
 
-func Run(path string) error {
+func Run(path string, smoke bool) error {
 	mygo.App.SetName("ChatQuay")
 	if err := ui.RegisterFont(assets.Geist, "Geist"); err != nil {
 		return err
@@ -111,6 +112,9 @@ func Run(path string) error {
 		return err
 	}
 	profile := os.Getenv("CHATQUAY_DATA_DIR")
+	if smoke && (profile == "" || path != "") {
+		return errors.New("smoke test requires CHATQUAY_DATA_DIR and a default workspace")
+	}
 	if profile == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
@@ -151,10 +155,15 @@ func Run(path string) error {
 			a.openMain()
 		}
 	})
+	var smokeResult <-chan error
 	mygo.App.WhenReady(func() {
 		a.openMain()
-		a.registerHotkey(a.hotkey.Peek())
 		a.applyAppearance()
+		if smoke {
+			smokeResult = checkNativeWindow(a.main)
+		} else {
+			a.registerHotkey(a.hotkey.Peek())
+		}
 	})
 	err = mygo.App.Run()
 	a.cancel()
@@ -168,7 +177,42 @@ func Run(path string) error {
 				workspace.Draft{Text: chat.draft.Peek(), Attachments: chat.attachments.Peek()}))
 		}
 	}
+	if smoke {
+		select {
+		case result := <-smokeResult:
+			err = errors.Join(err, result)
+		default:
+			err = errors.Join(err, errors.New("native smoke test ended before the first frame"))
+		}
+	}
 	return err
+}
+
+func checkNativeWindow(window *mygo.Window) <-chan error {
+	result := make(chan error, 1)
+	var once sync.Once
+	finish := func(err error) {
+		once.Do(func() {
+			result <- err
+			mygo.App.Quit()
+		})
+	}
+	timeout := time.AfterFunc(15*time.Second, func() { finish(errors.New("native window timed out")) })
+	window.OnReadyToShow(func() {
+		go func() {
+			if window.Page() != nil {
+				finish(errors.New("expected a native window"))
+				return
+			}
+			png, err := window.CapturePage()
+			if len(png) == 0 {
+				err = errors.Join(err, errors.New("native window captured no pixels"))
+			}
+			timeout.Stop()
+			finish(err)
+		}()
+	})
+	return result
 }
 
 func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (*app, error) {

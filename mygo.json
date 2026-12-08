@@ -2,5 +2,9 @@
   "name": "ChatQuay",
   "identifier": "com.chatquay.desktop.go",
   "version": "0.1.0",
-  "out": "dist/mygo"
+  "license": "MIT",
+  "icon": "resources/icon.png",
+  "out": "dist/mygo",
+  "resources": ["LICENSE", "THIRD-PARTY-NOTICES.md", "licenses"],
+  "macos": {"minimumSystemVersion": "13.0", "icon": "assets/chatquay.icns"}
 }
