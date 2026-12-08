@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/workspace"
@@ -189,6 +190,55 @@ func TestComposerModelPicker(t *testing.T) {
 	}
 	if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
 		t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
+	}
+}
+
+func TestTranscriptScrollSavesReadingPosition(t *testing.T) {
+	messages := []workspace.Message{
+		{ID: 1, Position: 1, Role: workspace.AssistantRole, Status: workspace.Complete, Text: "An earlier reply."},
+		{ID: 2, Position: 2, Role: workspace.AssistantRole, Status: workspace.Complete,
+			Text: strings.Repeat("A paragraph of **Markdown** with Chinese text 灯塔.\n\n", 32)},
+	}
+	for _, method := range []string{"wheel", "scrollbar"} {
+		t.Run(method, func(t *testing.T) {
+			a := &app{language: ui.NewSignal("en")}
+			current := newConversation(workspace.Chat{}, workspace.Draft{}, messages, workspace.Anchor{})
+			tester := ui.NewTester(func() { a.transcript(current, true, func(*messageRow) {}) }, 580, 420)
+			defer tester.Close()
+			list, ok := tester.Find("Messages")
+			if !ok || tester.HasExactText("Jump to latest") {
+				t.Fatal("transcript did not start at the latest message")
+			}
+			if method == "wheel" {
+				tester.Scroll(list.Center(), 0, -160)
+			} else {
+				// At the end, the thumb covers this point just inside the bottom of the track.
+				thumb := ui.Point{X: list.X + list.W - 5, Y: list.Y + list.H - 10}
+				tester.MoveTo(thumb)
+				tester.Drag(thumb, ui.Point{X: thumb.X, Y: list.Center().Y})
+			}
+			tester.Advance(250 * time.Millisecond)
+			if !tester.HasExactText("Jump to latest") || current.panelAnchor.MessageID == 0 {
+				t.Fatalf("scrolling up did not move the transcript and save its position: %+v", current.panelAnchor)
+			}
+			anchor := current.panelAnchor
+			reopened := ui.NewTester(func() { a.transcript(current, true, func(*messageRow) {}) }, 580, 420)
+			reopened.Advance(time.Millisecond)
+			reopened.Advance(250 * time.Millisecond)
+			awayFromEnd := reopened.HasExactText("Jump to latest")
+			reopened.Close()
+			if !awayFromEnd || current.panelAnchor != anchor {
+				t.Fatalf("reopening changed the reading position from %+v to %+v", anchor, current.panelAnchor)
+			}
+			tester.Scroll(list.Center(), 0, 4000)
+			tester.Advance(250 * time.Millisecond)
+			if tester.HasExactText("Jump to latest") || current.panelAnchor != (workspace.Anchor{}) {
+				t.Fatalf("returning to the end did not clear the reading position: %+v", current.panelAnchor)
+			}
+			if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
+				t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
+			}
+		})
 	}
 }
 

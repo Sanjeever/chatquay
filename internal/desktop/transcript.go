@@ -12,6 +12,7 @@ import (
 
 func (a *app) transcript(current *conversation, compact bool, showDetails func(*messageRow)) {
 	c := ui.Current()
+	scroll := ui.NewScrollState()
 	visibleRows := make(map[int64]ui.Element)
 	var list *ui.ListElement[*messageRow, int64]
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center)).Children(func() {
@@ -28,7 +29,8 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 			ui.OnCleanup(func() { delete(visibleRows, row.id) })
 			a.messageView(current, row, compact, showDetails)
 		}).FollowEnd().EstimatedRowHeight(112).Overscan(2)
-		list.Label(a.words("Messages", "消息记录")).Hidden(empty).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		list.Label(a.words("Messages", "消息记录")).Hidden(empty).TrackScroll(scroll).
+			Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		ui.Row().Style(contentWidth, s.Justify(s.Center), s.Gap(8)).Children(func() {
 			ui.Show(current.more, func() {
 				ui.Button(a.words("Earlier messages", "更早消息")).Style(quiet).Disabled(current.paging).
@@ -52,9 +54,10 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 				return
 			}
 			if i := slices.IndexFunc(current.rows.Peek(), func(row *messageRow) bool { return row.id == anchor.MessageID }); i >= 0 {
-				list.ScrollTo(i, s.Start)
-				if anchor.Offset != 0 {
-					list.ScrollBy(anchor.Offset)
+				if anchor.Offset == 0 {
+					list.ScrollTo(i, s.Start)
+				} else {
+					list.Reveal(i, anchor.Offset, list.LayoutBounds().H)
 				}
 			}
 		})
@@ -63,7 +66,14 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 	if compact {
 		initial = current.panelAnchor
 	}
-	jump(initial)
+	if initial.MessageID != 0 {
+		ui.Watch(list.Size().Get, func(size, _ ui.Size) {
+			if size.Height > 0 && initial.MessageID != 0 {
+				jump(initial)
+				initial = workspace.Anchor{}
+			}
+		})
+	}
 	ui.Watch(current.jump.Get, func(anchor, _ workspace.Anchor) { jump(anchor) })
 	saveAnchor := func() {
 		if !list.Valid() {
@@ -95,12 +105,14 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 		}
 	}
 	var cancel func()
-	list.OnScroll(func(ui.ScrollEvent) bool {
+	ui.Watch(scroll.Y, func(y, previous float32) {
+		if y == previous {
+			return
+		}
 		if cancel != nil {
 			cancel()
 		}
 		cancel = c.After(220*time.Millisecond, func() { cancel = nil; saveAnchor() })
-		return false
 	})
 	ui.OnCleanup(func() {
 		if cancel != nil {
