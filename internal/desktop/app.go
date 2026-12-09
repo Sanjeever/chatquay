@@ -56,6 +56,7 @@ type app struct {
 	active          *ui.Signal[*conversation]
 	sessions        map[string]*conversation
 	navigation      uint64
+	memory          *ui.Signal[string]
 }
 
 type conversation struct {
@@ -252,6 +253,11 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	if err != nil {
 		return nil, err
 	}
+	memory, err := s.Setting(ctx, "memory")
+	if err != nil {
+		return nil, err
+	}
+	a.memory = ui.NewSignal(memory)
 	a.chats, a.providers = ui.NewSignalFunc(chats, nil), ui.NewSignalFunc(providers, nil)
 	a.assistants, a.projects = ui.NewSignalFunc(assistants, nil), ui.NewSignalFunc(projects, nil)
 	language, err := s.Setting(ctx, "language")

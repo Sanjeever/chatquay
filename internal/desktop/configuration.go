@@ -193,8 +193,10 @@ func (a *app) projectsPage() {
 	ui.DialogFor(editor, func(p *workspace.Project, panel ui.Element) {
 		panel.Label(a.words("Project", "项目")).Style(s.Width(510), s.MaxHeight(s.Percent(92)))
 		name, instructions, status := ui.NewSignal(p.Name), ui.NewSignal(p.Instruction), ui.NewSignal("")
+		memory := ui.NewSignal(p.Memory)
 		inputField(a.words("Name", "名称"), "", name).Focus()
 		textField(a.words("Instructions", "指令"), instructions, 3, 8)
+		textField(a.words("Memory", "记忆"), memory, 2, 6)
 		ui.Text(status).Style(s.TextColor(danger))
 		if p.ID != "" {
 			a.projectFiles(p.ID, status)
@@ -222,7 +224,7 @@ func (a *app) projectsPage() {
 			}
 			ui.Button(a.words("Cancel", "取消")).OnClick(func() { editor.Set(nil) })
 			ui.PrimaryButton(a.words("Save", "保存")).OnClick(func() {
-				entry := workspace.Project{ID: p.ID, Name: strings.TrimSpace(name.Peek()), Instruction: instructions.Peek()}
+				entry := workspace.Project{ID: p.ID, Name: strings.TrimSpace(name.Peek()), Instruction: instructions.Peek(), Memory: memory.Peek()}
 				runJob(a, status, func(ctx context.Context) (workspace.Project, error) { return a.store.SaveProject(ctx, entry) },
 					func(saved workspace.Project, err error) {
 						if err != nil {

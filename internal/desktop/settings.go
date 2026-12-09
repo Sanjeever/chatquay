@@ -20,7 +20,8 @@ type preferencesPage struct{ key, en, zh string }
 
 var settingsPages = []preferencesPage{
 	{"providers", "Providers", "服务商"}, {"assistants", "Assistants", "助手"},
-	{"projects", "Projects", "项目"}, {"tools", "Tools", "工具"},
+	{"projects", "Projects", "项目"}, {"memory", "Memory", "记忆"},
+	{"tools", "Tools", "工具"},
 	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
 }
 
@@ -70,6 +71,8 @@ func (a *app) settingsView() {
 								a.assistantsPage()
 							case "projects":
 								a.projectsPage()
+							case "memory":
+								a.memoryPage()
 							case "tools":
 								a.toolsPage()
 							case "preferences":
@@ -107,6 +110,17 @@ func textField(label string, value *ui.Signal[string], minLines, maxLines int) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Text(label).Style(s.TextColor(muted))
 		ui.TextArea(value).Lines(minLines, maxLines).Label(label).Style(s.Width(s.Fill), s.MinHeight(0))
+	})
+}
+
+func (a *app) memoryPage() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.TextArea(a.memory).Lines(8, 20).Label(a.words("Memory", "记忆")).Style(s.Width(s.Fill))
+		ui.PrimaryButton(a.words("Save", "保存")).Style(s.AlignSelf(s.Start)).OnClick(func() {
+			a.write(a.notice, a.words("Could not save memory", "无法保存记忆"), func(ctx context.Context) error {
+				return a.store.SetSetting(ctx, "memory", a.memory.Peek())
+			}, func() { a.notice.Set("") })
+		})
 	})
 }
 
