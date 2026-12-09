@@ -267,9 +267,10 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	if err != nil {
 		return input, err
 	}
+	vars := Variables{Provider: request.Provider.Name, Model: request.Chat.Model.ID, Now: time.Now()}
 	var guidance []string
 	for _, text := range []string{a.Instruction, instruction} {
-		if text != "" {
+		if text = ExpandVariables(text, vars); text != "" {
 			guidance = append(guidance, text)
 		}
 	}
