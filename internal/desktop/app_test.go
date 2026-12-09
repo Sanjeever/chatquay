@@ -242,6 +242,38 @@ func TestTranscriptScrollSavesReadingPosition(t *testing.T) {
 	}
 }
 
+func TestSettingsPagesRender(t *testing.T) {
+	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "test.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a, err := loadApp(t.Context(), store, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.quitting = true
+	tester := ui.NewTester(func() {
+		a.mainContext = ui.Current()
+		a.view(false)
+	}, 1160, 790)
+	defer tester.Close()
+	a.settings.Set(true)
+	for page, want := range map[string]string{
+		"providers": "Add provider", "assistants": "Add assistant", "projects": "Add project",
+		"memory": "Memory", "tools": "Add MCP server", "data": "Export configuration",
+	} {
+		a.configPage.Set(page)
+		tester.Frame()
+		if _, ok := tester.Find(want); !ok {
+			t.Fatalf("%s page is missing %q", page, want)
+		}
+	}
+	if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
+		t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
+	}
+}
+
 func TestTranscriptShowsToolCalls(t *testing.T) {
 	a := &app{language: ui.NewSignal("en")}
 	message := workspace.Message{
