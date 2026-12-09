@@ -3,6 +3,7 @@ package desktop
 import (
 	"fmt"
 
+	"github.com/Sanjeever/chatquay/internal/generation"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -44,6 +45,24 @@ func (a *app) conversationDetails(current *conversation, reply *ui.Signal[*messa
 					detailLine(a.words("Loaded messages", "已加载消息"), func() string {
 						return fmt.Sprintf("%d", len(current.rows.Get()))
 					})
+					detailLine(a.words("Context", "上下文"), func() string {
+						row := latest.Get()
+						if row == nil {
+							return ""
+						}
+						message := row.message.Peek()
+						used := message.Usage.Input + message.Usage.Output
+						chat := current.chat.Get()
+						cfg, ok := a.providerFor(chat.Model)
+						if !ok || used <= 0 {
+							return ""
+						}
+						window := generation.ContextWindow(cfg, chat.Model.ID, chat.Assistant)
+						if window <= 0 {
+							return ""
+						}
+						return fmt.Sprintf("%s / %s · %d%%", compactTokens(int(used)), compactTokens(window), used*100/int64(window))
+					})
 				})
 				ui.Dynamic(func() {
 					if row := activeReply.Get(); row != nil {
@@ -83,18 +102,6 @@ func (a *app) replyDetails(row *messageRow) {
 	})
 	ui.Show(func() bool { return row.message.Get().Effort != "" }, func() {
 		detailLine(a.words("Reasoning effort", "推理强度"), func() string { return row.message.Get().Effort })
-	})
-	calls := ui.NewMemoFunc(func() []workspace.ToolCall { return row.message.Get().ToolCalls }, nil)
-	ui.Show(func() bool { return len(calls.Get()) > 0 }, func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(line))
-		ui.Text(a.words("Tool results", "工具结果")).Role(ui.RoleHeading).Level(3).Style(s.FontWeight(s.Semibold))
-		ui.For(calls, func(call workspace.ToolCall) string { return call.ID }, func(call workspace.ToolCall) {
-			ui.Collapsible(call.Name, ui.NewSignal(false), func() {
-				ui.Column().Selectable().Children(func() {
-					ui.Text(call.Output).Style(s.FontSize(13), s.TextColor(muted))
-				})
-			})
-		})
 	})
 }
 

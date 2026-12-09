@@ -242,6 +242,32 @@ func TestTranscriptScrollSavesReadingPosition(t *testing.T) {
 	}
 }
 
+func TestTranscriptShowsToolCalls(t *testing.T) {
+	a := &app{language: ui.NewSignal("en")}
+	message := workspace.Message{
+		ID: 1, Position: 1, Role: workspace.AssistantRole, Status: workspace.Complete, Text: "done",
+		ToolCalls: []workspace.ToolCall{{
+			ID: "call_1", Name: "web_search", Arguments: `{"query":"x"}`,
+			Output: "Result\nhttps://example.com", Status: workspace.ToolComplete,
+		}},
+	}
+	current := newConversation(workspace.Chat{}, workspace.Draft{}, []workspace.Message{message}, workspace.Anchor{})
+	tester := ui.NewTester(func() { a.transcript(current, true, func(*messageRow) {}) }, 580, 420)
+	defer tester.Close()
+	if err := tester.Click("web_search"); err != nil {
+		t.Fatal(err)
+	}
+	if !tester.HasExactText("Result") {
+		t.Fatal("expanded tool card did not show its result")
+	}
+	if _, ok := tester.Find("example.com"); !ok {
+		t.Fatal("tool card did not show its source link")
+	}
+	if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {
+		t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
+	}
+}
+
 func BenchmarkTranscriptStream(b *testing.B) {
 	a := &app{language: ui.NewSignal("en")}
 	messages := make([]workspace.Message, storage.MaxPage)

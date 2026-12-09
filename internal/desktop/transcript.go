@@ -163,6 +163,7 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 						Style(s.Width(30), s.Height(30), s.MinHeight(30)).OnClick(func() { showDetails(row) })
 				})
 				a.response(c, row)
+				a.toolCards(c, row)
 				a.messageActions(c, current, row, false)
 			}
 		})
