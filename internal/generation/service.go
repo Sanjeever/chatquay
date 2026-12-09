@@ -267,11 +267,19 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 			return result
 		}
 		base := len(result.calls)
+		seen := make(map[string]bool, base+len(round.Calls))
+		for _, call := range result.calls {
+			seen[call.ID] = true
+		}
 		for i := range round.Calls {
 			call := round.Calls[i]
-			if call.ID == "" {
+			if call.ID == "" || seen[call.ID] {
 				call.ID = fmt.Sprintf("call-%d", base+i+1)
+				for seen[call.ID] {
+					call.ID += "_"
+				}
 			}
+			seen[call.ID] = true
 			call.Status, call.Output = workspace.ToolRunning, ""
 			round.Calls[i] = call
 			result.calls = append(result.calls, call)

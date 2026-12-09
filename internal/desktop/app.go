@@ -83,12 +83,13 @@ type conversation struct {
 }
 
 type messageRow struct {
-	id      int64
-	message *ui.Signal[workspace.Message]
+	id       int64
+	message  *ui.Signal[workspace.Message]
+	toolOpen map[string]*ui.Signal[bool]
 }
 
 func newRow(m workspace.Message) *messageRow {
-	return &messageRow{id: m.ID, message: ui.NewSignalFunc(m, nil)}
+	return &messageRow{id: m.ID, message: ui.NewSignalFunc(m, nil), toolOpen: make(map[string]*ui.Signal[bool])}
 }
 
 func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.Message, anchor workspace.Anchor) *conversation {

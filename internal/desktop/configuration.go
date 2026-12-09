@@ -318,12 +318,13 @@ func (a *app) toolsPage() {
 	ui.DialogFor(editor, func(original *tools.Server, panel ui.Element) {
 		panel.Label(a.words("MCP server", "MCP 服务")).Style(s.Width(500), s.Gap(8))
 		name, program, status := ui.NewSignal(original.Name), ui.NewSignal(original.Program), ui.NewSignal("")
-		args := ui.NewSignal("[]")
+		initialArgs := "[]"
 		if len(original.Args) > 0 {
 			if raw, err := json.MarshalIndent(original.Args, "", "  "); err == nil {
-				args.Set(string(raw))
+				initialArgs = string(raw)
 			}
 		}
+		args := ui.NewSignal(initialArgs)
 		inputField(a.words("Name", "名称"), "", name).Focus()
 		inputField(a.words("Program", "程序"), "/path/to/mcp-server", program)
 		textField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), args, 2, 6)

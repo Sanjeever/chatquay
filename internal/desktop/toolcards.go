@@ -41,7 +41,11 @@ func (a *app) toolCard(c *ui.Context, row *messageRow, id string) {
 			break
 		}
 	}
-	open := ui.NewSignal(false)
+	open := row.toolOpen[id]
+	if open == nil {
+		open = ui.NewSignal(false)
+		row.toolOpen[id] = open
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(2, 0)).Children(func() {
 		parts := ui.CollapsibleBase(open)
 		parts.Trigger.Label(name).Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.Gap(6), s.Padding(4, 8), s.Radius(8)).
