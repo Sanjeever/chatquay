@@ -418,6 +418,10 @@ func (a *app) composerTools(current *conversation, compact bool) {
 			}
 			a.openSettings("tools")
 		})
+		if capability, known := a.capabilityFor(current.chat.Get().Model); known && capability.Tools != nil && !*capability.Tools {
+			ui.Text(a.words("This model does not advertise tool support", "此模型未声明支持工具")).
+				Style(s.FontSize(12), s.TextColor(muted), s.Padding(4, 8))
+		}
 	}, ui.Placement{Side: ui.SideTop, Offset: 7})
 }
 

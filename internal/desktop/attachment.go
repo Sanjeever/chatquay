@@ -77,6 +77,14 @@ func (a *app) receiveAttachments(current *conversation, files []workspace.Attach
 		return
 	}
 	current.attachments.Set(attachments)
+	if capability, known := a.capabilityFor(current.chat.Peek().Model); known && capability.Vision != nil && !*capability.Vision {
+		for _, file := range files {
+			if strings.HasPrefix(file.MIME, "image/") {
+				current.notice.Set(a.words("The selected model does not advertise image support", "所选模型未声明支持图片"))
+				break
+			}
+		}
+	}
 	a.persistDraft(current, true)
 }
 

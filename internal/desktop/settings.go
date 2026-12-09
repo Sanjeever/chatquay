@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -124,6 +125,23 @@ func (a *app) providersPage() {
 	})
 }
 
+func advancedJSON(value any) string {
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil || string(raw) == "null" || string(raw) == "{}" {
+		return ""
+	}
+	return string(raw)
+}
+
+func parseObject[T any](text string) (T, error) {
+	var value T
+	if strings.TrimSpace(text) == "" {
+		return value, nil
+	}
+	err := json.Unmarshal([]byte(text), &value)
+	return value, err
+}
+
 func (a *app) providerForm(panel ui.Element, original workspace.Provider, close func()) {
 	panel.Label(a.words("Provider", "服务商")).Style(s.Width(540), s.MaxHeight(s.Percent(93)), s.Gap(8))
 	name := ui.NewSignal(original.Name)
@@ -134,18 +152,34 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	protocol := ui.NewSignal(protocols[max(0, slices.Index(apis, original.API))])
 	key := ui.NewSignal("")
 	models := ui.NewSignal(strings.Join(original.Models, "\n"))
+	headers, body := ui.NewSignal(advancedJSON(original.Headers)), ui.NewSignal(advancedJSON(original.Body))
+	capabilities := ui.NewSignal(advancedJSON(original.Capabilities))
+	keyHeader, keyPrefix := ui.NewSignal(original.KeyHeader), ui.NewSignal(original.KeyPrefix)
+	advanced := ui.NewSignal(false)
 	busy := ui.NewSignal(false)
 	status := ui.NewSignal("")
 	mounted := true
 	ui.OnCleanup(func() { mounted = false })
-	read := func() workspace.Provider {
+	read := func() (workspace.Provider, error) {
 		result := original
 		result.Name = strings.TrimSpace(name.Peek())
 		result.Endpoint = strings.TrimSpace(endpoint.Peek())
 		result.API = apis[max(0, slices.Index(protocols, protocol.Peek()))]
 		result.Effort = strings.TrimSpace(effort.Peek())
 		result.Models = splitModels(models.Peek())
-		return result
+		result.KeyHeader = strings.TrimSpace(keyHeader.Peek())
+		result.KeyPrefix = keyPrefix.Peek()
+		var err error
+		if result.Headers, err = parseObject[map[string]string](headers.Peek()); err != nil {
+			return result, err
+		}
+		if result.Body, err = parseObject[map[string]json.RawMessage](body.Peek()); err != nil {
+			return result, err
+		}
+		if result.Capabilities, err = parseObject[map[string]workspace.ModelCapability](capabilities.Peek()); err != nil {
+			return result, err
+		}
+		return result, provider.ValidateCustomization(result)
 	}
 	ui.Text(a.words("Provider", "服务商")).Style(s.FontSize(18), s.FontWeight(s.Semibold))
 	ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
@@ -156,12 +190,29 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			inputField(a.words("API key", "API 密钥"), a.words("Optional", "可选"), key).Password(true)
 			inputField(a.words("Reasoning effort", "推理强度"), a.words("Default", "默认"), effort)
 			textField(a.words("Model IDs, one per line", "模型 ID，每行一个"), models, 3, 6)
+			ui.Collapsible(a.words("Advanced request options", "高级请求选项"), advanced, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					textField(a.words("Model capabilities (JSON)", "模型能力（JSON）"), capabilities, 3, 7)
+					ui.Text(`{"model-id": {"context": 128000, "vision": true}}`).Style(s.FontSize(11), s.TextColor(muted))
+					textField(a.words("Additional headers (JSON)", "附加请求头（JSON）"), headers, 2, 5)
+					ui.Text(`{"X-Title": "ChatQuay"}`).Style(s.FontSize(11), s.TextColor(muted))
+					textField(a.words("Additional body fields (JSON)", "附加请求体字段（JSON）"), body, 2, 5)
+					ui.Text(`{"enable_thinking": true}`).Style(s.FontSize(11), s.TextColor(muted))
+					inputField(a.words("API key header", "API 密钥请求头"), a.words("Automatic", "自动"), keyHeader)
+					inputField(a.words("API key prefix", "API 密钥前缀"), a.words("Automatic", "自动"), keyPrefix)
+				})
+			})
 		})
 	})
 	ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
 	ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Width(s.Fill)).Children(func() {
 		ui.Button(a.words("Discover models", "发现模型")).Disabled(busy).OnClick(func() {
-			cfg, entered := read(), strings.TrimSpace(key.Peek())
+			cfg, parseErr := read()
+			if parseErr != nil {
+				status.Set(a.words("Enter valid advanced JSON", "请输入有效的高级 JSON"))
+				return
+			}
+			entered := strings.TrimSpace(key.Peek())
 			busy.Set(true)
 			status.Set("")
 			post := a.mainContext.Post
@@ -222,9 +273,13 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 		ui.Box().Style(s.Grow(1))
 		ui.Button(a.words("Cancel", "取消")).OnClick(close)
 		ui.PrimaryButton(a.words("Save", "保存")).Disabled(busy).OnClick(func() {
-			cfg := read()
-			if _, err := provider.Endpoint(cfg.Endpoint, cfg.API, false); err != nil || cfg.Name == "" {
-				status.Set(a.words("Enter a name and valid HTTP(S) URL", "请输入名称和有效的 HTTP(S) 地址"))
+			cfg, parseErr := read()
+			if parseErr != nil || cfg.Name == "" {
+				status.Set(a.words("Check the name and advanced JSON", "请检查名称和高级 JSON"))
+				return
+			}
+			if _, err := provider.Endpoint(cfg.Endpoint, cfg.API, false); err != nil {
+				status.Set(a.words("Enter a valid HTTP(S) URL", "请输入有效的 HTTP(S) 地址"))
 				return
 			}
 			if slices.ContainsFunc(a.providers.Peek(), func(p workspace.Provider) bool {

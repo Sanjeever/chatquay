@@ -101,6 +101,20 @@ func (a *app) assistantsPage() {
 	})
 }
 
+func compactTokens(n int) string {
+	if n >= 1_000_000 {
+		value := float64(n) / 1_000_000
+		if value == float64(int(value)) {
+			return strconv.Itoa(int(value)) + "M"
+		}
+		return strconv.FormatFloat(value, 'f', 1, 64) + "M"
+	}
+	if n >= 1_000 {
+		return strconv.Itoa(n/1000) + "k"
+	}
+	return strconv.Itoa(n)
+}
+
 func number(n int) string {
 	if n == 0 {
 		return ""

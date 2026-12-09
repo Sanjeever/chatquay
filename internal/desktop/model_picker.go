@@ -11,8 +11,30 @@ import (
 )
 
 type listedModel struct {
-	model    workspace.Model
-	provider string
+	model      workspace.Model
+	provider   string
+	capability workspace.ModelCapability
+	known      bool
+}
+
+func capabilityLabel(provider string, capability workspace.ModelCapability, known bool) string {
+	if !known {
+		return provider
+	}
+	parts := []string{provider}
+	if capability.Context > 0 {
+		parts = append(parts, compactTokens(capability.Context)+" ctx")
+	}
+	if capability.Vision != nil && *capability.Vision {
+		parts = append(parts, "vision")
+	}
+	if capability.Tools != nil && *capability.Tools {
+		parts = append(parts, "tools")
+	}
+	if capability.Reasoning != nil && *capability.Reasoning {
+		parts = append(parts, "reasoning")
+	}
+	return strings.Join(parts, " · ")
 }
 
 const modelRowHeight = 46
@@ -95,7 +117,8 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 				for _, name := range models {
 					model := workspace.Model{ID: name, ProviderID: provider.ID}
 					if !seen[model] {
-						items = append(items, listedModel{model, provider.Name})
+						capability, known := provider.Capabilities[name]
+						items = append(items, listedModel{model: model, provider: provider.Name, capability: capability, known: known})
 						seen[model] = true
 					}
 				}
@@ -130,12 +153,13 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 		input.Label(label).Style(s.Width(s.Fill), s.MinHeight(32), s.Padding(5, 8)).Focus()
 		list := ui.List(items, func(item listedModel) workspace.Model { return item.model },
 			func(item listedModel, row ui.ListRow) {
-				row.Element().Label(item.model.ID + ", " + item.provider).OnClick(func() { pick(item.model) })
+				detail := capabilityLabel(item.provider, item.capability, item.known)
+				row.Element().Label(item.model.ID + ", " + detail).OnClick(func() { pick(item.model) })
 				ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 						ui.Text(item.model.ID).Style(s.NoWrap(true)).TooltipTruncated()
-						ui.Text(item.provider).Style(s.NoWrap(true), s.TextColor(muted), s.FontSize(12))
+						ui.Text(detail).Style(s.NoWrap(true), s.TextColor(muted), s.FontSize(12))
 					})
 					ui.Show(func() bool { return item.model == value() }, func() {
 						ui.Icon(checkIcon).Style(s.Width(16), s.Height(16), s.TextColor(focus))

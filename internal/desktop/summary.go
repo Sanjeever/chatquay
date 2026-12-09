@@ -21,6 +21,15 @@ func (a *app) providerFor(model workspace.Model) (workspace.Provider, bool) {
 	return cfg[id], true
 }
 
+func (a *app) capabilityFor(model workspace.Model) (workspace.ModelCapability, bool) {
+	p, ok := a.providerFor(model)
+	if !ok {
+		return workspace.ModelCapability{}, false
+	}
+	capability, known := p.Capabilities[model.ID]
+	return capability, known
+}
+
 func (a *app) requestText(ctx context.Context, cfg workspace.Provider, model, instruction, input string, tokens int) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
