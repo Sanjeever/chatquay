@@ -28,11 +28,11 @@ func EstimateTokens(text string) int {
 }
 
 func ContextWindow(p workspace.Provider, model string, assistant workspace.Assistant) int {
-	if capability, ok := p.Capabilities[model]; ok && capability.Context > 0 {
-		return min(capability.Context, maxContextWindow)
-	}
 	if assistant.Context > 0 {
 		return min(assistant.Context, maxContextWindow)
+	}
+	if capability, ok := p.Capabilities[model]; ok && capability.Context > 0 {
+		return min(capability.Context, maxContextWindow)
 	}
 	return defaultContextWindow
 }

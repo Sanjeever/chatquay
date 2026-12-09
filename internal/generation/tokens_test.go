@@ -22,8 +22,11 @@ func TestEstimateTokens(t *testing.T) {
 
 func TestContextWindow(t *testing.T) {
 	p := workspace.Provider{Capabilities: map[string]workspace.ModelCapability{"model": {Context: 128_000}}}
-	if got := ContextWindow(p, "model", workspace.Assistant{Context: 32_000}); got != 128_000 {
+	if got := ContextWindow(p, "model", workspace.Assistant{}); got != 128_000 {
 		t.Fatalf("capability window = %d", got)
+	}
+	if got := ContextWindow(p, "model", workspace.Assistant{Context: 32_000}); got != 32_000 {
+		t.Fatalf("assistant override = %d", got)
 	}
 	if got := ContextWindow(workspace.Provider{}, "model", workspace.Assistant{Context: 64_000}); got != 64_000 {
 		t.Fatalf("assistant window = %d", got)
