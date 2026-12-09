@@ -35,6 +35,19 @@ func (a *app) assistantsPage() {
 		model, status := ui.NewSignal(original.Model), ui.NewSignal("")
 		maxTokens, contextLimit := ui.NewSignal(number(original.MaxOutput)), ui.NewSignal(number(original.Context))
 		temp, topP := ui.NewSignal(decimal(original.Temperature)), ui.NewSignal(decimal(original.TopP))
+		cfg := a.toolConfig.Peek()
+		type toolSource struct{ id, name string }
+		sources := make([]toolSource, 0, len(cfg.Servers)+1)
+		if cfg.SearchEnabled() {
+			sources = append(sources, toolSource{"search", a.words("Web search", "网页搜索")})
+		}
+		for _, server := range cfg.Servers {
+			sources = append(sources, toolSource{server.ID, server.Name})
+		}
+		checks := make(map[string]*ui.Signal[bool], len(sources))
+		for _, source := range sources {
+			checks[source.id] = ui.NewSignal(original.Tools == nil || slices.Contains(original.Tools, source.id))
+		}
 		ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(7)).Children(func() {
 				inputField(a.words("Name", "名称"), "", name).Focus()
@@ -51,6 +64,12 @@ func (a *app) assistantsPage() {
 				inputField("Top P", a.words("Default", "默认"), topP)
 				inputField(a.words("Maximum output tokens", "最大输出令牌数"), "", maxTokens)
 				inputField(a.words("Context tokens", "上下文令牌数"), "", contextLimit)
+				if len(sources) > 0 {
+					ui.Text(a.words("Tools", "工具")).Style(s.TextColor(muted), s.Padding(4, 0, 0))
+					for _, source := range sources {
+						ui.Checkbox(checks[source.id], source.name)
+					}
+				}
 			})
 		})
 		ui.Text(status).Style(s.TextColor(danger))
@@ -80,6 +99,17 @@ func (a *app) assistantsPage() {
 				}
 				if err == nil {
 					entry.TopP, err = optionalFloat(topP.Peek(), 1)
+				}
+				selected := make([]string, 0, len(sources))
+				for _, source := range sources {
+					if checks[source.id].Peek() {
+						selected = append(selected, source.id)
+					}
+				}
+				if len(selected) == len(sources) {
+					entry.Tools = nil
+				} else {
+					entry.Tools = selected
 				}
 				if err != nil || entry.Name == "" {
 					status.Set(a.words("Enter a name and valid generation parameters", "请输入名称和有效的生成参数"))
