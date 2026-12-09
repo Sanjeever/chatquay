@@ -65,6 +65,9 @@ func Endpoint(base string, api workspace.API, models bool) (string, error) {
 }
 
 func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret string, body any) (*http.Response, error) {
+	if err := ValidateCustomization(cfg); err != nil {
+		return nil, err
+	}
 	endpoint, err := Endpoint(cfg.Endpoint, cfg.API, body == nil)
 	if err != nil {
 		return nil, err
@@ -72,6 +75,9 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 	method := http.MethodGet
 	var reader io.Reader
 	if body != nil {
+		if encoded, ok := body.(object); ok {
+			applyCustomBody(encoded, cfg)
+		}
 		data, err := json.Marshal(body)
 		if err != nil {
 			return nil, errors.New("cannot encode provider request")
@@ -93,14 +99,7 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 		}
 		req.Header.Set("Accept", accept)
 	}
-	if cfg.API == workspace.Messages {
-		req.Header.Set("anthropic-version", "2023-06-01")
-		if secret != "" {
-			req.Header.Set("x-api-key", secret)
-		}
-	} else if secret != "" {
-		req.Header.Set("Authorization", "Bearer "+secret)
-	}
+	applyHeaders(req, cfg, secret)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

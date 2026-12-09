@@ -1,6 +1,9 @@
 package workspace
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type API string
 
@@ -10,10 +13,22 @@ const (
 	Messages        API = "messages"
 )
 
+type ModelCapability struct {
+	Context   int   `json:"context,omitempty"`
+	Vision    *bool `json:"vision,omitempty"`
+	Tools     *bool `json:"tools,omitempty"`
+	Reasoning *bool `json:"reasoning,omitempty"`
+}
+
 type Provider struct {
 	ID, Name, Endpoint, Effort string
 	API                        API
 	Models                     []string
+	Capabilities               map[string]ModelCapability `json:"capabilities,omitempty"`
+	Headers                    map[string]string          `json:"headers,omitempty"`
+	Body                       map[string]json.RawMessage `json:"body,omitempty"`
+	KeyHeader                  string                     `json:"key_header,omitempty"`
+	KeyPrefix                  string                     `json:"key_prefix,omitempty"`
 }
 
 type Model struct {
@@ -26,10 +41,11 @@ type Assistant struct {
 	Model                 Model
 	Temperature, TopP     *float64
 	MaxOutput, Context    int
+	Tools                 []string
 }
 
 type Project struct {
-	ID, Name, Instruction string
+	ID, Name, Instruction, Memory string
 }
 
 type Attachment struct {
@@ -73,8 +89,17 @@ type Usage struct {
 	Input, Output, Total int64
 }
 
+type ToolStatus string
+
+const (
+	ToolRunning  ToolStatus = "running"
+	ToolComplete ToolStatus = "complete"
+	ToolFailed   ToolStatus = "failed"
+)
+
 type ToolCall struct {
 	ID, Name, Arguments, Output string
+	Status                      ToolStatus
 }
 
 type Message struct {
