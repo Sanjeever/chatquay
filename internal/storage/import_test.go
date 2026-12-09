@@ -91,6 +91,9 @@ func TestProjectMemoryMigration(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err := Validate(ctx, path); err != nil {
+		t.Fatalf("version 1 workspace was rejected: %v", err)
+	}
 	migrated, err := Open(ctx, path, false)
 	if err != nil {
 		t.Fatal(err)

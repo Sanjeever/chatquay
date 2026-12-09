@@ -24,7 +24,7 @@ func Validate(ctx context.Context, path string) error {
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if err := checkVersion(id, version); err != nil {
+	if err := checkFormat(id, version); err != nil {
 		return err
 	}
 	var check string

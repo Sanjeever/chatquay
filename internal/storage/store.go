@@ -164,6 +164,17 @@ func checkVersion(id, version int) error {
 	return nil
 }
 
+// checkFormat accepts workspaces that a restore can migrate on first open.
+func checkFormat(id, version int) error {
+	if id != applicationID {
+		return errors.New("file is not a ChatQuay Go workspace")
+	}
+	if version < 1 || version > schemaVersion {
+		return fmt.Errorf("unsupported ChatQuay Go workspace version %d", version)
+	}
+	return nil
+}
+
 func (s *Store) Close() error { return errors.Join(s.db.Close(), s.lock.Close()) }
 
 func (s *Store) write(ctx context.Context, fn func(*sql.Tx) error) error {
