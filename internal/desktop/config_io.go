@@ -59,9 +59,17 @@ func (a *app) exportConfig(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	cfg, err := tools.Decode(raw)
+	if err != nil {
+		return err
+	}
 	var toolConfig json.RawMessage
-	if strings.TrimSpace(raw) != "" && json.Valid([]byte(raw)) {
-		toolConfig = json.RawMessage(raw)
+	if cfg.SearchEnabled() || len(cfg.Servers) > 0 {
+		data, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		toolConfig = data
 	}
 	data, err := json.MarshalIndent(configBundle{
 		Format: configFormat, Version: configVersion,

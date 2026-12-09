@@ -111,6 +111,9 @@ func (s *Store) initialize(ctx context.Context, create bool) error {
 				return err
 			}
 		}
+		if id != applicationID {
+			return errors.New("file is not a ChatQuay Go workspace")
+		}
 		if err := migrate(ctx, tx, &version); err != nil {
 			return err
 		}
