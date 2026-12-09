@@ -349,6 +349,7 @@ func (a *app) receive(current *conversation, update generation.Update, cutoff *i
 		rows[i].message.Set(update.Reply)
 		if wasGenerating && cutoff == nil && update.Reply.Status == workspace.Complete {
 			a.suggestTitle(current, update.Reply)
+			a.maybeAutoSummary(current, update.Reply)
 		}
 		return
 	}
