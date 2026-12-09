@@ -6,7 +6,16 @@ ChatQuay is a native LLM chat client for Windows and macOS, built in Go with MyG
 
 ## Build and run
 
-The repository pins Go 1.27.3 and MyGo v1.0.0-beta.6. Run `go tool mygo dev` on macOS, or set `GOFLAGS=-tags=mygo_nowebview` on Windows before running it. [Build and package](docs/en/DEVELOPMENT.md)
+The repository pins Go 1.27.3 and MyGo v1.0.0-beta.6. Development scripts require Node 22 or later and pnpm. The same commands work on Windows and macOS.
+
+```sh
+pnpm dev     # run the app with live reload
+pnpm build   # package the host platform into dist/mygo
+pnpm verify  # formatting, tests, vet and build checks
+pnpm smoke   # verify the packaged app
+```
+
+[Build and package](docs/en/DEVELOPMENT.md)
 
 ## Chat
 

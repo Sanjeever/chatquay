@@ -14,11 +14,13 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 
 ## Build and verify
 
+Development scripts are zero-dependency Node entry points. They require Node 22 or later and pnpm, and apply `CGO_ENABLED` and the Windows `mygo_nowebview` tag themselves.
+
 ```sh
-CGO_ENABLED=0 go test ./...
-go vet ./...
-go tool mygo vet .
-CGO_ENABLED=0 go build ./...
+pnpm dev     # development build with live reload
+pnpm verify  # formatting, tests, vet, macOS race tests and build checks
+pnpm build   # package the host platform into dist/mygo; accepts --platform
+pnpm smoke   # run --smoke-test against the packaged app
 ```
 
-Use temporary profiles, loopback HTTP and local MCP fixtures. Run MyGo's offscreen tester and verify platform behavior in native windows. Package with `go tool mygo build`, using `GOFLAGS=-tags=mygo_nowebview` on Windows. Verify the staged executable with `--smoke-test` in a new temporary `CHATQUAY_DATA_DIR`. Keep data and package output outside Git. Commit or publish only as authorized, using Conventional Commits.
+Use temporary profiles, loopback HTTP and local MCP fixtures. Run MyGo's offscreen tester and verify platform behavior in native windows. `pnpm smoke` starts the staged executable in a new temporary `CHATQUAY_DATA_DIR`. Keep data and package output outside Git. Commit or publish only as authorized, using Conventional Commits.

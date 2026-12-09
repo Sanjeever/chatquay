@@ -1,37 +1,34 @@
 # Development
 
-Use Go 1.27.3. `go tool mygo` selects MyGo v1.0.0-beta.6 from go.mod. The macOS build uses the Command Line Tools and targets macOS 13 or later. Windows builds use the `mygo_nowebview` tag and target x64.
+Use Go 1.27.3 and Node 22 or later with pnpm. `go tool mygo` selects MyGo v1.0.0-beta.6 from go.mod. The macOS build uses the Command Line Tools and targets macOS 13 or later. Windows builds use the `mygo_nowebview` tag and target x64.
 
-```sh
-go fmt ./...
-CGO_ENABLED=0 go test ./...
-go vet ./...
-go tool mygo vet .
-go test -race ./internal/storage ./internal/generation ./internal/provider ./internal/tools
-```
+The scripts set `CGO_ENABLED` and apply the Windows tag for the Go commands they run, so the same commands work on both systems.
 
-Set `$env:CGO_ENABLED = '0'` and `$env:GOFLAGS = '-tags=mygo_nowebview'` in PowerShell for Windows checks. The Go suite uses an offscreen MyGo tester, loopback HTTP and a local MCP subprocess.
+| Command | Action |
+| --- | --- |
+| `pnpm dev` | Run a development build with live reload |
+| `pnpm verify` | Check formatting, run tests, vet, MyGo vet, macOS race tests and a build |
+| `pnpm build` | Package the host platform into `dist/mygo` |
+| `pnpm smoke` | Run `--smoke-test` against the packaged app |
+| `pnpm format` / `pnpm format:check` | Format tracked Go files, or check them without writing |
+
+`pnpm verify` runs gofmt on tracked Go files, `go test ./...`, `go vet ./...`, `go tool mygo vet .`, race tests for storage, generation, provider and tools on macOS, and `go build ./...`. The Go suite uses an offscreen MyGo tester, loopback HTTP and a local MCP subprocess.
 
 ## Package
 
-On macOS, build a universal ad hoc signed app and disk image.
+`pnpm build` packages the host platform. On macOS it builds a universal app with ad hoc signing and a disk image. On Windows it builds the executable and NSIS installer. Pass `--platform` to choose another target, for example:
 
 ```sh
-CGO_ENABLED=0 go tool mygo build -platform darwin/universal -skip-notarize .
+pnpm build -- --platform darwin/arm64
+pnpm build -- --platform windows/amd64
 ```
 
-On Windows, build the executable and NSIS installer.
-
-```powershell
-$env:CGO_ENABLED = '0'
-$env:GOFLAGS = '-tags=mygo_nowebview'
-go tool mygo build -platform windows/amd64 .
-```
+Additional MyGo flags go after `--`, such as `pnpm build -- -skip-dmg`.
 
 MyGo can cross-build the Windows executable and installer on macOS when `makensis` is on PATH. The output is under `dist/mygo`. CI builds and checks platform artifacts without publishing them.
 
 ## Run the packaged binary
 
-Set `CHATQUAY_DATA_DIR` to a new temporary directory and pass `--smoke-test` to the staged executable. The check starts a native window and captures a frame. On macOS use the executable within `ChatQuay.app/Contents/MacOS`. On Windows, use the staged executable directly or install the NSIS package first.
+`pnpm smoke` finds the packaged app under `dist/mygo`, verifies the macOS signature and disk image, and starts the executable with `--smoke-test` and a new temporary `CHATQUAY_DATA_DIR`. The check opens a native window and captures a frame. It requires a staged package from `pnpm build`.
 
 Separate the packaged-window smoke test from the offscreen suite and cross-compiled binaries. Test IME candidate confirmation, assistive technology, DPI and shortcut conflicts in an interactive desktop session. For WebView2 independence, run the Windows package on a Windows system without that runtime.

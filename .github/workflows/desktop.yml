@@ -11,66 +11,28 @@ jobs:
           - os: windows-2022
             target: windows/amd64
             artifact: ChatQuay-win-x64
-            goflags: -tags=mygo_nowebview
           - os: macos-15
             target: darwin/arm64
             artifact: ChatQuay-mac-arm64
-            goflags: ''
           - os: macos-15-intel
             target: darwin/amd64
             artifact: ChatQuay-mac-x86_64
-            goflags: ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    env:
-      CGO_ENABLED: '0'
-      GOFLAGS: ${{ matrix.goflags }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Format check
-        shell: bash
-        run: |
-          files=$(git ls-files '*.go')
-          unformatted=$(gofmt -l $files)
-          test -z "$unformatted" || { printf '%s\n' "$unformatted"; exit 1; }
-      - name: Core and offscreen tests
-        run: go test ./...
-      - name: Static checks
-        run: |
-          go vet ./...
-          go tool mygo vet .
-      - name: Race checks
-        if: runner.os == 'macOS'
-        env:
-          CGO_ENABLED: '1'
-        run: go test -race ./internal/storage ./internal/generation ./internal/provider ./internal/tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify
+        run: node scripts/verify.mjs
       - name: Build package
-        run: go tool mygo build -platform ${{ matrix.target }} -skip-notarize .
-      - name: Smoke-test the macOS package
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          app=$(find dist/mygo -type d -name 'ChatQuay.app' -print -quit)
-          test -n "$app"
-          codesign --verify --deep --strict "$app"
-          hdiutil verify "$(find dist/mygo -name '*.dmg' -print -quit)"
-          binary=$(find "$app/Contents/MacOS" -type f -maxdepth 1 -print -quit)
-          CHATQUAY_DATA_DIR=$(mktemp -d) "$binary" --smoke-test
-      - name: Smoke-test the Windows package
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $setup = Get-ChildItem dist/mygo -Recurse -Filter '*-setup-*.exe' | Select-Object -First 1
-          if (!$setup) { throw 'Windows installer missing' }
-          $binary = Get-ChildItem dist/mygo -Recurse -Filter '*.exe' |
-            Where-Object { $_.Name -ieq 'chatquay.exe' } | Select-Object -First 1
-          if (!$binary) { throw 'Windows executable missing' }
-          $env:CHATQUAY_DATA_DIR = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()))).FullName
-          $process = Start-Process $binary.FullName -ArgumentList '--smoke-test' -PassThru -Wait
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+        run: node scripts/build.mjs --platform ${{ matrix.target }}
+      - name: Smoke-test the package
+        run: node scripts/smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}

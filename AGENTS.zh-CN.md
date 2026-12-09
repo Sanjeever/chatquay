@@ -14,11 +14,13 @@
 
 ## 构建与验证
 
+开发脚本是零依赖的 Node 入口，需要 Node 22 或更高版本和 pnpm。脚本自行设置 `CGO_ENABLED` 和 Windows 的 `mygo_nowebview` 标签。
+
 ```sh
-CGO_ENABLED=0 go test ./...
-go vet ./...
-go tool mygo vet .
-CGO_ENABLED=0 go build ./...
+pnpm dev     # 启动带热重载的开发构建
+pnpm verify  # 检查格式、测试、vet、macOS 竞态测试和构建
+pnpm build   # 打包当前平台到 dist/mygo，可用 --platform 指定目标
+pnpm smoke   # 对打包后的程序运行 --smoke-test
 ```
 
-测试使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。用 MyGo 测试器离屏运行，再在原生窗口核对平台行为。使用 `go tool mygo build` 打包，Windows 设置 `GOFLAGS=-tags=mygo_nowebview`。用新建的临时 `CHATQUAY_DATA_DIR` 和 `--smoke-test` 验证暂存程序。数据和打包产物留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。
+测试使用临时数据目录、回环 HTTP 和本地 MCP 测试进程。用 MyGo 测试器离屏运行，再在原生窗口核对平台行为。`pnpm smoke` 在新建的临时 `CHATQUAY_DATA_DIR` 中启动暂存程序。数据和打包产物留在 Git 之外。提交采用 Conventional Commits，按用户授权提交或发布。
