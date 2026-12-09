@@ -37,13 +37,18 @@ func (s *Store) Import(ctx context.Context, bundle ImportBundle) (ImportResult, 
 		if err != nil {
 			return err
 		}
+		remap := make(map[string]string, len(bundle.Providers))
 		for _, p := range bundle.Providers {
 			name := strings.TrimSpace(p.Name)
 			if name == "" {
 				name = "Imported provider"
 			}
 			name = uniqueName(name, names)
+			oldID := p.ID
 			p.ID, p.Name = rand.Text(), name
+			if oldID != "" {
+				remap[oldID] = p.ID
+			}
 			data, err := encode(p)
 			if err != nil {
 				return err
@@ -56,6 +61,9 @@ func (s *Store) Import(ctx context.Context, bundle ImportBundle) (ImportResult, 
 		for _, a := range bundle.Assistants {
 			if strings.TrimSpace(a.Name) == "" {
 				a.Name = "Imported assistant"
+			}
+			if next, ok := remap[a.Model.ProviderID]; ok {
+				a.Model.ProviderID = next
 			}
 			a.ID = rand.Text()
 			data, err := encode(a)

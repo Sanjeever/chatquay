@@ -57,6 +57,7 @@ type app struct {
 	sessions        map[string]*conversation
 	navigation      uint64
 	memory          *ui.Signal[string]
+	imported        *ui.Signal[string]
 }
 
 type conversation struct {
@@ -228,6 +229,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.gen = generation.New(s, secrets, a.client)
 	a.restored = ui.NewSignal("")
+	a.imported = ui.NewSignal("")
 	raw, err := s.Setting(ctx, "tools")
 	if err != nil {
 		return nil, err

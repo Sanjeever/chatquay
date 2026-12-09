@@ -436,6 +436,15 @@ func (a *app) dataPage() {
 	settingsRow(a.words("Open workspace", "打开工作区"), func() {
 		ui.Button(a.words("Choose workspace…", "选择工作区…")).OnClick(a.openWorkspace)
 	})
+	settingsRow(a.words("Export configuration", "导出配置"), func() {
+		ui.Button(a.words("Export…", "导出…")).OnClick(func() {
+			a.saveFile(a.main, a.words("Export configuration", "导出配置"), "chatquay-config.json", "json", a.notice, a.exportConfig)
+		})
+	})
+	settingsRow(a.words("Import configuration", "导入配置"), func() {
+		ui.Button(a.words("Import…", "导入…")).OnClick(a.importConfigDialog)
+	})
+	ui.Show(func() bool { return a.imported.Get() != "" }, func() { ui.Text(a.imported).Style(s.TextColor(muted)) })
 }
 
 func (a *app) restore() {

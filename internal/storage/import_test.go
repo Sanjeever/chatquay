@@ -20,12 +20,13 @@ func TestImportConfiguration(t *testing.T) {
 	vision := true
 	result, err := s.Import(ctx, ImportBundle{
 		Providers: []workspace.Provider{{
-			Name: "Local", Endpoint: "http://127.0.0.1", API: workspace.ChatCompletions, Models: []string{"other"},
+			ID: "old-provider", Name: "Local", Endpoint: "http://127.0.0.1", API: workspace.ChatCompletions, Models: []string{"other"},
 			Capabilities: map[string]workspace.ModelCapability{"other": {Context: 64_000, Vision: &vision}},
 		}},
-		Assistants: []workspace.Assistant{{Name: "Helper", Instruction: "{{model}}"}},
-		Projects:   []workspace.Project{{Name: "Work", Instruction: "Be brief", Memory: "Prefers tables"}},
-		Tools:      `{"search":"brave"}`,
+		Assistants: []workspace.Assistant{{Name: "Helper", Instruction: "{{model}}",
+			Model: workspace.Model{ProviderID: "old-provider", ID: "other"}}},
+		Projects: []workspace.Project{{Name: "Work", Instruction: "Be brief", Memory: "Prefers tables"}},
+		Tools:    `{"search":"brave"}`,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +46,10 @@ func TestImportConfiguration(t *testing.T) {
 	}
 	if imported.ID == "" || imported.Capabilities["other"].Context != 64_000 || imported.Capabilities["other"].Vision == nil || !*imported.Capabilities["other"].Vision {
 		t.Fatalf("imported provider = %+v", imported)
+	}
+	assistants, err := s.Assistants(ctx)
+	if err != nil || len(assistants) != 1 || assistants[0].Model.ProviderID != imported.ID {
+		t.Fatalf("assistants = %+v, %v", assistants, err)
 	}
 	projects, err := s.Projects(ctx)
 	if err != nil || len(projects) != 1 || projects[0].Memory != "Prefers tables" {
