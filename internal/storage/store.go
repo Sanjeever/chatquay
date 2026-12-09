@@ -18,7 +18,7 @@ import (
 
 const (
 	applicationID = 0x4351474f
-	schemaVersion = 1
+	schemaVersion = 2
 	PageSize      = 32
 	MaxPage       = 256
 )
@@ -111,6 +111,9 @@ func (s *Store) initialize(ctx context.Context, create bool) error {
 				return err
 			}
 		}
+		if err := migrate(ctx, tx, &version); err != nil {
+			return err
+		}
 		return checkVersion(id, version)
 	})
 	if err != nil {
@@ -127,12 +130,33 @@ func (s *Store) initialize(ctx context.Context, create bool) error {
 	return err
 }
 
+func migrate(ctx context.Context, tx *sql.Tx, version *int) error {
+	for *version < schemaVersion {
+		switch *version {
+		case 1:
+			if _, err := tx.ExecContext(ctx, "ALTER TABLE projects ADD COLUMN memory TEXT NOT NULL DEFAULT ''"); err != nil {
+				return err
+			}
+			*version = 2
+		default:
+			return fmt.Errorf("unsupported ChatQuay workspace version %d", *version)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", *version)); err != nil {
+			return err
+		}
+	}
+	if *version > schemaVersion {
+		return fmt.Errorf("workspace version %d is newer than supported", *version)
+	}
+	return nil
+}
+
 func checkVersion(id, version int) error {
 	if id != applicationID {
 		return errors.New("file is not a ChatQuay Go workspace")
 	}
 	if version != schemaVersion {
-		return fmt.Errorf("unsupported ChatQuay workspace version %d", version)
+		return fmt.Errorf("unsupported ChatQuay Go workspace version %d", version)
 	}
 	return nil
 }

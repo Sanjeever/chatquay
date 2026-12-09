@@ -259,7 +259,11 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	}
 	budget := min(window, 2_000_000) * 4
 	input := provider.Input{Model: request.Chat.Model.ID, Assistant: a, Effort: request.Provider.Effort}
-	instruction, files, err := s.store.ProjectContext(ctx, request.Chat.ProjectID, budget/2)
+	instruction, projectMemory, files, err := s.store.ProjectContext(ctx, request.Chat.ProjectID, budget/2)
+	if err != nil {
+		return input, err
+	}
+	globalMemory, err := s.store.Setting(ctx, "memory")
 	if err != nil {
 		return input, err
 	}
@@ -273,6 +277,12 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 		if text = ExpandVariables(text, vars); text != "" {
 			guidance = append(guidance, text)
 		}
+	}
+	if globalMemory = ExpandVariables(globalMemory, vars); globalMemory != "" {
+		guidance = append(guidance, "Long-term memory\n"+globalMemory)
+	}
+	if projectMemory = ExpandVariables(projectMemory, vars); projectMemory != "" {
+		guidance = append(guidance, "Project memory\n"+projectMemory)
 	}
 	if summary.Text != "" {
 		guidance = append(guidance, "Conversation summary\n"+summary.Text)
