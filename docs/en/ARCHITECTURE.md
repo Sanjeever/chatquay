@@ -12,9 +12,9 @@ Backups stage a SQLite snapshot with `VACUUM INTO`, verify its application ID, s
 
 ## Providers and tools
 
-`internal/provider` builds requests and decodes bounded streams for Chat Completions, Responses and Messages. It supports HTTP(S) endpoints and refuses redirects. `internal/generation` owns cancellation, coalesced updates, checkpoints and the final reply per conversation.
+`internal/provider` builds requests and decodes bounded streams for Chat Completions, Responses and Messages. Provider configuration can add headers, extra body fields, an API key header and per-model capabilities. It supports HTTP(S) endpoints and refuses redirects. `internal/generation` owns cancellation, coalesced updates, checkpoints and the final reply per conversation. Context budgets use model capabilities and an approximate token count. Completed turns are summarized automatically near the window limit.
 
-An enabled tool session starts only the configured MCP command and arguments. It limits protocol pages, message and response sizes, provider rounds and tool calls. Search credentials use the operating system store. Logs omit credentials, provider payloads, tool results and conversations.
+An enabled tool session starts only the selected MCP servers and search backend. It limits protocol pages, message and response sizes, provider rounds and tool calls. Search credentials use the operating system store. Logs omit credentials, provider payloads, tool results and conversations.
 
 ## Rendering
 

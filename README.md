@@ -19,18 +19,18 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
-1. Open **Settings → Providers** and add an OpenAI-compatible Chat Completions, Responses or Anthropic Messages endpoint. Enter model IDs or choose **Discover models**. An API key is optional for providers that allow unauthenticated access.
+1. Open **Settings → Providers** and add an OpenAI-compatible Chat Completions, Responses or Anthropic Messages endpoint. Enter model IDs or choose **Discover models**. An API key is optional for providers that allow unauthenticated access. **Advanced request options** add headers, extra body fields, an API key header and per-model capabilities such as context size and vision support.
 2. Open the model picker in the bottom-right of the composer and select a model, or choose **Enter model ID** to use a model outside the saved list. **Settings → Assistants** saves reusable instructions, a preferred model and generation parameters.
 3. Type a message and press ⌘Enter on macOS or Ctrl+Enter on Windows. The composer accepts UTF-8 text files and PNG, JPEG, WebP or GIF attachments. **Stop** saves the received reply. Separate conversations can generate concurrently.
 
-Replies support selectable Markdown, code blocks, tables, formulas and Mermaid. Expand **Reasoning** during generation or use the info icon next to the reply model to open its model, token usage and tool results in the side panel. Use the circular-arrow button to regenerate. The message menu supports editing, retrying with a different model, choosing a reply version and branching. The conversation menu offers Markdown export and context summaries.
+Replies support selectable Markdown, code blocks, tables, formulas and Mermaid. Tool calls appear as expandable cards with arguments, output and source links. Expand **Reasoning** during generation or use the info icon next to the reply model to open its model, token usage and context usage in the side panel. Use the circular-arrow button to regenerate. The message menu supports editing, retrying with a different model, choosing a reply version and branching. The conversation menu offers Markdown export and context summaries. ChatQuay summarizes older turns automatically as the context window fills.
 
 Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat** opens on the pointer’s display with the same conversation, draft, model and progress as the main window. The default system shortcut is ⌘⇧Space on macOS and Ctrl+Shift+Space on Windows. Change or disable it in **Settings → Preferences**, alongside language, theme and the send key.
 
 ## Workspace
 
-Use **Projects** to group conversations and supply project instructions and UTF-8 reference documents. Configure Tavily, Brave or an MCP stdio program in **Settings → Tools**, then enable **Tools** in the conversation.
+Use **Projects** to group conversations and supply project instructions, memory and UTF-8 reference documents. Configure web search (Tavily, Brave, Exa, Perplexity or SearXNG) and one or more MCP stdio programs in **Settings → Tools**, then enable **Tools** in the conversation. **Settings → Assistants** chooses which tool sources an assistant may use. **Settings → Memory** stores long-term memory shared by every conversation. Assistant and project instructions expand `{{model}}`, `{{provider}}`, `{{date}}`, `{{time}}` and `{{timezone}}`.
 
-**Settings → Data** creates a SQLite backup, restores a backup to a new file or opens an existing Go workspace. The default file is `chatquay-go.sqlite`. Set `CHATQUAY_DATA_DIR` for an isolated profile, or start with `--workspace <file>`. The Go release starts with a fresh workspace and credential namespace. [Storage details](docs/en/ARCHITECTURE.md)
+**Settings → Data** creates a SQLite backup, restores a backup to a new file, opens an existing Go workspace, and exports or imports provider, assistant, project and tool configuration as JSON. Configuration files omit API keys. The default workspace file is `chatquay-go.sqlite`. Set `CHATQUAY_DATA_DIR` for an isolated profile, or start with `--workspace <file>`. The Go release starts with a fresh workspace and credential namespace. [Storage details](docs/en/ARCHITECTURE.md)
 
 [MIT License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)

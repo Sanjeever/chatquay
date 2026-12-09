@@ -19,18 +19,18 @@ pnpm smoke   # 验证打包后的应用
 
 ## 聊天
 
-1. 在 **设置 → 服务商** 添加 OpenAI 兼容 Chat Completions、Responses 或 Anthropic Messages 端点。填写模型 ID 或选择 **发现模型**。支持匿名访问的服务商可留空 API 密钥。
+1. 在 **设置 → 服务商** 添加 OpenAI 兼容 Chat Completions、Responses 或 Anthropic Messages 端点。填写模型 ID 或选择 **发现模型**。支持匿名访问的服务商可留空 API 密钥。**高级请求选项** 可添加请求头、额外请求体字段、API 密钥请求头，并按模型配置上下文窗口和图片能力。
 2. 从输入框右下角打开模型列表，选择模型即可切换。使用列表之外的模型时，选择 **输入模型 ID**。在 **设置 → 助手** 保存常用指令、首选模型和生成参数。
 3. 输入消息，按 macOS 的 ⌘Enter 或 Windows 的 Ctrl+Enter 发送。支持 UTF-8 文本和 PNG、JPEG、WebP、GIF 附件。点击 **停止** 保留已接收内容。多个对话可独立生成。
 
-回复支持可选中的 Markdown、代码块、表格、公式和 Mermaid。生成时可展开 **推理**，点击回复模型旁的信息图标，在右侧查看模型、令牌用量和工具结果。点击环形箭头可重新生成。消息菜单支持编辑、换模型重试、切换回复版本和创建分支。对话菜单支持导出 Markdown 和生成上下文摘要。
+回复支持可选中的 Markdown、代码块、表格、公式和 Mermaid。工具调用以可展开卡片显示参数、结果和来源链接。生成时可展开 **推理**，点击回复模型旁的信息图标，在右侧查看模型、令牌用量和上下文用量。点击环形箭头可重新生成。消息菜单支持编辑、换模型重试、切换回复版本和创建分支。对话菜单支持导出 Markdown 和生成上下文摘要。上下文接近上限时，ChatQuay 会自动摘要较早的轮次。
 
 按 ⌘K 或 Ctrl+K 搜索对话、消息和命令。**快捷聊天** 在指针所在屏幕唤起小窗，与主窗口共享对话、草稿、模型和生成进度。macOS 默认 ⌘⇧Space，Windows 默认 Ctrl+Shift+Space。在 **设置 → 偏好** 可以重绑或停用快捷键，并选择语言、主题和发送方式。
 
 ## 工作区
 
-使用 **项目** 归类对话，添加项目指令和 UTF-8 参考资料。在 **设置 → 工具** 配置 Tavily、Brave 或 MCP stdio 程序，再在对话中启用 **工具**。
+使用 **项目** 归类对话，添加项目指令、记忆和 UTF-8 参考资料。在 **设置 → 工具** 配置网页搜索（Tavily、Brave、Exa、Perplexity 或 SearXNG）和一个或多个 MCP stdio 程序，再在对话中启用 **工具**。**设置 → 助手** 可选择助手可用的工具来源。**设置 → 记忆** 保存所有对话共享的长期记忆。助手和项目指令支持 `{{model}}`、`{{provider}}`、`{{date}}`、`{{time}}` 和 `{{timezone}}` 变量。
 
-**设置 → 数据** 可创建 SQLite 备份、将备份恢复为新文件，或打开已有的 Go 工作区。默认文件名为 `chatquay-go.sqlite`。设置 `CHATQUAY_DATA_DIR` 使用隔离数据目录，或以 `--workspace <文件>` 启动。Go 版使用全新的工作区和凭据命名空间。 [存储说明](docs/zh-CN/ARCHITECTURE.md)
+**设置 → 数据** 可创建 SQLite 备份、将备份恢复为新文件、打开已有的 Go 工作区，以及导入或导出服务商、助手、项目和工具配置。配置文件不包含 API 密钥。默认工作区文件名为 `chatquay-go.sqlite`。设置 `CHATQUAY_DATA_DIR` 使用隔离数据目录，或以 `--workspace <文件>` 启动。Go 版使用全新的工作区和凭据命名空间。 [存储说明](docs/zh-CN/ARCHITECTURE.md)
 
 [MIT 许可证](LICENSE) · [第三方声明](THIRD-PARTY-NOTICES.md)
