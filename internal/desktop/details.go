@@ -51,7 +51,10 @@ func (a *app) conversationDetails(current *conversation, reply *ui.Signal[*messa
 							return ""
 						}
 						message := row.message.Peek()
-						used := message.Usage.Input + message.Usage.Output
+						used := message.Usage.Context
+						if used == 0 {
+							used = message.Usage.Input + message.Usage.Output
+						}
 						chat := current.chat.Get()
 						cfg, ok := a.providerFor(chat.Model)
 						if !ok || used <= 0 {

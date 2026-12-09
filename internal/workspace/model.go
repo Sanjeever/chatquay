@@ -87,6 +87,7 @@ const (
 
 type Usage struct {
 	Input, Output, Total int64
+	Context              int64
 }
 
 type ToolStatus string

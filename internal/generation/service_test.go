@@ -42,11 +42,11 @@ func TestToolCallProgress(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		if round == 1 {
 			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"echo\",\"arguments\":\"{\\\"value\\\":\\\"x\\\"}\"}}]}}]}\n\n")
-			io.WriteString(w, "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\n")
+			io.WriteString(w, "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1,\"total_tokens\":6}}\n\n")
 			io.WriteString(w, "data: [DONE]\n\n")
 			return
 		}
-		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2,\"total_tokens\":12}}\n\n")
 		io.WriteString(w, "data: [DONE]\n\n")
 	}))
 	defer server.Close()
@@ -85,6 +85,9 @@ func TestToolCallProgress(t *testing.T) {
 	if err != nil || reply.Text != "done" || len(reply.ToolCalls) != 1 ||
 		reply.ToolCalls[0].Status != workspace.ToolComplete || reply.ToolCalls[0].Output != "tool-output" {
 		t.Fatalf("persisted reply = %+v, %v", reply, err)
+	}
+	if reply.Usage.Input != 15 || reply.Usage.Context != 12 {
+		t.Fatalf("usage = %+v", reply.Usage)
 	}
 }
 

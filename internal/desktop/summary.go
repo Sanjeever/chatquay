@@ -119,7 +119,10 @@ func (a *app) maybeAutoSummary(current *conversation, reply workspace.Message) {
 	if !ok {
 		return
 	}
-	used := reply.Usage.Input + reply.Usage.Output
+	used := reply.Usage.Context
+	if used == 0 {
+		used = reply.Usage.Input + reply.Usage.Output
+	}
 	window := int64(generation.ContextWindow(cfg, chat.Model.ID, chat.Assistant))
 	if window <= 0 || used <= 0 || used*100 < window*75 {
 		return
