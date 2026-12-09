@@ -1,6 +1,7 @@
 package generation
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -17,10 +18,75 @@ import (
 )
 
 type noSecrets struct{}
+type echoTools struct{}
+
+func (echoTools) Definitions() []provider.Tool {
+	return []provider.Tool{{Name: "echo", Schema: json.RawMessage(`{"type":"object"}`)}}
+}
+
+func (echoTools) Call(context.Context, workspace.ToolCall) (string, error) { return "tool-output", nil }
+func (echoTools) Close() error                                             { return nil }
 
 func (noSecrets) Get(string) (string, error) { return "", credentials.ErrNotFound }
 func (noSecrets) Set(string, string) error   { return nil }
 func (noSecrets) Delete(string) error        { return nil }
+
+func TestToolCallProgress(t *testing.T) {
+	var mu sync.Mutex
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requests++
+		round := requests
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		if round == 1 {
+			io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"echo\",\"arguments\":\"{\\\"value\\\":\\\"x\\\"}\"}}]}}]}\n\n")
+			io.WriteString(w, "data: {\"choices\":[{\"finish_reason\":\"tool_calls\"}]}\n\n")
+			io.WriteString(w, "data: [DONE]\n\n")
+			return
+		}
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "workspace.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	service := New(store, noSecrets{}, provider.New())
+	defer service.Close()
+	cfg := workspace.Provider{ID: "p", Name: "Fixture", API: workspace.ChatCompletions, Endpoint: server.URL}
+	chat, err := store.CreateChat(ctx, workspace.Chat{Model: workspace.Model{ProviderID: cfg.ID, ID: "model"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []workspace.Message
+	err = service.Run(Request{
+		Chat: chat, Provider: cfg, Prompt: &workspace.Message{Text: "test"},
+		OpenTools: func(context.Context) (Tools, error) { return echoTools{}, nil },
+	}, func(update Update) { seen = append(seen, update.Reply) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var running, complete bool
+	for _, message := range seen {
+		for _, call := range message.ToolCalls {
+			running = running || call.Status == workspace.ToolRunning
+			complete = complete || call.Status == workspace.ToolComplete && call.Output == "tool-output"
+		}
+	}
+	if !running || !complete {
+		t.Fatalf("tool updates = %+v", seen)
+	}
+	reply, err := store.Message(ctx, chat.BranchID, 2)
+	if err != nil || reply.Text != "done" || len(reply.ToolCalls) != 1 ||
+		reply.ToolCalls[0].Status != workspace.ToolComplete || reply.ToolCalls[0].Output != "tool-output" {
+		t.Fatalf("persisted reply = %+v, %v", reply, err)
+	}
+}
 
 func TestIndependentTurnsAndPartialReply(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

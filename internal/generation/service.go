@@ -3,6 +3,7 @@ package generation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -115,7 +116,7 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 		return err
 	}
 	receive(Update{Branch: branch, Prompt: request.Prompt, Reply: reply})
-	events := make(chan provider.Delta, 32)
+	events := make(chan event, 32)
 	result := make(chan streamResult, 1)
 	go func() {
 		result <- s.stream(ctx, request, branch, reply.Position, secret, events)
@@ -141,14 +142,23 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 	}
 	for events != nil {
 		select {
-		case delta, more := <-events:
+		case next, more := <-events:
 			if !more {
 				events = nil
 				continue
 			}
-			text.WriteString(delta.Text)
-			reasoning.WriteString(delta.Reasoning)
-			dirty, uncommitted = true, true
+			if next.calls != nil {
+				reply.ToolCalls = next.calls
+				emit()
+			}
+			if next.delta.Text != "" || next.delta.Reasoning != "" {
+				text.WriteString(next.delta.Text)
+				reasoning.WriteString(next.delta.Reasoning)
+				dirty = true
+			}
+			if next.calls != nil || next.delta.Text != "" || next.delta.Reasoning != "" {
+				uncommitted = true
+			}
 		case <-frames.C:
 			if dirty {
 				emit()
@@ -165,6 +175,14 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 	}
 	final := <-result
 	reply.Usage, reply.ToolCalls = final.usage, final.calls
+	for i := range reply.ToolCalls {
+		if reply.ToolCalls[i].Status == workspace.ToolRunning {
+			reply.ToolCalls[i].Status = workspace.ToolFailed
+			if reply.ToolCalls[i].Output == "" {
+				reply.ToolCalls[i].Output = "interrupted"
+			}
+		}
+	}
 	err = errors.Join(failure, final.err)
 	switch {
 	case failure != nil:
@@ -190,7 +208,23 @@ type streamResult struct {
 	err   error
 }
 
-func (s *Service) stream(ctx context.Context, request Request, branch, position int64, secret string, events chan<- provider.Delta) (result streamResult) {
+// event carries streamed text and running tool snapshots back to the turn
+// loop so both reach the UI and checkpoints through one channel.
+type event struct {
+	delta provider.Delta
+	calls []workspace.ToolCall
+}
+
+func emitCalls(ctx context.Context, events chan<- event, calls []workspace.ToolCall) error {
+	select {
+	case events <- event{calls: slices.Clone(calls)}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Service) stream(ctx context.Context, request Request, branch, position int64, secret string, events chan<- event) (result streamResult) {
 	input, err := s.input(ctx, request, branch, position)
 	if err != nil {
 		result.err = err
@@ -215,7 +249,7 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 				return errors.New("reply exceeds 32 MiB")
 			}
 			select {
-			case events <- delta:
+			case events <- event{delta: delta}:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
@@ -232,14 +266,42 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 			result.err = errors.New("provider exceeded the enabled tool calls")
 			return result
 		}
-		for i, call := range round.Calls {
-			call.Output, err = tools.Call(ctx, call)
-			if err != nil {
+		base := len(result.calls)
+		for i := range round.Calls {
+			call := round.Calls[i]
+			if call.ID == "" {
+				call.ID = fmt.Sprintf("call-%d", base+i+1)
+			}
+			call.Status, call.Output = workspace.ToolRunning, ""
+			round.Calls[i] = call
+			result.calls = append(result.calls, call)
+		}
+		if err := emitCalls(ctx, events, result.calls); err != nil {
+			result.err = err
+			return result
+		}
+		for i := range round.Calls {
+			call := round.Calls[i]
+			output, callErr := tools.Call(ctx, call)
+			if callErr != nil {
+				call.Status = workspace.ToolFailed
+				call.Output = callErr.Error()
+				if errors.Is(callErr, context.Canceled) {
+					call.Output = "interrupted"
+				}
+			} else {
+				call.Status, call.Output = workspace.ToolComplete, output
+			}
+			round.Calls[i] = call
+			result.calls[base+i] = call
+			if err := emitCalls(ctx, events, result.calls); err != nil {
 				result.err = err
 				return result
 			}
-			round.Calls[i] = call
-			result.calls = append(result.calls, call)
+			if callErr != nil {
+				result.err = callErr
+				return result
+			}
 		}
 		history, err = round.Continue(request.Provider.API, history)
 		if err != nil {
@@ -253,13 +315,9 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 
 func (s *Service) input(ctx context.Context, request Request, branch, before int64) (provider.Input, error) {
 	a := request.Chat.Assistant
-	window := a.Context
-	if window <= 0 {
-		window = 32_000
-	}
-	budget := min(window, 2_000_000) * 4
+	budget := ContextBudget(request.Provider, request.Chat.Model.ID, a)
 	input := provider.Input{Model: request.Chat.Model.ID, Assistant: a, Effort: request.Provider.Effort}
-	instruction, projectMemory, files, err := s.store.ProjectContext(ctx, request.Chat.ProjectID, budget/2)
+	instruction, projectMemory, files, err := s.store.ProjectContext(ctx, request.Chat.ProjectID, min(1<<20, max(budget, 1)*4))
 	if err != nil {
 		return input, err
 	}
@@ -273,25 +331,37 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	}
 	vars := Variables{Provider: request.Provider.Name, Model: request.Chat.Model.ID, Now: time.Now()}
 	var guidance []string
-	for _, text := range []string{a.Instruction, instruction} {
-		if text = ExpandVariables(text, vars); text != "" {
+	add := func(text string) {
+		if text = ExpandVariables(text, vars); strings.TrimSpace(text) != "" {
 			guidance = append(guidance, text)
 		}
 	}
-	if globalMemory = ExpandVariables(globalMemory, vars); globalMemory != "" {
+	add(a.Instruction)
+	add(instruction)
+	if globalMemory = ExpandVariables(globalMemory, vars); strings.TrimSpace(globalMemory) != "" {
 		guidance = append(guidance, "Long-term memory\n"+globalMemory)
 	}
-	if projectMemory = ExpandVariables(projectMemory, vars); projectMemory != "" {
+	if projectMemory = ExpandVariables(projectMemory, vars); strings.TrimSpace(projectMemory) != "" {
 		guidance = append(guidance, "Project memory\n"+projectMemory)
 	}
 	if summary.Text != "" {
 		guidance = append(guidance, "Conversation summary\n"+summary.Text)
 	}
+	used := EstimateTokens(strings.Join(guidance, "\n\n"))
 	for _, file := range files {
-		guidance = append(guidance, "Project document "+file.Name+"\n"+string(file.Data))
+		document := "Project document " + file.Name + "\n" + string(file.Data)
+		cost := EstimateTokens(document) + 16
+		if used+cost > budget {
+			break
+		}
+		guidance = append(guidance, document)
+		used += cost
 	}
 	input.Instruction = strings.Join(guidance, "\n\n")
-	budget -= len(input.Instruction)
+	budget -= used
+	if budget < 0 {
+		budget = 0
+	}
 history:
 	for budget > 0 || len(input.History) == 0 {
 		page, err := s.store.Page(ctx, branch, before, 16)
@@ -311,12 +381,12 @@ history:
 			if err != nil {
 				return input, err
 			}
-			cost := len(message.Text) + 16
+			cost := EstimateTokens(message.Text) + 16
 			for _, file := range message.Attachments {
 				if strings.HasPrefix(file.MIME, "image/") {
-					cost += 4096
+					cost += 1024
 				} else {
-					cost += len(file.Data)
+					cost += EstimateTokens(string(file.Data))
 				}
 			}
 			if len(input.History) > 0 && cost > budget {
