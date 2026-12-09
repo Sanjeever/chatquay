@@ -45,6 +45,9 @@ func ValidateCustomization(p workspace.Provider) error {
 		if managedHeaders[strings.ToLower(name)] {
 			return fmt.Errorf("header %q is managed by ChatQuay", name)
 		}
+		if p.KeyHeader != "" && strings.EqualFold(name, p.KeyHeader) {
+			return fmt.Errorf("header %q also carries the API key", name)
+		}
 		if len(value) > maxHeaderValue || strings.ContainsAny(value, "\r\n") {
 			return fmt.Errorf("invalid value for header %q", name)
 		}

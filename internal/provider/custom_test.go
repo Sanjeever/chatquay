@@ -20,12 +20,13 @@ func TestValidateCustomization(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, cfg := range map[string]workspace.Provider{
-		"managed header":     {Headers: map[string]string{"Authorization": "token"}},
-		"header newline":     {Headers: map[string]string{"X-Test": "a\r\nb"}},
-		"managed body field": {Body: map[string]json.RawMessage{"messages": json.RawMessage("[]")}},
-		"invalid body field": {Body: map[string]json.RawMessage{"top_k": json.RawMessage("{")}},
-		"invalid capability": {Capabilities: map[string]workspace.ModelCapability{"model": {Context: -1}}},
-		"invalid key header": {KeyHeader: "bad header"},
+		"managed header":       {Headers: map[string]string{"Authorization": "token"}},
+		"header newline":       {Headers: map[string]string{"X-Test": "a\r\nb"}},
+		"managed body field":   {Body: map[string]json.RawMessage{"messages": json.RawMessage("[]")}},
+		"invalid body field":   {Body: map[string]json.RawMessage{"top_k": json.RawMessage("{")}},
+		"invalid capability":   {Capabilities: map[string]workspace.ModelCapability{"model": {Context: -1}}},
+		"invalid key header":   {KeyHeader: "bad header"},
+		"key header collision": {Headers: map[string]string{"X-Key": "static"}, KeyHeader: "x-key"},
 	} {
 		if err := ValidateCustomization(cfg); err == nil {
 			t.Errorf("%s was accepted", name)
