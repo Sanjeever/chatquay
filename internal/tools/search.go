@@ -17,7 +17,11 @@ var searchHTTP = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func search(ctx context.Context, engine, key, query string) (string, error) {
+type searchResult struct {
+	Title, URL, Description, Content, Snippet, Text string
+}
+
+func search(ctx context.Context, engine, endpoint, key, query string) (string, error) {
 	var req *http.Request
 	var err error
 	switch engine {
@@ -34,6 +38,27 @@ func search(ctx context.Context, engine, key, query string) (string, error) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
+	case "exa":
+		raw, _ := json.Marshal(map[string]any{"query": query, "numResults": 5, "contents": map[string]any{"text": true}})
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, "https://api.exa.ai/search", bytes.NewReader(raw))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("x-api-key", key)
+		}
+	case "perplexity":
+		raw, _ := json.Marshal(map[string]any{"query": query, "max_results": 5})
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, "https://api.perplexity.ai/search", bytes.NewReader(raw))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+	case "searxng":
+		base, endpointErr := searxngEndpoint(endpoint)
+		if endpointErr != nil {
+			return "", endpointErr
+		}
+		values := url.Values{"q": {query}, "format": {"json"}}
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, base+"?"+values.Encode(), nil)
 	default:
 		return "", errors.New("web search is disabled")
 	}
@@ -52,10 +77,9 @@ func search(ctx context.Context, engine, key, query string) (string, error) {
 	if err != nil || len(raw) > maxMCPFrame {
 		return "", errors.New("web search response exceeded its limits")
 	}
-	type result struct{ Title, URL, Description, Content string }
 	var decoded struct {
-		Results []result
-		Web     struct{ Results []result }
+		Results []searchResult
+		Web     struct{ Results []searchResult }
 	}
 	if json.Unmarshal(raw, &decoded) != nil {
 		return "", errors.New("invalid web search response")
@@ -66,7 +90,17 @@ func search(ctx context.Context, engine, key, query string) (string, error) {
 	}
 	var out strings.Builder
 	for _, item := range results[:min(5, len(results))] {
-		part := strings.Join([]string{item.Title, item.URL, item.Description + item.Content}, "\n")
+		body := item.Description
+		if body == "" {
+			body = item.Content
+		}
+		if body == "" {
+			body = item.Snippet
+		}
+		if body == "" {
+			body = item.Text
+		}
+		part := strings.Join([]string{item.Title, item.URL, body}, "\n")
 		if out.Len()+len(part)+2 > maxResult {
 			break
 		}

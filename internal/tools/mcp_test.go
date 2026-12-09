@@ -17,7 +17,8 @@ func TestConfiguredMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	s, err := Open(ctx, Config{Program: binary, Args: []string{"-test.run=^TestMCPFixtureProcess$", "--", "chatquay-mcp-fixture"}}, "")
+	server := Server{ID: "fixture", Name: "Fixture", Program: binary, Args: []string{"-test.run=^TestMCPFixtureProcess$", "--", "chatquay-mcp-fixture"}}
+	s, err := Open(ctx, Config{Servers: []Server{server}}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +33,37 @@ func TestConfiguredMCP(t *testing.T) {
 	}
 	if _, err := s.Call(ctx, workspace.ToolCall{Name: "unconfigured", Arguments: "{}"}); err == nil {
 		t.Fatal("unconfigured tool accepted")
+	}
+}
+
+func TestSelectedMCPServer(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	args := []string{"-test.run=^TestMCPFixtureProcess$", "--", "chatquay-mcp-fixture"}
+	s, err := Open(ctx, Config{Servers: []Server{
+		{ID: "one", Name: "One", Program: binary, Args: args},
+		{ID: "two", Name: "Two", Program: binary, Args: args},
+	}}, "", []string{"two"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if definitions := s.Definitions(); len(definitions) != 1 || definitions[0].Name != "mcp_1_fixture_echo" {
+		t.Fatalf("selected tools = %+v", definitions)
+	}
+}
+
+func TestDecodeToolConfig(t *testing.T) {
+	cfg, err := Decode(`{"Search":"brave","Program":"/bin/mcp","Args":["--stdio"]}`)
+	if err != nil || cfg.Search != "brave" || len(cfg.Servers) != 1 ||
+		cfg.Servers[0].ID != "legacy" || cfg.Servers[0].Program != "/bin/mcp" {
+		t.Fatalf("decoded = %+v, %v", cfg, err)
+	}
+	if _, err := Decode(`{"Search":"searxng","SearchEndpoint":"file:///tmp/search"}`); err == nil {
+		t.Fatal("accepted a non-HTTP search endpoint")
 	}
 }
 

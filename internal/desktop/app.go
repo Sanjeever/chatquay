@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -228,15 +227,13 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.gen = generation.New(s, secrets, a.client)
 	a.restored = ui.NewSignal("")
-	var cfg tools.Config
 	raw, err := s.Setting(ctx, "tools")
 	if err != nil {
 		return nil, err
 	}
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
-			return nil, err
-		}
+	cfg, err := tools.Decode(raw)
+	if err != nil {
+		return nil, err
 	}
 	a.toolConfig = ui.NewSignalFunc(cfg, nil)
 	chats, err := s.Chats(ctx)

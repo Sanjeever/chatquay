@@ -4,41 +4,165 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/Sanjeever/chatquay/internal/provider"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
-const maxResult = 48 << 10
+const (
+	maxResult  = 48 << 10
+	maxServers = 8
+	maxTools   = 128
+)
+
+type Server struct {
+	ID, Name, Program string
+	Args              []string
+}
 
 type Config struct {
-	Search, Program string
-	Args            []string
+	Search         string
+	SearchEndpoint string
+	Servers        []Server
+}
+
+func (c Config) SearchEnabled() bool { return c.Search != "" && c.Search != "off" }
+
+// Decode reads stored configuration and accepts the earlier single-server
+// shape while that shape may still exist in existing workspaces.
+func Decode(raw string) (Config, error) {
+	var cfg Config
+	if strings.TrimSpace(raw) == "" {
+		return cfg, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return Config{}, err
+	}
+	var legacy struct {
+		Program string
+		Args    []string
+	}
+	if err := json.Unmarshal([]byte(raw), &legacy); err != nil {
+		return Config{}, err
+	}
+	if legacy.Program != "" && len(cfg.Servers) == 0 {
+		cfg.Servers = []Server{{ID: "legacy", Name: "MCP", Program: legacy.Program, Args: legacy.Args}}
+	}
+	return cfg, cfg.Validate()
+}
+
+func (c Config) Validate() error {
+	switch c.Search {
+	case "", "off", "tavily", "brave", "exa", "perplexity", "searxng":
+	default:
+		return errors.New("unsupported search engine")
+	}
+	if c.Search == "searxng" {
+		if _, err := searxngEndpoint(c.SearchEndpoint); err != nil {
+			return err
+		}
+	}
+	if len(c.Servers) > maxServers {
+		return fmt.Errorf("configure at most %d MCP servers", maxServers)
+	}
+	seen := make(map[string]bool)
+	for _, server := range c.Servers {
+		if server.ID == "" || len(server.ID) > 128 {
+			return errors.New("MCP server id is required")
+		}
+		if seen[server.ID] {
+			return fmt.Errorf("duplicate MCP server id %q", server.ID)
+		}
+		seen[server.ID] = true
+		if strings.TrimSpace(server.Name) == "" || strings.TrimSpace(server.Program) == "" {
+			return errors.New("MCP server name and program are required")
+		}
+		if len(server.Args) > 64 {
+			return fmt.Errorf("MCP server %q has too many arguments", server.Name)
+		}
+		for _, arg := range server.Args {
+			if len(arg) > 4096 || strings.ContainsRune(arg, 0) {
+				return fmt.Errorf("MCP server %q has an invalid argument", server.Name)
+			}
+		}
+	}
+	return nil
+}
+
+func searxngEndpoint(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("enter a valid SearXNG HTTP(S) URL")
+	}
+	base := strings.TrimRight(u.String(), "/")
+	if !strings.HasSuffix(base, "/search") {
+		base += "/search"
+	}
+	return base, nil
+}
+
+type toolTarget struct {
+	client *mcpClient
+	name   string
 }
 
 type Session struct {
 	definitions []provider.Tool
 	search      string
+	endpoint    string
 	key         string
-	mcp         *mcpClient
-	names       map[string]string
+	servers     []*mcpClient
+	targets     map[string]toolTarget
 }
 
-func Open(ctx context.Context, cfg Config, key string) (*Session, error) {
-	session := &Session{search: cfg.Search, key: key, names: make(map[string]string)}
-	if key != "" && (cfg.Search == "tavily" || cfg.Search == "brave") {
+// Open starts only the selected sources. A nil selection enables every
+// configured source, an empty selection enables none.
+func Open(ctx context.Context, cfg Config, key string, selected []string) (*Session, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	chosen := make(map[string]bool)
+	if selected == nil {
+		if cfg.SearchEnabled() {
+			chosen["search"] = true
+		}
+		for _, server := range cfg.Servers {
+			chosen[server.ID] = true
+		}
+	} else {
+		for _, id := range selected {
+			chosen[id] = true
+		}
+	}
+	session := &Session{search: cfg.Search, endpoint: cfg.SearchEndpoint, key: key, targets: make(map[string]toolTarget)}
+	if chosen["search"] && cfg.SearchEnabled() && (cfg.Search == "searxng" || key != "") {
 		session.definitions = append(session.definitions, provider.Tool{Name: "web_search",
 			Description: "Search the web for current information.",
 			Schema:      json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`)})
 	}
-	if cfg.Program != "" {
-		client, definitions, names, err := openMCP(ctx, cfg)
+	for _, server := range cfg.Servers {
+		if !chosen[server.ID] {
+			continue
+		}
+		client, tools, err := openMCP(ctx, server)
 		if err != nil {
+			session.Close()
 			return nil, err
 		}
-		session.mcp, session.names = client, names
-		session.definitions = append(session.definitions, definitions...)
+		session.servers = append(session.servers, client)
+		for _, tool := range tools {
+			if len(session.definitions) >= maxTools {
+				session.Close()
+				return nil, errors.New("configured MCP tools exceed the supported limit")
+			}
+			name := fmt.Sprintf("mcp_%d_%s", len(session.definitions)+1, safeName(tool.Name))
+			session.targets[name] = toolTarget{client: client, name: tool.Name}
+			session.definitions = append(session.definitions, provider.Tool{Name: name, Description: tool.Description, Schema: tool.Schema})
+		}
 	}
 	return session, nil
 }
@@ -49,21 +173,21 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 	if !json.Valid([]byte(call.Arguments)) || len(call.Arguments) > maxResult {
 		return "", errors.New("invalid tool arguments")
 	}
-	if call.Name == "web_search" && s.key != "" {
+	if call.Name == "web_search" {
 		var args struct{ Query string }
 		if json.Unmarshal([]byte(call.Arguments), &args) != nil || args.Query == "" || len(args.Query) > 2048 {
 			return "", errors.New("invalid web search query")
 		}
-		return search(ctx, s.search, s.key, args.Query)
+		return search(ctx, s.search, s.endpoint, s.key, args.Query)
 	}
-	name, ok := s.names[call.Name]
-	if !ok || s.mcp == nil {
+	target, ok := s.targets[call.Name]
+	if !ok {
 		return "", errors.New("provider requested an unavailable tool")
 	}
 	var output struct {
 		Content []struct{ Type, Text string }
 	}
-	err := s.mcp.request(ctx, "tools/call", map[string]any{"name": name, "arguments": json.RawMessage(call.Arguments)}, &output)
+	err := target.client.request(ctx, "tools/call", map[string]any{"name": target.name, "arguments": json.RawMessage(call.Arguments)}, &output)
 	if err != nil {
 		return "", err
 	}
@@ -81,8 +205,8 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 }
 
 func (s *Session) Close() error {
-	if s.mcp != nil {
-		s.mcp.close()
+	for _, server := range s.servers {
+		server.close()
 	}
 	return nil
 }

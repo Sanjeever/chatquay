@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -243,22 +244,72 @@ func (a *app) projectFiles(project string, status *ui.Signal[string]) {
 
 func (a *app) toolsPage() {
 	config := a.toolConfig.Peek()
-	engines, choices := []string{"off", "tavily", "brave"}, []string{a.words("Off", "关闭"), "Tavily", "Brave"}
+	engines := []string{"off", "tavily", "brave", "exa", "perplexity", "searxng"}
+	choices := []string{a.words("Off", "关闭"), "Tavily", "Brave", "Exa", "Perplexity", "SearXNG"}
 	search := ui.NewSignal(choices[max(0, slices.Index(engines, config.Search))])
-	key, program := ui.NewSignal(""), ui.NewSignal(config.Program)
-	raw, _ := json.Marshal(config.Args)
-	if len(config.Args) == 0 {
-		raw = []byte("[]")
-	}
-	args := ui.NewSignal(string(raw))
+	endpoint, key := ui.NewSignal(config.SearchEndpoint), ui.NewSignal("")
+	servers := ui.NewSignalFunc(config.Servers, nil)
+	editor := ui.NewSignal[*tools.Server](nil)
+	current := func() string { return engines[max(0, slices.Index(choices, search.Get()))] }
 	settingsRow(a.words("Web search", "网页搜索"), func() { ui.Select(search, choices).Label(a.words("Web search", "网页搜索")) })
-	inputField(a.words("Search API key", "搜索 API 密钥"), a.words("Stored in system credentials", "保存在系统凭据中"), key).Password(true)
-	inputField(a.words("MCP program", "MCP 程序"), "", program)
-	inputField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), "[]", args)
+	ui.Show(func() bool { return current() == "searxng" }, func() {
+		inputField(a.words("SearXNG URL", "SearXNG 地址"), "https://search.example.com", endpoint)
+	})
+	ui.Show(func() bool { return current() != "off" && current() != "searxng" }, func() {
+		inputField(a.words("Search API key", "搜索 API 密钥"), a.words("Stored in system credentials", "保存在系统凭据中"), key).Password(true)
+	})
+	ui.Text(a.words("MCP servers", "MCP 服务")).Style(s.FontWeight(s.Semibold), s.Padding(8, 0, 0))
+	ui.For(servers, func(server tools.Server) string { return server.ID }, func(server tools.Server) {
+		settingsRow(server.Name, func() {
+			ui.Text(server.Program).Style(s.TextColor(muted), s.MaxWidth(240), s.NoWrap(true)).TooltipTruncated()
+			ui.Button(a.words("Edit", "编辑")).Style(quiet).OnClick(func() { editor.Set(&server) })
+			ui.Button(a.words("Remove", "移除")).Style(quiet).OnClick(func() {
+				servers.Set(slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == server.ID }))
+			})
+		})
+	})
+	ui.Button(a.words("Add MCP server", "添加 MCP 服务")).OnClick(func() { editor.Set(&tools.Server{}) })
+	ui.DialogFor(editor, func(original *tools.Server, panel ui.Element) {
+		panel.Label(a.words("MCP server", "MCP 服务")).Style(s.Width(500), s.Gap(8))
+		name, program, status := ui.NewSignal(original.Name), ui.NewSignal(original.Program), ui.NewSignal("")
+		args := ui.NewSignal("[]")
+		if len(original.Args) > 0 {
+			if raw, err := json.MarshalIndent(original.Args, "", "  "); err == nil {
+				args.Set(string(raw))
+			}
+		}
+		inputField(a.words("Name", "名称"), "", name).Focus()
+		inputField(a.words("Program", "程序"), "/path/to/mcp-server", program)
+		textField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), args, 2, 6)
+		ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
+		ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Width(s.Fill)).Children(func() {
+			ui.Button(a.words("Cancel", "取消")).OnClick(func() { editor.Set(nil) })
+			ui.PrimaryButton(a.words("Save", "保存")).OnClick(func() {
+				entry := *original
+				entry.Name, entry.Program = strings.TrimSpace(name.Peek()), strings.TrimSpace(program.Peek())
+				var values []string
+				if json.Unmarshal([]byte(args.Peek()), &values) != nil || len(values) > 64 {
+					status.Set(a.words("Enter a JSON array of arguments", "请输入程序参数的 JSON 数组"))
+					return
+				}
+				entry.Args = values
+				if entry.ID == "" {
+					entry.ID = rand.Text()
+				}
+				if err := (tools.Config{Servers: []tools.Server{entry}}).Validate(); err != nil {
+					status.Set(a.words("Enter a name and program", "请输入名称和程序"))
+					return
+				}
+				entries := slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == entry.ID })
+				servers.Set(append(entries, entry))
+				editor.Set(nil)
+			})
+		})
+	})
 	ui.PrimaryButton(a.words("Save", "保存")).Style(s.AlignSelf(s.Start)).OnClick(func() {
-		cfg := tools.Config{Search: engines[max(0, slices.Index(choices, search.Peek()))], Program: strings.TrimSpace(program.Peek())}
-		if err := json.Unmarshal([]byte(args.Peek()), &cfg.Args); err != nil || len(cfg.Args) > 64 {
-			a.notice.Set(a.words("Enter a JSON array of program arguments", "请输入程序参数的 JSON 数组"))
+		cfg := tools.Config{Search: current(), SearchEndpoint: strings.TrimSpace(endpoint.Peek()), Servers: servers.Peek()}
+		if err := cfg.Validate(); err != nil {
+			a.notice.Set(a.words("Check the search URL and MCP servers", "请检查搜索地址和 MCP 服务"))
 			return
 		}
 		data, err := json.Marshal(cfg)
@@ -267,7 +318,7 @@ func (a *app) toolsPage() {
 		}
 		secret := strings.TrimSpace(key.Peek())
 		a.write(a.notice, a.words("Could not save tools", "无法保存工具配置"), func(ctx context.Context) error {
-			if cfg.Search != "off" && secret != "" {
+			if cfg.SearchEnabled() && cfg.Search != "searxng" && secret != "" {
 				if err := a.secrets.Set("search/"+cfg.Search, secret); err != nil {
 					return err
 				}
@@ -279,12 +330,16 @@ func (a *app) toolsPage() {
 
 func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
 	cfg := a.toolConfig.Peek()
-	if !chat.Tools || (cfg.Program == "" && (cfg.Search == "" || cfg.Search == "off")) {
+	if !chat.Tools {
+		return nil
+	}
+	sources := selectedToolSources(cfg, chat.Assistant.Tools)
+	if len(sources) == 0 {
 		return nil
 	}
 	return func(ctx context.Context) (generation.Tools, error) {
 		key := ""
-		if cfg.Search == "tavily" || cfg.Search == "brave" {
+		if cfg.SearchEnabled() && slices.Contains(sources, "search") && cfg.Search != "searxng" {
 			var err error
 			key, err = a.secrets.Get("search/" + cfg.Search)
 			if errors.Is(err, credentials.ErrNotFound) {
@@ -294,8 +349,32 @@ func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
 				return nil, err
 			}
 		}
-		return tools.Open(ctx, cfg, key)
+		return tools.Open(ctx, cfg, key, sources)
 	}
+}
+
+func selectedToolSources(cfg tools.Config, selected []string) []string {
+	available := make([]string, 0, len(cfg.Servers)+1)
+	if cfg.SearchEnabled() {
+		available = append(available, "search")
+	}
+	for _, server := range cfg.Servers {
+		available = append(available, server.ID)
+	}
+	if selected == nil {
+		return available
+	}
+	chosen := make(map[string]bool, len(selected))
+	for _, id := range selected {
+		chosen[id] = true
+	}
+	result := make([]string, 0, len(available))
+	for _, id := range available {
+		if chosen[id] {
+			result = append(result, id)
+		}
+	}
+	return result
 }
 
 func (a *app) dataPage() {

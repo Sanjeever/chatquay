@@ -27,27 +27,27 @@ type mcpClient struct {
 	id     int
 }
 
-func openMCP(ctx context.Context, cfg Config) (*mcpClient, []provider.Tool, map[string]string, error) {
+func openMCP(ctx context.Context, server Server) (*mcpClient, []provider.Tool, error) {
 	procCtx, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(procCtx, cfg.Program, cfg.Args...)
+	cmd := exec.CommandContext(procCtx, server.Program, server.Args...)
 	configureProcess(cmd)
 	cmd.WaitDelay = 2 * time.Second
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
-		return nil, nil, nil, errors.New("cannot initialize MCP input")
+		return nil, nil, fmt.Errorf("MCP server %q: cannot initialize input", server.Name)
 	}
 	output, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
 		input.Close()
-		return nil, nil, nil, errors.New("cannot initialize MCP output")
+		return nil, nil, fmt.Errorf("MCP server %q: cannot initialize output", server.Name)
 	}
 	if err := cmd.Start(); err != nil {
 		cancel()
 		input.Close()
 		output.Close()
-		return nil, nil, nil, errors.New("cannot start configured MCP program")
+		return nil, nil, fmt.Errorf("MCP server %q: cannot start program", server.Name)
 	}
 	scanner := bufio.NewScanner(io.LimitReader(output, maxMCPBytes))
 	scanner.Buffer(make([]byte, 4096), maxMCPFrame)
@@ -56,34 +56,33 @@ func openMCP(ctx context.Context, cfg Config) (*mcpClient, []provider.Tool, map[
 		input.Close()
 		output.Close()
 	})
-	definitions, names, err := client.initialize(ctx)
+	definitions, err := client.initialize(ctx)
 	if err != nil {
 		client.close()
-		return nil, nil, nil, err
+		return nil, nil, fmt.Errorf("MCP server %q: %w", server.Name, err)
 	}
-	return client, definitions, names, nil
+	return client, definitions, nil
 }
 
-func (m *mcpClient) initialize(ctx context.Context) ([]provider.Tool, map[string]string, error) {
+func (m *mcpClient) initialize(ctx context.Context) ([]provider.Tool, error) {
 	var server struct {
 		ProtocolVersion string
 		Capabilities    map[string]json.RawMessage
 	}
 	if err := m.request(ctx, "initialize", map[string]any{"protocolVersion": "2025-11-25",
 		"capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "ChatQuay", "version": "0.1.0"}}, &server); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	switch server.ProtocolVersion {
 	case "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25":
 	default:
-		return nil, nil, errors.New("unsupported MCP protocol version")
+		return nil, errors.New("unsupported MCP protocol version")
 	}
 	if err := m.write(ctx, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	mapping := make(map[string]string)
 	if _, ok := server.Capabilities["tools"]; !ok {
-		return nil, mapping, nil
+		return nil, nil
 	}
 	var result []provider.Tool
 	cursor := ""
@@ -100,23 +99,21 @@ func (m *mcpClient) initialize(ctx context.Context) ([]provider.Tool, map[string
 			params["cursor"] = cursor
 		}
 		if err := m.request(ctx, "tools/list", params, &page); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, tool := range page.Tools {
 			if len(result) >= 64 || len(tool.InputSchema) > maxResult || len(tool.Description) > 4096 ||
 				tool.Name == "" || !json.Valid(tool.InputSchema) {
-				return nil, nil, errors.New("MCP tool catalog exceeds supported limits")
+				return nil, errors.New("MCP tool catalog exceeds supported limits")
 			}
-			name := fmt.Sprintf("mcp_%d_%s", len(result)+1, safeName(tool.Name))
-			mapping[name] = tool.Name
-			result = append(result, provider.Tool{Name: name, Description: tool.Description, Schema: tool.InputSchema})
+			result = append(result, provider.Tool{Name: tool.Name, Description: tool.Description, Schema: tool.InputSchema})
 		}
 		if page.NextCursor == "" {
-			return result, mapping, nil
+			return result, nil
 		}
 		cursor = page.NextCursor
 	}
-	return nil, nil, errors.New("MCP tool catalog exceeds eight pages")
+	return nil, errors.New("MCP tool catalog exceeds eight pages")
 }
 
 func safeName(value string) string {
