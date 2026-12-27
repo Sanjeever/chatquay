@@ -14,7 +14,46 @@ import (
 
 const messageColumns = "m.id,bm.position,m.role,m.text,m.status,m.detail"
 
-func NoMessage(err error) bool { return errors.Is(err, sql.ErrNoRows) }
+// ReadTranscript streams one SQLite snapshot without reading attachment payloads
+// or private model instructions. A missing branch is distinct from an empty one.
+func (s *Store) ReadTranscript(ctx context.Context, branch int64, emit func(workspace.Role, string, []string) error) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT coalesce(m.role,''), coalesce(m.text,''),
+		       (SELECT json_group_array(name ORDER BY id) FROM attachments WHERE message_id=m.id)
+		FROM branches b LEFT JOIN branch_messages bm ON bm.branch_id=b.id
+		LEFT JOIN messages m ON m.id=bm.message_id
+		WHERE b.id=? ORDER BY bm.position`, branch)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		found = true
+		var role workspace.Role
+		var text, names string
+		if err := rows.Scan(&role, &text, &names); err != nil {
+			return err
+		}
+		if role == "" {
+			continue
+		}
+		var files []string
+		if err := json.Unmarshal([]byte(names), &files); err != nil {
+			return err
+		}
+		if err := emit(role, text, files); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !found {
+		return sql.ErrNoRows
+	}
+	return nil
+}
 
 type messageDetail struct {
 	Reasoning, Provider, Model, Effort string

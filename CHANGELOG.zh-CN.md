@@ -1,0 +1,9 @@
+# 更新日志
+
+[English](CHANGELOG.md)
+
+## [Unreleased]
+
+### 新增
+
+- 对话当前分支支持导出为纯文本、离线 HTML 和 JSON，保留 Markdown 格式。

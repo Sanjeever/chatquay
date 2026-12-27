@@ -1,16 +1,13 @@
 package desktop
 
 import (
-	"bufio"
 	"context"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/transcript"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -70,7 +67,19 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 		}
 	}
 	menu.Separator()
-	menu.Item(a.words("Export Markdown…", "导出 Markdown…")).OnClick(func() { a.export(current, compact) })
+	menu.Submenu(a.words("Export conversation", "导出对话"), func(formats *ui.Menu) {
+		for _, format := range []struct{ label, extension string }{
+			{"Markdown", "md"}, {a.words("Plain text", "纯文本"), "txt"}, {"HTML", "html"}, {"JSON", "json"},
+		} {
+			formats.Item(format.label + "…").OnClick(func() {
+				title := a.chatTitle(chat.Title)
+				a.saveFile(a.window(compact), a.words("Export conversation", "导出对话"), "conversation."+format.extension,
+					format.extension, current.notice, func(ctx context.Context, path string) error {
+						return transcript.Export(ctx, a.store, chat.BranchID, title, format.extension, path)
+					})
+			})
+		}
+	})
 	menu.Item(a.words("Context summary…", "上下文摘要…")).OnClick(func() { a.editSummary(current) })
 	menu.Item(a.words("Generate context summary…", "生成上下文摘要…")).OnClick(func() { a.generateSummary(current) })
 	menu.Item(a.words("Delete conversation…", "删除对话…")).OnClick(func() {
@@ -280,15 +289,6 @@ func (a *app) editSummary(current *conversation) {
 	})
 }
 
-func (a *app) export(current *conversation, compact bool) {
-	chat := current.chat.Peek()
-	title := a.chatTitle(chat.Title)
-	a.saveFile(a.window(compact), a.words("Export Markdown", "导出 Markdown"), "conversation.md", "md",
-		current.notice, func(ctx context.Context, path string) error {
-			return writeMarkdown(ctx, a.store, chat.BranchID, title, path)
-		})
-}
-
 func (a *app) saveFile(parent *mygo.Window, title, name, extension string, notice *ui.Signal[string], save func(context.Context, string) error) {
 	post := a.mainContext.Post
 	a.workers.Go(func() {
@@ -304,41 +304,4 @@ func (a *app) saveFile(parent *mygo.Window, title, name, extension string, notic
 			post(func() { notice.Set(a.words("Could not save file", "无法保存文件")) })
 		}
 	})
-}
-
-func writeMarkdown(ctx context.Context, s *storage.Store, branch int64, title, path string) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".chatquay-export-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	writer := bufio.NewWriter(tmp)
-	_, err = fmt.Fprintf(writer, "# %s\n", title)
-	// Query bounded pages in forward order for export.
-	var next int64 = 1
-	for err == nil {
-		message, readErr := s.Message(ctx, branch, next)
-		if readErr != nil {
-			if !storage.NoMessage(readErr) {
-				err = readErr
-			}
-			break
-		}
-		label := "User"
-		if message.Role == workspace.AssistantRole {
-			label = "Assistant"
-		}
-		_, err = fmt.Fprintf(writer, "\n## %s\n\n%s\n", label, message.Text)
-		for _, attachment := range message.Attachments {
-			if err != nil {
-				break
-			}
-			_, err = fmt.Fprintf(writer, "\n- %s\n", attachment.Name)
-		}
-		next++
-	}
-	if err = errors.Join(err, writer.Flush(), tmp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
