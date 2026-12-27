@@ -564,15 +564,20 @@ func mcpAccount(server tools.Server) string {
 	return "mcp/" + server.ID + "/" + server.Endpoint
 }
 
-func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
+func (a *app) generationTools(current *conversation, chat workspace.Chat, destination workspace.Provider) generation.ToolFactory {
 	cfg := a.toolConfig.Peek()
+	directory := current.directory.Peek()
+	var sources []string
+	if chat.Tools {
+		sources = selectedToolSources(cfg, chat.Assistant.Tools)
+	}
+	if len(sources) == 0 && directory == "" {
+		return nil
+	}
 	if !chat.Tools {
-		return nil
+		sources = []string{}
 	}
-	sources := selectedToolSources(cfg, chat.Assistant.Tools)
-	if len(sources) == 0 {
-		return nil
-	}
+	approve := a.approver(current, destination)
 	return func(ctx context.Context) (generation.Tools, error) {
 		key := ""
 		if cfg.SearchEnabled() && slices.Contains(sources, "search") && cfg.Search != "searxng" {
@@ -597,7 +602,17 @@ func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
 			}
 			sessionConfig.Servers[i].Bearer = token
 		}
-		return tools.Open(ctx, sessionConfig, key, sources)
+		session, err := tools.Open(ctx, sessionConfig, key, sources)
+		if err != nil {
+			return nil, err
+		}
+		if directory != "" {
+			if err := session.EnableAgent(directory, approve); err != nil {
+				session.Close()
+				return nil, err
+			}
+		}
+		return session, nil
 	}
 }
 

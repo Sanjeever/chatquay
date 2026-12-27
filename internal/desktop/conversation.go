@@ -329,7 +329,7 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 	chat := current.chat.Peek()
 	chat.Model = model
 	current.busy.Set(true)
-	openTools := a.generationTools(chat)
+	openTools := a.generationTools(current, chat, cfg)
 	current.preparing.Set(true)
 	current.notice.Set("")
 	post := a.mainContext.Post

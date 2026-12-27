@@ -6,6 +6,8 @@
 
 ### Added
 
+- Choose an Agent working folder and review individual file listings, reads and writes before they happen.
+
 - Build optional local vector indexes with OpenAI-compatible or Ollama embeddings and combine semantic and text search.
 
 - Index private document libraries locally, select them per chat or assistant and inspect the source excerpts attached to replies.

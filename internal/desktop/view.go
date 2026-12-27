@@ -335,6 +335,7 @@ func (a *app) composer(current *conversation, compact bool) {
 			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger))
 		})
 		a.queueBar(current)
+		a.agentBar(current)
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
 			Style(contentWidth, s.Gap(4), s.Padding(4, 8), s.Background(canvas),
 				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(10)).Children(func() {
@@ -416,7 +417,11 @@ func (a *app) composerTools(current *conversation, compact bool) {
 	trigger := iconButton(label, slidersIcon).Style(s.When(enabled, s.Background(selected), s.TextColor(focus))).
 		OnClick(func() { open.Set(!open.Peek()) })
 	ui.PopoverBase(trigger, open, func(panel ui.Element) {
-		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(205))
+		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(242))
+		navButton(a.words("Agent working folder…", "Agent 工作目录…"), folderIcon, "").Disabled(current.busy).OnClick(func() {
+			open.Set(false)
+			a.chooseWorkingFolder(current, compact)
+		})
 		navButton(a.words("Enable tools", "启用工具"), slidersIcon, "").Role(ui.RoleCheckBox).Checked(enabled).
 			Style(s.When(enabled, s.Background(selected))).
 			OnClick(func() {

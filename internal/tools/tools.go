@@ -125,6 +125,7 @@ type toolTarget struct {
 }
 
 type Session struct {
+	agent       *agentSession
 	definitions []provider.Tool
 	search      string
 	endpoint    string
@@ -188,6 +189,9 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 	if !json.Valid([]byte(call.Arguments)) || len(call.Arguments) > maxResult {
 		return "", errors.New("invalid tool arguments")
 	}
+	if s.agent != nil && strings.HasPrefix(call.Name, "workspace_") {
+		return s.agent.call(ctx, call)
+	}
 	if call.Name == "web_search" {
 		if s.search == "" {
 			return "", errors.New("web search is disabled")
@@ -238,6 +242,9 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 func (s *Session) Close() error {
 	for _, server := range s.servers {
 		server.close()
+	}
+	if s.agent != nil {
+		return s.agent.root.Close()
 	}
 	return nil
 }

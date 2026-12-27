@@ -6,6 +6,7 @@ import (
 )
 
 var (
+	folderIcon    = lineIcon(`<path d="M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
 	imageIcon     = lineIcon(`<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 5-6 4 5"/>`)
 	nextIcon      = lineIcon(`<path d="m10 6 6 6-6 6"/>`)
 	promptIcon    = lineIcon(`<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v18H7.5A2.5 2.5 0 0 1 5 18.5zM5 18.5A2.5 2.5 0 0 1 7.5 16H19M9 7h6m-6 4h4"/>`)
