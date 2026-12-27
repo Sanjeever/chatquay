@@ -102,3 +102,22 @@ func TestConfigRoundTrip(t *testing.T) {
 		t.Fatalf("second import = %+v", again)
 	}
 }
+
+func TestMergeLatestToolSettings(t *testing.T) {
+	a, err := loadNativeTestApp(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if err := a.store.SetSetting(ctx, "tools", `{"Servers":[{"ID":"active","Name":"Current","Program":"fixture"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	raw, _, err := a.mergeTools(ctx, json.RawMessage(`{"Servers":[{"ID":"other","Name":"Second","Program":"new"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tools.Decode(raw)
+	if err != nil || len(got.Servers) != 2 || got.Servers[0].ID != "active" {
+		t.Fatal("overwrote the existing server", err)
+	}
+}

@@ -142,8 +142,9 @@ func (a *app) memoryPage() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		ui.TextArea(a.memory).Lines(8, 20).Label(a.words("Memory", "记忆")).Style(s.Width(s.Fill))
 		ui.PrimaryButton(a.words("Save", "保存")).Style(s.AlignSelf(s.Start)).OnClick(func() {
+			memory := a.memory.Peek()
 			a.write(a.notice, a.words("Could not save memory", "无法保存记忆"), func(ctx context.Context) error {
-				return a.store.SetSetting(ctx, "memory", a.memory.Peek())
+				return a.store.SetSetting(ctx, "memory", memory)
 			}, func() { a.notice.Set("") })
 		})
 	})

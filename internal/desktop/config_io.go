@@ -133,7 +133,7 @@ func (a *app) importConfig(ctx context.Context, path string) (importOutcome, err
 			return outcome, err
 		}
 	}
-	toolJSON, toolRemap, err := a.mergeTools(bundle.Tools)
+	toolJSON, toolRemap, err := a.mergeTools(ctx, bundle.Tools)
 	if err != nil {
 		return outcome, err
 	}
@@ -173,7 +173,7 @@ func (a *app) importConfig(ctx context.Context, path string) (importOutcome, err
 
 // mergeTools keeps the current search engine and adds servers that are not
 // already configured. It also reports how imported server ids were remapped.
-func (a *app) mergeTools(imported json.RawMessage) (string, map[string]string, error) {
+func (a *app) mergeTools(ctx context.Context, imported json.RawMessage) (string, map[string]string, error) {
 	if len(imported) == 0 {
 		return "", nil, nil
 	}
@@ -184,8 +184,14 @@ func (a *app) mergeTools(imported json.RawMessage) (string, map[string]string, e
 	if err := next.Validate(); err != nil {
 		return "", nil, err
 	}
-	merged := a.toolConfig.Peek()
-	merged.Servers = slices.Clone(merged.Servers)
+	raw, err := a.store.Setting(ctx, "tools")
+	if err != nil {
+		return "", nil, err
+	}
+	merged, err := tools.Decode(raw)
+	if err != nil {
+		return "", nil, err
+	}
 	remap := make(map[string]string, len(next.Servers))
 	if !merged.SearchEnabled() && next.SearchEnabled() {
 		merged.Search, merged.SearchEndpoint = next.Search, next.SearchEndpoint
@@ -262,23 +268,27 @@ func (a *app) importConfigDialog() {
 		if err == nil && len(paths) == 0 {
 			return
 		}
-		var outcome importOutcome
-		if err == nil {
-			outcome, err = a.importConfig(a.ctx, paths[0])
-		}
 		post(func() {
 			if err != nil {
 				a.notice.Set(a.words("Could not import configuration", "无法导入配置"))
 				return
 			}
-			a.providers.Set(outcome.Providers)
-			a.assistants.Set(outcome.Assistants)
-			a.projects.Set(outcome.Projects)
-			a.toolConfig.Set(outcome.Tools)
-			a.imported.Set(fmt.Sprintf(a.words(
-				"Imported %d providers, %d assistants and %d projects. Enter API keys for imported providers.",
-				"已导入 %d 个服务商、%d 个助手和 %d 个项目。请为导入的服务商重新输入 API 密钥。"),
-				outcome.Result.Providers, outcome.Result.Assistants, outcome.Result.Projects))
+			runJob(a, a.notice, func(ctx context.Context) (importOutcome, error) {
+				return a.importConfig(ctx, paths[0])
+			}, func(outcome importOutcome, err error) {
+				if err != nil {
+					a.notice.Set(a.words("Could not import configuration", "无法导入配置"))
+					return
+				}
+				a.providers.Set(outcome.Providers)
+				a.assistants.Set(outcome.Assistants)
+				a.projects.Set(outcome.Projects)
+				a.toolConfig.Set(outcome.Tools)
+				a.imported.Set(fmt.Sprintf(a.words(
+					"Imported %d providers, %d assistants and %d projects. Enter API keys for imported providers.",
+					"已导入 %d 个服务商、%d 个助手和 %d 个项目。请为导入的服务商重新输入 API 密钥。"),
+					outcome.Result.Providers, outcome.Result.Assistants, outcome.Result.Projects))
+			})
 		})
 	})
 }
