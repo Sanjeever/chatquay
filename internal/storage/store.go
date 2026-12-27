@@ -31,6 +31,11 @@ type Store struct {
 	lock *flock.Flock
 }
 
+var (
+	ErrWorkspaceFormat = errors.New("unsupported workspace format")
+	ErrWorkspaceOpen   = errors.New("workspace is already open")
+)
+
 func Open(ctx context.Context, path string, create bool) (*Store, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -44,6 +49,7 @@ func Open(ctx context.Context, path string, create bool) (*Store, error) {
 		if err == nil {
 			err = file.Close()
 		} else if errors.Is(err, os.ErrExist) {
+			create = false
 			err = nil
 		}
 		if err != nil {
@@ -67,7 +73,7 @@ func Open(ctx context.Context, path string, create bool) (*Store, error) {
 		return nil, err
 	}
 	if !locked {
-		return nil, errors.New("workspace is already open")
+		return nil, ErrWorkspaceOpen
 	}
 	db, err := connect(path, "rw")
 	if err != nil {
@@ -114,8 +120,8 @@ func (s *Store) initialize(ctx context.Context, create bool) error {
 				return migrate(ctx, tx, &version)
 			}
 		}
-		if id != applicationID {
-			return errors.New("file is not a ChatQuay Go workspace")
+		if err := checkFormat(id, version); err != nil {
+			return err
 		}
 		if err := migrate(ctx, tx, &version); err != nil {
 			return err
@@ -207,10 +213,10 @@ func checkVersion(id, version int) error {
 // checkFormat accepts workspaces that a restore can migrate on first open.
 func checkFormat(id, version int) error {
 	if id != applicationID {
-		return errors.New("file is not a ChatQuay Go workspace")
+		return ErrWorkspaceFormat
 	}
 	if version < 1 || version > schemaVersion {
-		return fmt.Errorf("unsupported ChatQuay Go workspace version %d", version)
+		return fmt.Errorf("%w (version %d)", ErrWorkspaceFormat, version)
 	}
 	return nil
 }

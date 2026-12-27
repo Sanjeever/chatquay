@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -140,5 +142,40 @@ func TestRejectForeignWorkspace(t *testing.T) {
 	}
 	if err := Validate(context.Background(), path); err == nil {
 		t.Fatal("accepted a corrupt workspace")
+	}
+}
+
+func TestPreserveUnsupportedWorkspace(t *testing.T) {
+	for _, version := range []int{0, schemaVersion + 1} {
+		path := filepath.Join(t.TempDir(), "unsupported.sqlite")
+		db, err := connect(path, "rwc")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if version == 0 {
+			_, err = db.Exec("VACUUM")
+		} else {
+			_, err = db.Exec(fmt.Sprintf("PRAGMA application_id=%d; PRAGMA user_version=%d", applicationID, version))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, err := Open(t.Context(), path, true); !errors.Is(err, ErrWorkspaceFormat) {
+			if s != nil {
+				s.Close()
+			}
+			t.Fatal("unexpected workspace result", err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("unsupported workspace changed", err)
+		}
 	}
 }

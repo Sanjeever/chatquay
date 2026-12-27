@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image/color"
 	"image/png"
@@ -12,10 +13,69 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func workspaceFailure(cause error, smoke bool) error {
+	message := "Unable to open the workspace. Check file access and database integrity."
+	zh := "无法打开工作区，请检查文件访问权限和数据库完整性。"
+	switch {
+	case errors.Is(cause, storage.ErrWorkspaceFormat):
+		message = "Unsupported workspace format. The original file has been kept. Open a supported ChatQuay workspace or restore a backup to a new file."
+		zh = "不支持此工作区格式，原文件已保留。请打开支持的 ChatQuay 工作区，或将备份恢复到新文件。"
+	case errors.Is(cause, storage.ErrWorkspaceOpen):
+		message = "This workspace is already open. Switch to its existing window."
+		zh = "工作区已打开，请切换至已有窗口。"
+	}
+	safe := errors.New(message)
+	if smoke {
+		return safe
+	}
+	mygo.App.WhenReady(func() {
+		title, quit, choose := "Cannot open workspace", "Quit", "Choose workspace…"
+		langs := mygo.App.PreferredLanguages()
+		if strings.HasPrefix(mygo.App.Locale(), "zh") || len(langs) > 0 && strings.HasPrefix(langs[0], "zh") {
+			message = zh
+			title, quit, choose = "无法打开工作区", "退出", "选择工作区…"
+		}
+		var win *mygo.Window
+		win = mygo.NewWindow(mygo.WindowOptions{Title: "ChatQuay", Width: 490, Height: 248, MinWidth: 420, MinHeight: 240, Content: ui.View(func() {
+			setupThemes(ui.Current())
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(12), s.Background(canvas)).Children(func() {
+				ui.Text(title).Style(s.FontSize(19), s.FontWeight(s.Semibold))
+				ui.Text(message).Style(s.Width(s.Fill), s.LineHeight(1.5), s.TextColor(muted))
+				ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.End), s.Justify(s.End), s.Gap(8)).Children(func() {
+					ui.Button(quit).OnClick(func() { mygo.App.Quit() })
+					ui.PrimaryButton(choose).OnClick(func() {
+						go func() {
+							paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: choose})
+							if err == nil && len(paths) == 0 {
+								return
+							}
+							if err == nil {
+								err = storage.Validate(context.Background(), paths[0])
+							}
+							if err != nil {
+								mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Message: title})
+								return
+							}
+							mygo.App.Relaunch("--workspace", paths[0])
+						}()
+					})
+				})
+			})
+		})})
+		win.OnClosed(func() { mygo.App.Quit() })
+		mygo.App.OnSecondInstance(func([]string, string) { win.Show(); win.Focus() })
+		win.Show()
+		win.Focus()
+	})
+	return errors.Join(safe, mygo.App.Run())
+}
 
 // MyGo keys the launch lock by app name. Separate workspaces and isolated
 // profiles must not receive another workspace's activation.

@@ -180,7 +180,7 @@ func Run(path string, smoke bool) error {
 	defer cancel()
 	store, err := storage.Open(ctx, path, create)
 	if err != nil {
-		return err
+		return workspaceFailure(err, smoke)
 	}
 	defer store.Close()
 	secrets, err := credentials.Open()
@@ -189,7 +189,7 @@ func Run(path string, smoke bool) error {
 	}
 	a, err := loadApp(ctx, store, secrets)
 	if err != nil {
-		return err
+		return workspaceFailure(err, smoke)
 	}
 	a.cancel = cancel
 	a.workers.Go(func() {
