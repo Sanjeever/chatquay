@@ -225,6 +225,9 @@ func Run(path string, smoke bool) error {
 	a.gen.Close()
 	close(a.work)
 	a.workers.Wait()
+	if a.images.open.Peek() {
+		err = errors.Join(err, a.store.SetSetting(context.Background(), "image_draft", a.images.prompt.Peek()))
+	}
 	for _, chat := range a.sessions {
 		if chat.draftDirty {
 			// Read signals on the main goroutine after the event loop ends.
@@ -374,6 +377,11 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.reading = ui.NewSignal(reading)
 	a.images = newImageStudio()
+	imageDraft, err := s.Setting(ctx, "image_draft")
+	if err != nil {
+		return nil, err
+	}
+	a.images.prompt.Set(imageDraft)
 	a.recording = ui.NewSignal(false)
 	language, err := s.Setting(ctx, "language")
 	if err != nil {

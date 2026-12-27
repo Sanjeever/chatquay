@@ -33,6 +33,24 @@ func newImageStudio() *imageStudio {
 
 func (a *app) imageDialog(panel ui.Element) {
 	st := a.images
+	var cancelSave func()
+	watchEdits(st.prompt, func(value string) {
+		if cancelSave != nil {
+			cancelSave()
+		}
+		cancelSave = ui.Current().After(350*time.Millisecond, func() {
+			cancelSave = nil
+			a.savePreference("image_draft", value)
+		})
+	})
+	ui.OnCleanup(func() {
+		if cancelSave != nil {
+			cancelSave()
+			if !a.quitting {
+				a.savePreference("image_draft", st.prompt.Peek())
+			}
+		}
+	})
 	title := a.words("Images", "图片")
 	panel.Label(title).Style(s.Width(720), s.MaxWidth(s.Percent(94)), s.Height(s.Percent(90)), s.MaxHeight(740), s.Gap(12))
 	model := func() workspace.Model {
@@ -198,6 +216,7 @@ func (a *app) gallery() {
 	type card struct {
 		entry  storage.ImageEntry
 		bitmap *ui.Bitmap
+		day    string
 	}
 	items := ui.NewSignalFunc([]card(nil), nil)
 	more, previous, busy := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
@@ -212,12 +231,19 @@ func (a *app) gallery() {
 				return nil, err
 			}
 			cards := make([]card, 0, len(rows))
+			lastDay := ""
 			for _, row := range rows {
 				img, err := rich.DecodeImage(row.Thumbnail)
 				if err != nil {
 					return nil, err
 				}
-				cards = append(cards, card{row, ui.NewBitmap(img)})
+				item := card{entry: row, bitmap: ui.NewBitmap(img)}
+				day := time.UnixMilli(row.Created).Format("2006-01-02")
+				if day != lastDay {
+					item.day = day
+					lastDay = day
+				}
+				cards = append(cards, item)
 			}
 			return cards, nil
 		}, func(cards []card, err error) {
@@ -256,6 +282,9 @@ func (a *app) gallery() {
 	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.For(items, func(item card) int64 { return item.entry.ID }, func(item card) {
 			row := item.entry
+			if item.day != "" {
+				ui.Text(item.day).Style(s.FontSize(12), s.TextColor(muted), s.Padding(8, 0, 2))
+			}
 			view := func(edit bool) {
 				runJob(a, st.status, func(ctx context.Context) (workspace.Attachment, error) { return a.store.Image(ctx, row.ID) }, func(file workspace.Attachment, err error) {
 					if err != nil {
@@ -275,7 +304,11 @@ func (a *app) gallery() {
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
 					ui.Text(row.Prompt).Style(s.SingleLine(true)).TooltipTruncated()
-					ui.Text(fmt.Sprintf("%s · %s · %s", row.Model, row.Size, time.UnixMilli(row.Created).Format("2006-01-02 15:04"))).Style(s.FontSize(12), s.TextColor(muted), s.SingleLine(true))
+					size := row.Size
+					if size == "auto" {
+						size = a.words("Auto", "自动")
+					}
+					ui.Text(fmt.Sprintf("%s · %s · %s", row.Model, size, time.UnixMilli(row.Created).Format("15:04"))).Style(s.FontSize(12), s.TextColor(muted), s.SingleLine(true))
 				})
 				iconButton(a.words("Image actions", "图片操作"), moreIcon).PopoverMenuButton(func(menu *ui.Menu) {
 					menu.Item(a.words("Use as reference", "用作参考图")).Disabled(st.busy.Peek()).OnClick(func() { view(true) })

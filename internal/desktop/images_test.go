@@ -133,6 +133,15 @@ func TestImageStudio(t *testing.T) {
 	if err != nil || len(items) != 2 || items[0].Prompt != "harbor" || len(items[0].Thumbnail) == 0 {
 		t.Fatal("unexpected gallery", len(items), err)
 	}
+	if !tt.HasExactText(time.UnixMilli(items[0].Created).Format("2006-01-02")) {
+		t.Fatal("missing day group")
+	}
+	tt.Advance(400 * time.Millisecond)
+	flush()
+	reopened, err := loadApp(ctx, store, testSecrets{})
+	if err != nil || reopened.images.prompt.Peek() != "harbor" || reopened.images.reference.Peek() != nil {
+		t.Fatal("image draft not restored", err)
+	}
 	if err := store.DeleteImage(ctx, items[0].ID); err != nil {
 		t.Fatal(err)
 	}
