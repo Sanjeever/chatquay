@@ -6,6 +6,8 @@
 
 ### Added
 
+- Index private document libraries locally, select them per chat or assistant and inspect the source excerpts attached to replies.
+
 - Generate and edit images with compatible providers. Browse the local gallery, reuse prompts and references, and copy or save originals.
 
 - Preview, copy and save draft or message attachments. Long text opens in pages.

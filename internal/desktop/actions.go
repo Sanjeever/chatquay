@@ -16,12 +16,16 @@ import (
 )
 
 func (a *app) confirm(title, detail string, action func()) {
+	a.confirmAction(title, detail, a.words("Delete", "删除"), action)
+}
+
+func (a *app) confirmAction(title, detail, remove string, action func()) {
 	parent := a.main
 	if a.companion != nil && a.companion.IsFocused() {
 		parent = a.companion
 	}
 	post := a.mainContext.Post
-	remove, cancel := a.words("Delete", "删除"), a.words("Cancel", "取消")
+	cancel := a.words("Cancel", "取消")
 	a.workers.Go(func() {
 		result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: parent, Type: mygo.MessageWarning,
 			Message: title, Detail: detail, Buttons: []string{cancel, remove}, DestructiveButtons: []int{1}})

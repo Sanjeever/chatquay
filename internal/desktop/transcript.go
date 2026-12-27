@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -174,6 +175,14 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 				})
 				a.response(c, row)
 				a.toolCards(c, row)
+				ui.Show(func() bool { return len(row.message.Get().Sources) > 0 }, func() {
+					for i, source := range row.message.Peek().Sources {
+						label := fmt.Sprintf("[%d] %s · %s §%d", i+1, source.Library, source.File, source.Section)
+						ui.Button(label).Style(quiet, s.AlignSelf(s.Start), s.MaxWidth(s.Percent(100)), s.SingleLine(true), s.TextColor(muted)).TooltipTruncated().OnClick(func() {
+							a.preview.Set(&workspace.Attachment{Name: label, MIME: "text/plain", Data: []byte(source.Text)})
+						})
+					}
+				})
 				a.messageActions(c, current, row, false)
 			}
 		})

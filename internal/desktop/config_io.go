@@ -138,6 +138,8 @@ func (a *app) importConfig(ctx context.Context, path string) (importOutcome, err
 		return outcome, err
 	}
 	for i := range bundle.Assistants {
+		// A portable configuration cannot grant access to local documents.
+		bundle.Assistants[i].Libraries = nil
 		for j, id := range bundle.Assistants[i].Tools {
 			if next, ok := toolRemap[id]; ok {
 				bundle.Assistants[i].Tools[j] = next

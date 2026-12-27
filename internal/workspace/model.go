@@ -54,6 +54,8 @@ type Assistant struct {
 	SummaryPercent int `json:"summary_percent,omitempty"`
 	// SummaryPrompt replaces the default summary instructions.
 	SummaryPrompt string `json:"summary_prompt,omitempty"`
+	// Libraries are local collections explicitly selected for retrieval.
+	Libraries []string `json:"libraries,omitempty"`
 }
 
 type Project struct {
@@ -127,6 +129,8 @@ type ToolCall struct {
 }
 
 type Message struct {
+	// Sources preserves excerpts used for this reply, independent of later indexing.
+	Sources         []Source
 	ID              int64
 	Position        int64
 	Role            Role
@@ -141,6 +145,17 @@ type Message struct {
 	HasAttachments bool
 	Attachments    []Attachment
 	ToolCalls      []ToolCall
+}
+
+type Source struct {
+	// Library names the collection at retrieval time.
+	Library string `json:"library"`
+	// File is the local document's display name, without its path.
+	File string `json:"file"`
+	// Section is the one-based chunk number in that document.
+	Section int `json:"section"`
+	// Text is the exact excerpt shared with the selected chat model.
+	Text string `json:"text"`
 }
 
 type SearchHit struct {

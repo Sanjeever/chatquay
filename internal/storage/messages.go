@@ -58,6 +58,8 @@ func (s *Store) ReadTranscript(ctx context.Context, branch int64, emit func(work
 }
 
 type messageDetail struct {
+	// Sources retains the local citations shown under a reply.
+	Sources                            []workspace.Source `json:"sources,omitempty"`
 	Reasoning, Provider, Model, Effort string
 	Assistant                          workspace.Assistant
 	ToolsEnabled                       bool
@@ -67,6 +69,7 @@ type messageDetail struct {
 
 func detailFor(m workspace.Message) (string, error) {
 	return encode(messageDetail{
+		Sources:   m.Sources,
 		Reasoning: m.Reasoning, Provider: m.Provider, Model: m.Model, Effort: m.Effort,
 		Assistant: m.Assistant, ToolsEnabled: m.ToolsEnabled, Usage: m.Usage, ToolCalls: m.ToolCalls,
 	})
@@ -84,6 +87,7 @@ func scanMessage(row scanner) (workspace.Message, error) {
 	}
 	m.Reasoning, m.Provider, m.Model, m.Effort = detail.Reasoning, detail.Provider, detail.Model, detail.Effort
 	m.Assistant, m.ToolsEnabled, m.Usage, m.ToolCalls = detail.Assistant, detail.ToolsEnabled, detail.Usage, detail.ToolCalls
+	m.Sources = detail.Sources
 	return m, nil
 }
 

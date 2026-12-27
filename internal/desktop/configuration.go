@@ -61,6 +61,11 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 			sources = append(sources, toolSource{server.ID, server.Name})
 		}
 		checks := make(map[string]*ui.Signal[bool], len(sources))
+		libraries := a.libraries.Peek()
+		libraryChecks := make(map[string]*ui.Signal[bool])
+		for _, l := range libraries {
+			libraryChecks[l.ID] = ui.NewSignal(slices.Contains(original.Libraries, l.ID))
+		}
 		for _, source := range sources {
 			checks[source.id] = ui.NewSignal(original.Tools == nil || slices.Contains(original.Tools, source.id))
 		}
@@ -86,6 +91,12 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 				pairedInputs(a.words("Maximum output tokens", "最大输出令牌数"), maxTokens, a.words("Context tokens", "上下文令牌数"), contextLimit, "")
 				inputField(a.words("Recent turns including the current prompt", "最近轮次（含当前提问）"), a.words("Fit to context window", "按上下文窗口自动选择"), turns)
 				ui.Checkbox(memory, a.words("Include global and project memory", "使用全局和项目记忆"))
+				if len(libraries) > 0 {
+					ui.Text(a.words("Share matching excerpts with the chat model", "向对话模型发送匹配的知识库片段")).Style(s.TextColor(muted))
+					for _, l := range libraries {
+						ui.Checkbox(libraryChecks[l.ID], l.Name)
+					}
+				}
 				ui.Collapsible(a.words("Context summaries", "上下文摘要"), advanced, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 						ui.Checkbox(auto, a.words("Summarize automatically", "自动生成摘要"))
@@ -145,6 +156,12 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 					}
 				}
 				selected := make([]string, 0, len(sources))
+				entry.Libraries = nil
+				for _, l := range libraries {
+					if libraryChecks[l.ID].Peek() {
+						entry.Libraries = append(entry.Libraries, l.ID)
+					}
+				}
 				for _, source := range sources {
 					if checks[source.id].Peek() {
 						selected = append(selected, source.id)

@@ -15,6 +15,8 @@ type Tool struct {
 }
 
 type Input struct {
+	// Sources records retrieved passages included in the latest prompt.
+	Sources                    []workspace.Source
 	Model, Instruction, Effort string
 	Assistant                  workspace.Assistant
 	History                    []workspace.Message
