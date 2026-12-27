@@ -6,6 +6,8 @@ import (
 )
 
 var (
+	starIcon       = lineIcon(`<path d="m12 3 2.85 5.8 6.4.93-4.63 4.51 1.09 6.37L12 17.6l-5.71 3.01 1.09-6.37-4.63-4.51 6.4-.93z"/>`)
+	starFilledIcon = lineIcon(`<path fill="#000" d="m12 3 2.85 5.8 6.4.93-4.63 4.51 1.09 6.37L12 17.6l-5.71 3.01 1.09-6.37-4.63-4.51 6.4-.93z"/>`)
 	microphoneIcon = lineIcon(`<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/>`)
 
 	folderIcon    = lineIcon(`<path d="M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)

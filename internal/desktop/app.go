@@ -65,6 +65,8 @@ type app struct {
 	manageChats     *ui.Signal[bool]
 	providers       *ui.Signal[[]workspace.Provider]
 	defaults        *ui.Signal[modelDefaults]
+	favorites       *ui.Set[workspace.Model]
+	savingFavorites *ui.Signal[bool]
 	assistants      *ui.Signal[[]workspace.Assistant]
 	projects        *ui.Signal[[]workspace.Project]
 	libraries       *ui.Signal[[]storage.Library]
@@ -343,6 +345,19 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.defaults = ui.NewSignal(defaults)
+	favoritesRaw, err := s.Setting(ctx, "favorite_models")
+	if err != nil {
+		return nil, err
+	}
+	favorites, err := parseObject[[]modelRef](favoritesRaw)
+	if err != nil {
+		return nil, err
+	}
+	a.favorites = ui.NewSet[workspace.Model]()
+	for _, m := range favorites {
+		a.favorites.Add(m.model())
+	}
+	a.savingFavorites = ui.NewSignal(false)
 	readingRaw, err := s.Setting(ctx, "reading")
 	if err != nil {
 		return nil, err

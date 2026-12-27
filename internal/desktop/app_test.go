@@ -153,6 +153,16 @@ func TestComposerModelPicker(t *testing.T) {
 	if !tester.Focused("Filter models") {
 		t.Fatal("model popover did not focus the filter")
 	}
+	click("Favorite second-model")
+	verifyChoice("first-model")
+	reloaded, err := loadApp(t.Context(), store, nil)
+	if err != nil || !reloaded.favorites.PeekHas(workspace.Model{ProviderID: provider.ID, ID: "second-model"}) {
+		t.Fatal("favorite was not persisted", err)
+	}
+	if _, ok := tester.Find("Remove favorite second-model"); !ok {
+		t.Fatal("favorite action dismissed model picker")
+	}
+	click("Filter models")
 	tester.Type("second")
 	tester.Key(0, ui.KeyEnter)
 	current := a.active.Peek()

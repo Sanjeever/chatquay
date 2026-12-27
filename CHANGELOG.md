@@ -6,6 +6,8 @@
 
 ### Added
 
+- Star models to keep them at the top of model pickers across restarts.
+
 - Link knowledge libraries to a project. Project documents now enter the chat as reference attachments.
 
 - Request non-streaming replies including tool calls and see provider cache usage in reply details.

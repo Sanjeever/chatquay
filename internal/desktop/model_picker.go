@@ -1,6 +1,8 @@
 package desktop
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -38,6 +40,37 @@ func (a *app) capabilityLabel(provider string, capability workspace.ModelCapabil
 }
 
 const modelRowHeight = 46
+
+func (a *app) toggleFavorite(model workspace.Model) {
+	if a.savingFavorites.Peek() {
+		return
+	}
+	items := a.favorites.PeekKeys()
+	if i := slices.Index(items, model); i >= 0 {
+		items = slices.Delete(items, i, i+1)
+	} else {
+		items = append(items, model)
+	}
+	a.savingFavorites.Set(true)
+	runJob(a, a.notice, func(ctx context.Context) (struct{}, error) {
+		refs := make([]modelRef, 0, len(items))
+		for _, m := range items {
+			refs = append(refs, modelRef{Provider: m.ProviderID, ID: m.ID})
+		}
+		data, err := json.Marshal(refs)
+		if err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, a.store.SetSetting(ctx, "favorite_models", string(data))
+	}, func(_ struct{}, err error) {
+		a.savingFavorites.Set(false)
+		if err != nil {
+			a.notice.Set(a.words("Could not save favorites", "无法保存收藏"))
+			return
+		}
+		a.favorites.Replace(items...)
+	})
+}
 
 func (a *app) composerModel(current *conversation) {
 	open := ui.NewSignal(false)
@@ -108,8 +141,14 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 			current := value()
 			var items []listedModel
 			seen := make(map[workspace.Model]bool)
+			favorites := a.favorites.Keys()
 			for _, provider := range a.providers.Get() {
 				models := provider.Models
+				for _, m := range favorites {
+					if m.ProviderID == provider.ID && !slices.Contains(models, m.ID) {
+						models = append(slices.Clone(models), m.ID)
+					}
+				}
 				if current.ProviderID == provider.ID && current.ID != "" && !slices.Contains(models, current.ID) {
 					models = append(slices.Clone(models), current.ID)
 				}
@@ -122,6 +161,16 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 					}
 				}
 			}
+			slices.SortStableFunc(items, func(x, y listedModel) int {
+				left, right := a.favorites.PeekHas(x.model), a.favorites.PeekHas(y.model)
+				if left == right {
+					return 0
+				}
+				if left {
+					return -1
+				}
+				return 1
+			})
 			return items
 		}, nil)
 		items := ui.NewMemoFunc(func() []listedModel {
@@ -155,7 +204,23 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 				detail := a.capabilityLabel(item.provider, item.capability, item.known)
 				row.Element().Label(item.model.ID + ", " + detail).OnClick(func() { pick(item.model) })
 				ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
+					starred := func() bool { return a.favorites.Has(item.model) }
+					favoriteLabel := func() string {
+						if starred() {
+							return a.words("Remove favorite ", "取消收藏 ") + item.model.ID
+						}
+						return a.words("Favorite ", "收藏 ") + item.model.ID
+					}
+					ui.ButtonBase().Label(favoriteLabel).Tooltip(favoriteLabel).Checked(starred).Disabled(a.savingFavorites).
+						Style(quiet, s.MinHeight(28), s.Width(28), s.Height(28), s.NoShrink(true), s.TextColor(muted), s.When(starred, s.TextColor(focus))).
+						OnClick(func() { a.toggleFavorite(item.model) }).Children(func() {
+						ui.Icon(func() *ui.SVG {
+							if starred() {
+								return starFilledIcon
+							}
+							return starIcon
+						}).Style(s.Width(15), s.Height(15))
+					})
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 						ui.Text(item.model.ID).Style(s.NoWrap(true)).TooltipTruncated()
 						ui.Text(detail).Style(s.NoWrap(true), s.TextColor(muted), s.FontSize(12))
@@ -172,7 +237,7 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 		if pos := index(items.Peek(), ui.Untrack(value)); pos >= 0 {
 			list.ScrollTo(pos, s.Start)
 		}
-		ui.Watch(query.Get, func(_, _ string) {
+		watchEdits(query, func(_ string) {
 			if matches := items.Peek(); len(matches) > 0 {
 				highlight.Set(matches[0].model)
 				list.ScrollTo(0, s.Start)
