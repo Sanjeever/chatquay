@@ -122,11 +122,13 @@ func searxngEndpoint(raw string) (string, error) {
 
 type toolTarget struct {
 	client *mcpClient
+	server string
 	name   string
 }
 
 type Session struct {
 	webApproval Approval
+	mcpApproval Approval
 	skills      map[string]string
 	loadSkill   func(context.Context, string) (string, error)
 	agent       *agentSession
@@ -180,7 +182,7 @@ func Open(ctx context.Context, cfg Config, key string, selected []string) (*Sess
 				return nil, errors.New("configured MCP tools exceed the supported limit")
 			}
 			name := fmt.Sprintf("mcp_%d_%s", len(session.definitions)+1, safeName(tool.Name))
-			session.targets[name] = toolTarget{client: client, name: tool.Name}
+			session.targets[name] = toolTarget{client: client, name: tool.Name, server: server.Name}
 			session.definitions = append(session.definitions, provider.Tool{Name: name, Description: tool.Description, Schema: tool.Schema})
 		}
 	}
@@ -188,6 +190,8 @@ func Open(ctx context.Context, cfg Config, key string, selected []string) (*Sess
 }
 
 func (s *Session) Definitions() []provider.Tool { return s.definitions }
+
+func (s *Session) ReviewMCP(approve Approval) { s.mcpApproval = approve }
 
 func (s *Session) EnableSkills(selected []workspace.Skill, load func(context.Context, string) (string, error)) error {
 	if len(s.definitions)+len(selected) > maxTools {
@@ -257,6 +261,15 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 	target, ok := s.targets[call.Name]
 	if !ok {
 		return "", errors.New("provider requested an unavailable tool")
+	}
+	if s.mcpApproval != nil {
+		op := Operation{Name: "mcp_call", After: target.server + " / " + target.name + "\n\n" + call.Arguments}
+		if err := s.mcpApproval(ctx, op); err != nil {
+			return "", err
+		}
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 	}
 	var output struct {
 		Content []struct{ Type, Text string }

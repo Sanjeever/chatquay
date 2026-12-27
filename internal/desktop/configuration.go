@@ -645,6 +645,7 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 		if err != nil {
 			return nil, err
 		}
+		session.ReviewMCP(approve)
 		if err := session.EnableSkills(skills, a.store.SkillBody); err != nil {
 			session.Close()
 			return nil, err

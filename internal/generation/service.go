@@ -23,6 +23,9 @@ const (
 	maxCalls   = 16
 )
 
+var ErrToolDenied = errors.New("tool permission denied")
+var ErrToolSession = errors.New("cannot start tool session")
+
 type Tools interface {
 	Definitions() []provider.Tool
 	Call(context.Context, workspace.ToolCall) (string, error)
@@ -32,11 +35,13 @@ type Tools interface {
 type ToolFactory func(context.Context) (Tools, error)
 
 type Request struct {
-	Chat      workspace.Chat
-	Provider  workspace.Provider
-	Prompt    *workspace.Message
-	Cutoff    *int64
-	OpenTools ToolFactory
+	// ContinueWithoutTools asks whether to finish this reply after a tool error.
+	ContinueWithoutTools func(context.Context, string) bool
+	Chat                 workspace.Chat
+	Provider             workspace.Provider
+	Prompt               *workspace.Message
+	Cutoff               *int64
+	OpenTools            ToolFactory
 	// PendingID consumes a queued prompt instead of clearing the current draft.
 	PendingID int64
 }
@@ -250,7 +255,7 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 	if request.OpenTools != nil {
 		tools, err = request.OpenTools(ctx)
 		if err != nil {
-			result.err = err
+			result.err = errors.Join(ErrToolSession, err)
 			return result
 		}
 		defer func() { result.err = errors.Join(result.err, tools.Close()) }()
@@ -293,7 +298,7 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 			result.err = err
 			return result
 		}
-		if tools == nil || len(result.calls)+len(round.Calls) > maxCalls {
+		if tools == nil || len(input.Tools) == 0 || len(result.calls)+len(round.Calls) > maxCalls {
 			result.err = errors.New("provider exceeded the enabled tool calls")
 			return result
 		}
@@ -338,8 +343,24 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 				return result
 			}
 			if callErr != nil {
-				result.err = callErr
-				return result
+				if request.ContinueWithoutTools == nil || ctx.Err() != nil || errors.Is(callErr, ErrToolDenied) || !request.ContinueWithoutTools(ctx, call.Name) {
+					result.err = callErr
+					return result
+				}
+				// No replay of the failed call or later actions in the same batch.
+				// Return generic failure information instead of local error details.
+				round.Calls[i].Output = "Tool failed. Do not retry. Respond using the available information."
+				for j := i + 1; j < len(round.Calls); j++ {
+					round.Calls[j].Status = workspace.ToolFailed
+					round.Calls[j].Output = "Skipped after a tool error."
+					result.calls[base+j] = round.Calls[j]
+				}
+				input.Tools = nil
+				if err := emitCalls(ctx, events, result.calls); err != nil {
+					result.err = err
+					return result
+				}
+				break
 			}
 		}
 		history, err = round.Continue(request.Provider.API, history)

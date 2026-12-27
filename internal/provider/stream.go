@@ -393,7 +393,7 @@ func (r Round) Continue(api workspace.API, history []any) ([]any, error) {
 	case workspace.Messages:
 		results := make([]object, 0, len(r.Calls))
 		for _, c := range r.Calls {
-			results = append(results, object{"type": "tool_result", "tool_use_id": c.ID, "content": c.Output})
+			results = append(results, object{"type": "tool_result", "tool_use_id": c.ID, "content": c.Output, "is_error": c.Status == workspace.ToolFailed})
 		}
 		history = append(history, object{"role": "assistant", "content": r.items}, object{"role": "user", "content": results})
 	default:

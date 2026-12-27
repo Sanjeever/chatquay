@@ -2,10 +2,10 @@ package desktop
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"time"
 
+	"github.com/Sanjeever/chatquay/internal/generation"
 	"github.com/Sanjeever/chatquay/internal/tools"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
@@ -80,7 +80,7 @@ func (a *app) approver(c *conversation, destination workspace.Provider) tools.Ap
 			return ctx.Err()
 		case ok := <-request.Decision:
 			if !ok {
-				return errors.New("workspace operation denied")
+				return generation.ErrToolDenied
 			}
 			return ctx.Err()
 		}
@@ -124,6 +124,16 @@ func (a *app) agentBar(current *conversation) {
 			ui.OnCleanup(func() { decide(false) })
 			title := a.words("Share local data?", "发送本地数据？")
 			allow := a.words("Send once", "允许本次发送")
+			deny := a.words("Deny", "拒绝")
+			if op.Name == "mcp_call" {
+				title = a.words("Allow this MCP tool call?", "允许本次 MCP 工具调用？")
+				allow = a.words("Allow once", "允许一次")
+			}
+			if op.Name == "tool_failure" {
+				title = a.words("Tool failed. Continue without tools?", "工具调用失败，是否停用工具并继续？")
+				allow = a.words("Continue", "继续")
+				deny = a.words("Stop", "停止")
+			}
 			if op.Name == "read_page" {
 				title = a.words("Fetch this page and share its text?", "读取网页并发送正文？")
 				allow = a.words("Fetch once", "允许本次读取")
@@ -144,6 +154,10 @@ func (a *app) agentBar(current *conversation) {
 			}
 			panel.Label(title).Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(10))
 			ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(17))
+			if op.Name == "mcp_call" {
+				ui.Text(a.words("Review the server, action and arguments. The server can make changes and its output will be sent to the model.",
+					"请核对服务、操作和参数。服务可能执行写入等操作，其输出会发送给模型。")).Style(s.Width(s.Fill), s.TextColor(muted))
+			}
 			if op.Name == "workspace_run" {
 				ui.Text(a.words("This program runs with your account permissions. It can access the network and files outside the folder. Check each argument below.",
 					"程序以你的账户权限运行，可访问网络和工作目录以外的文件。请逐项核对下方参数。")).Style(s.Width(s.Fill), s.TextColor(danger))
@@ -163,7 +177,7 @@ func (a *app) agentBar(current *conversation) {
 				})
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
-				ui.Button(a.words("Deny", "拒绝")).OnClick(func() { decide(false) }).Focus()
+				ui.Button(deny).OnClick(func() { decide(false) }).Focus()
 				ui.Button(allow).OnClick(func() { decide(true) })
 			})
 		})

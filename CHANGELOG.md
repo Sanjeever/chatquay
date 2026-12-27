@@ -6,6 +6,8 @@
 
 ### Added
 
+- Review individual MCP calls and finish a reply without tools after a failure, skipping remaining calls.
+
 - Translate or proofread a draft, message or selected Markdown. Review and edit results before applying them.
 
 - Export all topics and branches to one JSON file or cancel an export from the composer.

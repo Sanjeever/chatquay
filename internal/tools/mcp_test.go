@@ -2,7 +2,9 @@ package tools
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -27,6 +29,21 @@ func TestConfiguredMCP(t *testing.T) {
 	if len(definitions) != 1 || definitions[0].Name != "mcp_1_fixture_echo" {
 		t.Fatalf("tools = %+v", definitions)
 	}
+	denied := errors.New("declined")
+	approved := false
+	s.ReviewMCP(func(ctx context.Context, op Operation) error {
+		if op.Name != "mcp_call" || !strings.Contains(op.After, "Fixture") || !strings.Contains(op.After, "灯塔") {
+			t.Fatal("incomplete review", op)
+		}
+		if !approved {
+			return denied
+		}
+		return nil
+	})
+	if _, err := s.Call(ctx, workspace.ToolCall{Name: definitions[0].Name, Arguments: `{"value":"灯塔"}`}); !errors.Is(err, denied) {
+		t.Fatal(err)
+	}
+	approved = true
 	output, err := s.Call(ctx, workspace.ToolCall{Name: definitions[0].Name, Arguments: `{"value":"灯塔"}`})
 	if err != nil || output != "灯塔" {
 		t.Fatalf("result = %q, %v", output, err)

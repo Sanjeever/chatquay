@@ -10,6 +10,7 @@ import (
 	"github.com/Sanjeever/chatquay/internal/generation"
 	"github.com/Sanjeever/chatquay/internal/provider"
 	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/tools"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
@@ -340,6 +341,10 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 	chat.Model = model
 	current.busy.Set(true)
 	openTools := a.generationTools(current, chat, cfg)
+	ask := a.approver(current, cfg)
+	recoverTool := func(ctx context.Context, name string) bool {
+		return ask(ctx, tools.Operation{Name: "tool_failure", After: name}) == nil
+	}
 	current.preparing.Set(true)
 	current.notice.Set("")
 	post := a.mainContext.Post
@@ -349,7 +354,7 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 		}
 		a.workers.Go(func() {
 			var final workspace.Status
-			err := a.gen.Run(generation.Request{Chat: chat, Provider: cfg, Prompt: prompt, Cutoff: cutoff, OpenTools: openTools, PendingID: pending}, func(u generation.Update) {
+			err := a.gen.Run(generation.Request{Chat: chat, Provider: cfg, Prompt: prompt, Cutoff: cutoff, OpenTools: openTools, PendingID: pending, ContinueWithoutTools: recoverTool}, func(u generation.Update) {
 				final = u.Reply.Status
 				post(func() { a.receive(current, u, cutoff, chat.Model, pending) })
 			})
@@ -361,7 +366,11 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 				if final != workspace.Complete || err != nil {
 					current.paused.Set(true)
 				}
-				if errors.Is(err, provider.ErrInterrupted) {
+				if errors.Is(err, generation.ErrToolDenied) {
+					current.notice.Set(a.words("Tool request denied. Generation stopped.", "工具请求已拒绝，生成已停止。"))
+				} else if errors.Is(err, generation.ErrToolSession) {
+					current.notice.Set(a.words("Could not start tools. Check the selected sources.", "无法启动工具，请检查已选来源。"))
+				} else if errors.Is(err, provider.ErrInterrupted) {
 					current.notice.Set(a.words("Incomplete response. Check the output limit or retry.", "回复不完整，请检查输出限制或重试。"))
 				} else if errors.Is(err, generation.ErrRetrieval) {
 					current.notice.Set(a.words("Check your library index and embedding model, or turn off semantic search.", "请检查知识库索引和向量模型，或关闭语义检索。"))
