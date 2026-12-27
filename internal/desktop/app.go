@@ -45,6 +45,7 @@ type app struct {
 	configPage      *ui.Signal[string]
 	edit            *ui.Signal[*textEdit]
 	preview         *ui.Signal[*workspace.Attachment]
+	images          *imageStudio
 	modelChoice     *ui.Signal[*modelSelection]
 	chatOptions     *ui.Signal[*workspace.Assistant]
 	versions        *ui.Signal[*branchSelection]
@@ -287,6 +288,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.defaults = ui.NewSignal(defaults)
+	a.images = newImageStudio()
 	language, err := s.Setting(ctx, "language")
 	if err != nil {
 		return nil, err

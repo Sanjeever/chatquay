@@ -26,6 +26,8 @@ type modelDefaults struct {
 	Title modelRef `json:"title"`
 	// Summary receives conversation text for manual and automatic summaries.
 	Summary modelRef `json:"summary"`
+	// Image selects the model for explicit image generation and edit requests.
+	Image modelRef `json:"image"`
 	// DisableTitles keeps local titles without making naming requests.
 	DisableTitles bool `json:"disable_titles"`
 }
@@ -81,6 +83,7 @@ func (a *app) defaultModelsPage() {
 	}
 	row(a.words("New chats", "新对话"), a.words("Last used", "上次使用"), func(d *modelDefaults) *modelRef { return &d.Chat })
 	row(a.words("Summaries", "摘要"), a.words("Chat model", "对话模型"), func(d *modelDefaults) *modelRef { return &d.Summary })
+	row(a.words("Images", "图片"), a.words("Choose model", "选择模型"), func(d *modelDefaults) *modelRef { return &d.Image })
 	settingsRow(a.words("Generate titles", "自动生成标题"), func() {
 		ui.Switch(titles, "").Label(a.words("Generate titles", "自动生成标题")).Disabled(busy)
 		watchEdits(titles, func(enabled bool) {

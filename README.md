@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Open **Images** in the sidebar. Choose an OpenAI-compatible image model or select one under **Settings → Default models**. Set the size and quality, then enter a prompt. Adding a PNG, JPEG or WebP reference switches to editing and sends that image when you choose **Edit image**. The provider must return inline raster data. Open a gallery thumbnail to copy or save the image, or use its menu to reuse a prompt or reference. Generated images are part of workspace backups.
+
 Click an attachment name or image to preview, copy or save it. For PDF and Office documents, the preview shows the extracted text that will be sent. **Save as** writes that text to a .txt file.
 
 DOCX, PPTX and XLSX attachments are converted to plain text locally. Slides and worksheets follow their numbered file parts. Spreadsheet entries include cell references and stored values. Formulas are never evaluated. Check the source for sensitive content, including hidden sheets, before sharing. Legacy binary Office documents require conversion first.

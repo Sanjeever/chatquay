@@ -42,6 +42,7 @@ func (a *app) layout(c *ui.Context, compact bool) {
 		return
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settings.Set(!a.settings.Peek()) })
+	ui.Dialog(a.images.open, a.imageDialog)
 	ui.Show(a.settings, func() { a.settingsView() }, func() {
 		wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= wideWindow })
 		railVisible := ui.NewMemo(func() bool { return wide.Get() && !railHidden.Get() })
@@ -107,6 +108,7 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 			navButton(a.words("New chat", "新对话"), editIcon, "").OnClick(run(func() { a.newChat("", workspace.Assistant{}) }))
 			navButton(a.words("Search", "搜索"), searchIcon, ui.ShortcutText(ui.Cmd, ui.KeyK)).
 				KeyShortcuts(ui.Cmd, ui.KeyK).OnClick(run(search))
+			navButton(a.words("Images", "图片"), imageIcon, "").OnClick(run(func() { a.images.open.Set(true) }))
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Gap(2)).Children(func() {

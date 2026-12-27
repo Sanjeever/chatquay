@@ -138,6 +138,10 @@ func (c *Client) requestPage(ctx context.Context, cfg workspace.Provider, secret
 		req.Header.Set("Accept", accept)
 	}
 	applyHeaders(req, cfg, secret)
+	return c.do(ctx, req)
+}
+
+func (c *Client) do(ctx context.Context, req *http.Request) (*http.Response, error) {
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
