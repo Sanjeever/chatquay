@@ -8,6 +8,7 @@ ChatQuay’s original code and lighthouse artwork are provided under the [MIT Li
 - Geist and Geist Mono are bundled under the SIL Open Font License 1.1. [Font license](licenses/Geist-OFL.txt) · [Upstream notice](licenses/Geist-LICENSE.txt)
 - gopdf extracts text from PDF documents under the MIT License. [gopdf license](licenses/GoPDF-MIT.txt)
 - MyGo Audio Capture uses the MIT License. [Audio Capture license](licenses/MyGo-AudioCapture-MIT.txt)
+- Go Net supplies HTML parsing under BSD-3-Clause. [Go Net license](licenses/Go-Net-BSD.txt)
 - The remaining linked Go libraries and their notices are listed in the [runtime license file](licenses/Runtime-dependencies.txt). Module versions are recorded in [go.mod](go.mod) and [go.sum](go.sum).
 
 The macOS app and Windows installer include the notices and license texts. Credentials are handled by the macOS Keychain and Windows Credential Manager.

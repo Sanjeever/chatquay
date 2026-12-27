@@ -6,6 +6,8 @@
 
 ### Added
 
+- Attach web page text and review model requests to read public pages.
+
 - Review token usage by model, reclaim unused space and copy privacy-preserving diagnostics.
 
 - Record or clear app shortcuts, check for conflicts and restore default bindings.

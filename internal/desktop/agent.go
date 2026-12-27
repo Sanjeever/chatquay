@@ -93,6 +93,10 @@ func (a *app) agentBar(current *conversation) {
 			ui.OnCleanup(func() { decide(false) })
 			title := a.words("Share local data?", "发送本地数据？")
 			allow := a.words("Send once", "允许本次发送")
+			if op.Name == "read_page" {
+				title = a.words("Fetch this page and share its text?", "读取网页并发送正文？")
+				allow = a.words("Fetch once", "允许本次读取")
+			}
 			if op.Name == "workspace_write" {
 				title = a.words("Create this file?", "创建此文件？")
 				if op.Replace {
@@ -102,7 +106,9 @@ func (a *app) agentBar(current *conversation) {
 			}
 			panel.Label(title).Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(10))
 			ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(17))
-			ui.Text(filepath.Join(op.Directory, op.Path)).Style(s.Width(s.Fill), s.TextColor(muted))
+			if op.Directory != "" {
+				ui.Text(filepath.Join(op.Directory, op.Path)).Style(s.Width(s.Fill), s.TextColor(muted))
+			}
 			ui.Text(req.Endpoint).Style(s.Width(s.Fill), s.TextColor(muted))
 			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(320), s.Shrink(1), s.Background(surface), s.Padding(10)).Children(func() {
 				ui.Column().Selectable().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {

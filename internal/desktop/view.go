@@ -381,12 +381,15 @@ func (a *app) composer(current *conversation, compact bool) {
 
 func (a *app) composerTools(current *conversation, compact bool) {
 	open := ui.NewSignal(false)
+	page := ui.NewSignal(false)
+	a.pageDialog(current, page)
 	enabled := func() bool { return current.chat.Get().Tools }
 	label := a.words("Conversation tools", "对话工具")
 	trigger := iconButton(label, slidersIcon).Style(s.When(enabled, s.Background(selected), s.TextColor(focus))).
 		OnClick(func() { open.Set(!open.Peek()) })
 	ui.PopoverBase(trigger, open, func(panel ui.Element) {
 		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(242))
+		navButton(a.words("Attach web page…", "添加网页正文…"), clipIcon, "").Disabled(current.preparing).OnClick(func() { open.Set(false); page.Set(true) })
 		navButton(a.words("Agent working folder…", "Agent 工作目录…"), folderIcon, "").Disabled(current.busy).OnClick(func() {
 			open.Set(false)
 			a.chooseWorkingFolder(current, compact)

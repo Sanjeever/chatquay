@@ -7,11 +7,65 @@ import (
 	"strings"
 
 	"github.com/Sanjeever/chatquay/internal/rich"
+	"github.com/Sanjeever/chatquay/internal/tools"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func (a *app) pageDialog(current *conversation, open *ui.Signal[bool]) {
+	ui.Dialog(open, func(panel ui.Element) {
+		title := a.words("Attach web page", "添加网页正文")
+		panel.Label(title).Style(s.Width(480), s.MaxWidth(s.Percent(94)), s.Gap(8))
+		value, status := ui.NewSignal(""), ui.NewSignal("")
+		ctx, stop := context.WithCancel(a.ctx)
+		ui.OnCleanup(stop)
+		busy := ui.NewSignal(false)
+		load := func() {
+			if busy.Peek() {
+				return
+			}
+			address := value.Peek()
+			busy.Set(true)
+			status.Set("")
+			post := ui.Current().Post
+			a.workers.Go(func() {
+				file, err := tools.ReadPage(ctx, address)
+				post(func() {
+					if ctx.Err() != nil {
+						return
+					}
+					busy.Set(false)
+					if err != nil {
+						status.Set(a.words("Enter a direct HTTP(S) page with up to 2 MiB of text. Redirects are blocked.", "请填写不重定向的 HTTP(S) 网页地址，正文上限为 2 MiB。"))
+						return
+					}
+					if current.preparing.Peek() {
+						status.Set(a.words("Wait for the pending send to finish.", "请等待当前发送操作完成。"))
+						return
+					}
+					open.Set(false)
+					a.receiveAttachments(current, []workspace.Attachment{file}, nil)
+				})
+			})
+		}
+		ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Semibold))
+		field := ui.TextInput(value).Placeholder("https://").OnSubmit(load)
+		field.Label(a.words("Page URL", "网页地址")).Disabled(busy).Style(s.Width(s.Fill)).Focus()
+		ui.Text(a.words("The attachment includes the URL and page text. Remove private query parameters first.", "附件包含网址和网页正文。请先移除网址中的私密参数。")).Style(s.Width(s.Fill), s.TextColor(muted))
+		ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.Width(s.Fill), s.TextColor(danger)) })
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(6)).Children(func() {
+			ui.Button(a.words("Cancel", "取消")).OnClick(func() { open.Set(false) })
+			ui.PrimaryButton(func() string {
+				if busy.Get() {
+					return a.words("Reading…", "正在读取…")
+				}
+				return a.words("Read and attach", "读取并添加")
+			}).Disabled(busy).OnClick(load)
+		})
+	})
+}
 
 func (a *app) window(compact bool) *mygo.Window {
 	if compact {

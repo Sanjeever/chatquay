@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Sanjeever/chatquay/internal/provider"
 	"github.com/Sanjeever/chatquay/internal/workspace"
@@ -125,6 +126,7 @@ type toolTarget struct {
 }
 
 type Session struct {
+	webApproval Approval
 	skills      map[string]string
 	loadSkill   func(context.Context, string) (string, error)
 	agent       *agentSession
@@ -208,6 +210,32 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 	}
 	if s.agent != nil && strings.HasPrefix(call.Name, "workspace_") {
 		return s.agent.call(ctx, call)
+	}
+	if call.Name == "read_page" && s.webApproval != nil {
+		var args struct{ URL string }
+		if json.Unmarshal([]byte(call.Arguments), &args) != nil {
+			return "", errors.New("invalid page address")
+		}
+		address, err := pageURL(args.URL)
+		if err != nil {
+			return "", err
+		}
+		if err := s.webApproval(ctx, Operation{Name: "read_page", After: address.String()}); err != nil {
+			return "", err
+		}
+		file, err := readPage(ctx, address, publicPages)
+		if err != nil {
+			return "", err
+		}
+		body := file.Data
+		if len(body) > maxResult {
+			n := maxResult - 32
+			for !utf8.RuneStart(body[n]) {
+				n--
+			}
+			return string(body[:n]) + "\n[excerpt truncated]", nil
+		}
+		return string(body), nil
 	}
 	if id, ok := s.skills[call.Name]; ok {
 		body, err := s.loadSkill(ctx, id)

@@ -47,6 +47,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Choose **Conversation tools → Attach web page** to fetch a direct HTTP(S) page and review its text before sending. The attachment includes the URL. When web search is enabled, the model can also request a public page. Each request requires approval. The reader skips scripts, embedded resources and redirects.
+
 **Settings → Usage** totals provider-reported tokens in retained chat replies, counting shared messages once. Filter by model or provider. Compact the workspace to reclaim free database pages after deletion. **Copy diagnostics** copies platform, runtime and database versions and storage sizes to the clipboard.
 
 Use **Manage chats** in the sidebar to filter by title or folder, select a group and move or archive it. A blank folder removes the grouping. Check **Archived** to open or restore archived chats. Folders organize the sidebar independently of project instructions. Search includes archived chats.

@@ -13,6 +13,7 @@ require (
 	github.com/razvandimescu/gopdf v0.15.0
 	github.com/zkrebbekx/go-mermaid v0.4.3
 	golang.org/x/image v0.49.0
+	golang.org/x/net v0.59.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
 )

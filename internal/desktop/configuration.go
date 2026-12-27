@@ -633,6 +633,10 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 			session.Close()
 			return nil, err
 		}
+		if err := session.EnableWebReading(approve); err != nil {
+			session.Close()
+			return nil, err
+		}
 		if directory != "" {
 			if err := session.EnableAgent(directory, approve); err != nil {
 				session.Close()
