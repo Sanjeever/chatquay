@@ -250,9 +250,10 @@ func (a *app) textDialog(title, initial string, save func(string)) {
 }
 
 func (a *app) actionDialogs() {
+	ui.DialogFor(a.preview, a.filePreview)
 	a.assistantEditor(a.chatOptions, true)
 	ui.DialogFor(a.edit, func(edit *textEdit, panel ui.Element) {
-		panel.Label(edit.title).Style(s.Width(490), s.Gap(8))
+		panel.Label(edit.title).Style(s.Width(490), s.MaxWidth(s.Percent(94)), s.Gap(8))
 		draft := ui.NewSignal(edit.text)
 		save := func() { a.edit.Set(nil); edit.save(draft.Peek()) }
 		ui.Text(edit.title).Style(s.FontSize(17), s.FontWeight(s.Semibold))

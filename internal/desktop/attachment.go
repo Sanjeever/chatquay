@@ -123,6 +123,15 @@ type attachmentItem struct {
 	file  workspace.Attachment
 }
 
+type attachmentKey struct {
+	// Index distinguishes duplicate files in the same draft.
+	index int
+	// Name identifies empty text files.
+	name string
+	// Data follows the immutable attachment bytes when files are removed.
+	data *byte
+}
+
 func (a *app) draftAttachments(current *conversation) {
 	ui.Show(func() bool { return len(current.attachments.Get()) > 0 }, func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(80)).Children(func() {
@@ -134,11 +143,16 @@ func (a *app) draftAttachments(current *conversation) {
 						items[i] = attachmentItem{i, file}
 					}
 					return items
-				}, func(item attachmentItem) int { return item.index }, func(item attachmentItem) {
+				}, func(item attachmentItem) attachmentKey {
+					key := attachmentKey{index: item.index, name: item.file.Name}
+					if len(item.file.Data) > 0 {
+						key.data = &item.file.Data[0]
+					}
+					return key
+				}, func(item attachmentItem) {
 					ui.Row().Style(s.AlignSelf(s.Start), s.Align(s.Center), s.Gap(6), s.Padding(0, 4, 0, 8),
 						s.Background(surface), s.Radius(8)).Children(func() {
-						ui.Icon(clipIcon).Style(s.Width(14), s.Height(14), s.TextColor(muted))
-						ui.Text(item.file.Name).Style(s.TextColor(muted), s.MaxWidth(260), s.NoWrap(true))
+						a.fileButton(item.file)
 						iconButton(a.words("Remove attachment", "移除附件"), closeIcon).Style(s.Width(28), s.Height(28), s.MinHeight(28)).
 							Disabled(current.preparing).OnClick(func() {
 							files := slices.Clone(current.attachments.Peek())
@@ -156,7 +170,7 @@ func (a *app) draftAttachments(current *conversation) {
 
 func (a *app) attachmentPreview(file workspace.Attachment) {
 	if !strings.HasPrefix(file.MIME, "image/") {
-		ui.Text(file.Name).Style(s.TextColor(muted), s.FontSize(12))
+		a.fileButton(file)
 		return
 	}
 	bitmap := ui.NewSignal[*ui.Bitmap](nil)
@@ -174,7 +188,9 @@ func (a *app) attachmentPreview(file workspace.Attachment) {
 		}
 	})
 	ui.Show(func() bool { return bitmap.Get() != nil }, func() {
-		ui.Image(func() ui.ImageSource { return bitmap.Get() }).Label(file.Name).
-			Style(s.MaxWidth(s.Percent(100)), s.MaxHeight(230), s.Radius(8))
+		ui.ButtonBase().Label(file.Name).Style(quiet, s.MaxWidth(s.Percent(100))).OnClick(func() { a.preview.Set(&file) }).Children(func() {
+			ui.Image(func() ui.ImageSource { return bitmap.Get() }).Label(file.Name).
+				Style(s.MaxWidth(s.Percent(100)), s.MaxHeight(230), s.Radius(8))
+		})
 	}, func() { ui.Text(file.Name).Style(s.TextColor(muted), s.FontSize(12)) })
 }

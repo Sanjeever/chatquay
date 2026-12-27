@@ -6,6 +6,8 @@
 
 ### Added
 
+- Preview, copy and save draft or message attachments. Long text opens in pages.
+
 - Extract DOCX paragraphs, PPTX slides and XLSX cell values locally for messages and project documents.
 
 - Attach text-based PDFs to messages and projects with local, page-numbered text extraction.

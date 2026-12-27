@@ -44,6 +44,7 @@ type app struct {
 	settings        *ui.Signal[bool]
 	configPage      *ui.Signal[string]
 	edit            *ui.Signal[*textEdit]
+	preview         *ui.Signal[*workspace.Attachment]
 	modelChoice     *ui.Signal[*modelSelection]
 	chatOptions     *ui.Signal[*workspace.Assistant]
 	versions        *ui.Signal[*branchSelection]
@@ -237,6 +238,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.gen = generation.New(s, secrets, a.client)
 	a.chatOptions = ui.NewSignal[*workspace.Assistant](nil)
+	a.preview = ui.NewSignal[*workspace.Attachment](nil)
 	a.restored = ui.NewSignal("")
 	a.imported = ui.NewSignal("")
 	raw, err := s.Setting(ctx, "tools")

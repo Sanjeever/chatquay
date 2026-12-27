@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Click an attachment name or image to preview, copy or save it. For PDF and Office documents, the preview shows the extracted text that will be sent. **Save as** writes that text to a .txt file.
+
 DOCX, PPTX and XLSX attachments are converted to plain text locally. Slides and worksheets follow their numbered file parts. Spreadsheet entries include cell references and stored values. Formulas are never evaluated. Check the source for sensitive content, including hidden sheets, before sharing. Legacy binary Office documents require conversion first.
 
 Attach a text-based PDF in the composer or add it to a project. ChatQuay extracts text locally with page numbers. Sending a message shares the extracted text with the selected model. Scanned pages need OCR before import. PDF limits are 16 MiB, 1,000 pages and 15 seconds of processing per file.
