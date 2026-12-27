@@ -584,6 +584,7 @@ func mcpAccount(server tools.Server) string {
 func (a *app) generationTools(current *conversation, chat workspace.Chat, destination workspace.Provider) generation.ToolFactory {
 	cfg := a.toolConfig.Peek()
 	directory := current.directory.Peek()
+	program := current.program.Peek()
 	var sources []string
 	if chat.Tools {
 		sources = selectedToolSources(cfg, chat.Assistant.Tools)
@@ -641,6 +642,12 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 			if err := session.EnableAgent(directory, approve); err != nil {
 				session.Close()
 				return nil, err
+			}
+			if program != "" {
+				if err := session.EnableProgram(program); err != nil {
+					session.Close()
+					return nil, err
+				}
 			}
 		}
 		return session, nil

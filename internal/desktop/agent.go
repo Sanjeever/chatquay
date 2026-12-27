@@ -35,6 +35,25 @@ func (a *app) chooseWorkingFolder(current *conversation, compact bool) {
 			if len(paths) == 1 && a.active.Peek() == current && !current.busy.Peek() {
 				current.paused.Set(true)
 				current.directory.Set(paths[0])
+				current.program.Set("")
+			}
+		})
+	})
+}
+
+func (a *app) chooseProgram(current *conversation, compact bool) {
+	parent, post := a.window(compact), a.mainContext.Post
+	title := a.words("Choose an executable for approved runs", "选择审批后可运行的程序")
+	a.workers.Go(func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title})
+		post(func() {
+			if err != nil {
+				current.notice.Set(a.words("Could not select a program", "无法选择程序"))
+				return
+			}
+			if len(paths) == 1 && a.active.Peek() == current && !current.busy.Peek() && current.directory.Peek() != "" {
+				current.paused.Set(true)
+				current.program.Set(paths[0])
 			}
 		})
 	})
@@ -74,10 +93,22 @@ func (a *app) agentBar(current *conversation) {
 		ui.Row().Style(contentWidth, s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Icon(folderIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted))
 			ui.Text(func() string { return "Agent · " + filepath.Base(current.directory.Get()) }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(current.directory)
-			ui.Text(a.words("Ask every time", "每次询问")).Style(s.FontSize(12), s.TextColor(muted))
+			ui.Button(func() string {
+				if path := current.program.Get(); path != "" {
+					return filepath.Base(path)
+				}
+				return a.words("Choose program…", "选择程序…")
+			}).Style(quiet, s.MaxWidth(150), s.SingleLine(true)).Disabled(current.busy).OnClick(func() {
+				if current.program.Peek() != "" {
+					current.program.Set("")
+					return
+				}
+				a.chooseProgram(current, c != a.mainContext)
+			}).Tooltip(a.words("Choose or remove the program. Every run needs approval.", "选择或移除程序。每次运行都需要审批。"))
 			iconButton(a.words("Turn off Agent", "关闭 Agent"), closeIcon).Disabled(current.busy).OnClick(func() {
 				current.paused.Set(true)
 				current.directory.Set("")
+				current.program.Set("")
 			})
 		})
 	})
@@ -97,6 +128,13 @@ func (a *app) agentBar(current *conversation) {
 				title = a.words("Fetch this page and share its text?", "读取网页并发送正文？")
 				allow = a.words("Fetch once", "允许本次读取")
 			}
+			if op.Name == "workspace_run" {
+				title = a.words("Run this program?", "运行此程序？")
+				allow = a.words("Run once", "运行一次")
+			}
+			if op.Name == "workspace_output" {
+				title = a.words("Send this program output?", "发送程序输出？")
+			}
 			if op.Name == "workspace_write" {
 				title = a.words("Create this file?", "创建此文件？")
 				if op.Replace {
@@ -106,6 +144,10 @@ func (a *app) agentBar(current *conversation) {
 			}
 			panel.Label(title).Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(10))
 			ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(17))
+			if op.Name == "workspace_run" {
+				ui.Text(a.words("This program runs with your account permissions. It can access the network and files outside the folder. Check each argument below.",
+					"程序以你的账户权限运行，可访问网络和工作目录以外的文件。请逐项核对下方参数。")).Style(s.Width(s.Fill), s.TextColor(danger))
+			}
 			if op.Directory != "" {
 				ui.Text(filepath.Join(op.Directory, op.Path)).Style(s.Width(s.Fill), s.TextColor(muted))
 			}

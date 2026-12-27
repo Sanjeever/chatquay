@@ -53,6 +53,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Agent command execution is off until you choose a specific executable from the working folder bar. Review the executable and each argument before approving a run. Programs run with your account permissions and can access files outside the chosen directory and the network. Each run has a 30-second deadline and 32 KiB output limit. Sharing command output needs a second approval. Select the program name to remove it. Completed text writes can be previewed from the tool details.
+
 Choose **Conversation tools → Attach web page** to fetch a direct HTTP(S) page and review its text before sending. The attachment includes the URL. When web search is enabled, the model can also request a public page. Each request requires approval. The reader skips scripts, embedded resources and redirects.
 
 **Settings → Usage** totals provider-reported tokens in retained chat replies, counting shared messages once. Filter by model or provider. Compact the workspace to reclaim free database pages after deletion. **Copy diagnostics** copies platform, runtime and database versions and storage sizes to the clipboard.

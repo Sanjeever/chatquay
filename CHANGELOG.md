@@ -6,6 +6,8 @@
 
 ### Added
 
+- Allow one chosen Agent executable, review each invocation and its output separately, and inspect written files in tool details.
+
 - Inspect, copy and save code blocks in a separate artifact viewer with native Markdown, Mermaid and HTML text previews.
 
 - Adjust reading size and choose how to display Markdown, code, diagrams, line breaks and math.

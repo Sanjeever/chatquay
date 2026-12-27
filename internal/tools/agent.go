@@ -35,8 +35,10 @@ type Operation struct {
 type Approval func(context.Context, Operation) error
 
 type agentSession struct {
-	root    *os.Root
-	approve Approval
+	root       *os.Root
+	approve    Approval
+	program    string
+	executable os.FileInfo
 }
 
 var agentTools = []provider.Tool{
@@ -66,6 +68,9 @@ var errInvalidPath = errors.New("invalid workspace path")
 func (a *agentSession) call(ctx context.Context, call workspace.ToolCall) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
+	}
+	if call.Name == "workspace_run" && a.program != "" {
+		return a.run(ctx, call.Arguments)
 	}
 	var args struct {
 		// Path is a path relative to the chosen folder.

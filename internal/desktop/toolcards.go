@@ -86,6 +86,12 @@ func (a *app) toolCard(c *ui.Context, row *messageRow, id string) {
 						})
 						a.toolSources(c, item.Output)
 					}
+					if item.Status == workspace.ToolComplete && item.Name == "workspace_write" {
+						var output struct{ Path, Text string }
+						if json.Unmarshal([]byte(item.Arguments), &output) == nil && output.Path != "" {
+							a.fileButton(workspace.Attachment{Name: output.Path, MIME: "text/plain", Data: []byte(output.Text)})
+						}
+					}
 				})
 			})
 		})
