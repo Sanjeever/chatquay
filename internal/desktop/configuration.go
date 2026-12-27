@@ -425,6 +425,11 @@ func selectedToolSources(cfg tools.Config, selected []string) []string {
 }
 
 func (a *app) dataPage() {
+	settingsRow(a.words("Conversation text", "对话正文"), func() {
+		ui.Button(a.words("Import JSON…", "导入 JSON…")).OnClick(a.importTranscript)
+	})
+	ui.Text(a.words("ChatQuay or Chatbox session JSON. Each topic opens as a new chat with user and assistant text.",
+		"支持 ChatQuay 或 Chatbox 会话 JSON。每个话题新建一条对话，导入用户和助手正文。")).Style(s.TextColor(muted), s.Width(s.Fill))
 	settingsRow(a.words("Workspace backup", "工作区备份"), func() {
 		ui.Button(a.words("Save backup…", "保存备份…")).OnClick(func() {
 			a.saveFile(a.main, a.words("Save backup", "保存备份"), "chatquay-backup.sqlite", "sqlite", a.notice, a.store.Backup)

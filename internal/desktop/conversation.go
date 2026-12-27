@@ -152,7 +152,10 @@ func (a *app) newChat(project string, assistant workspace.Assistant) {
 
 func (a *app) upsertChat(chat workspace.Chat) {
 	chats := slices.DeleteFunc(slices.Clone(a.chats.Peek()), func(c workspace.Chat) bool { return c.ID == chat.ID })
-	chats = append(chats, chat)
+	a.sortChats(append(chats, chat))
+}
+
+func (a *app) sortChats(chats []workspace.Chat) {
 	slices.SortStableFunc(chats, func(x, y workspace.Chat) int {
 		if x.Pinned != y.Pinned {
 			if x.Pinned {

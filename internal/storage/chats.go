@@ -48,27 +48,65 @@ func (s *Store) Chats(ctx context.Context) ([]workspace.Chat, error) {
 }
 
 func (s *Store) CreateChat(ctx context.Context, c workspace.Chat) (workspace.Chat, error) {
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		return insertChat(ctx, tx, &c)
+	})
+	return c, err
+}
+
+func insertChat(ctx context.Context, tx *sql.Tx, c *workspace.Chat) error {
 	c.ID, c.Updated = rand.Text(), time.Now()
 	model, err := encode(c.Model)
 	if err != nil {
-		return c, err
+		return err
 	}
 	assistant, err := encode(c.Assistant)
 	if err != nil {
-		return c, err
-	}
-	err = s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chats(id,title,project_id,model,assistant,pinned,tools,updated)
-			VALUES(?,?,nullif(?,''),?,?,?,?,?)`, c.ID, c.Title, c.ProjectID, model, assistant, c.Pinned, c.Tools, c.Updated.UnixMilli()); err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, "INSERT INTO branches(chat_id) VALUES (?) RETURNING id", c.ID).Scan(&c.BranchID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "UPDATE chats SET branch_id=? WHERE id=?", c.BranchID, c.ID)
 		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chats(id,title,project_id,model,assistant,pinned,tools,updated)
+			VALUES(?,?,nullif(?,''),?,?,?,?,?)`, c.ID, c.Title, c.ProjectID, model, assistant, c.Pinned, c.Tools, c.Updated.UnixMilli()); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, "INSERT INTO branches(chat_id) VALUES (?) RETURNING id", c.ID).Scan(&c.BranchID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE chats SET branch_id=? WHERE id=?", c.BranchID, c.ID)
+	return err
+}
+
+type Transcript struct {
+	// Title is the display name for this imported topic.
+	Title string
+	// Messages contains the selected path in chronological order.
+	Messages []workspace.Message
+}
+
+func (s *Store) ImportTranscripts(ctx context.Context, topics []Transcript) ([]workspace.Chat, error) {
+	chats := make([]workspace.Chat, len(topics))
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		for i, topic := range topics {
+			chat := &chats[i]
+			chat.Title = topic.Title
+			if err := insertChat(ctx, tx, chat); err != nil {
+				return err
+			}
+			for j, source := range topic.Messages {
+				if source.Role != workspace.User && source.Role != workspace.AssistantRole {
+					return errors.New("invalid transcript role")
+				}
+				m := workspace.Message{Role: source.Role, Text: source.Text, Status: workspace.Complete, Position: int64(j + 1)}
+				if err := insertMessage(ctx, tx, chat.BranchID, &m); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
-	return c, err
+	if err != nil {
+		return nil, err
+	}
+	return chats, nil
 }
 
 func (s *Store) UpdateChat(ctx context.Context, c workspace.Chat) error {

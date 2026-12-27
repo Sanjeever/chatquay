@@ -15,6 +15,7 @@ import (
 	"github.com/Sanjeever/chatquay/internal/provider"
 	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/tools"
+	"github.com/Sanjeever/chatquay/internal/transcript"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
 )
@@ -216,6 +217,37 @@ func (a *app) mergeTools(imported json.RawMessage) (string, map[string]string, e
 		return "", nil, err
 	}
 	return string(data), remap, nil
+}
+
+func (a *app) importTranscript() {
+	post, parent := a.mainContext.Post, a.main
+	title := a.words("Import conversation text", "导入对话正文")
+	a.notice.Set("")
+	a.imported.Set("")
+	a.workers.Go(func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title,
+			Filters: []mygo.FileFilter{{Name: "JSON", Extensions: []string{"json"}}}})
+		if err == nil && len(paths) == 0 {
+			return
+		}
+		var chats []workspace.Chat
+		if err == nil {
+			chats, err = transcript.Import(a.ctx, a.store, paths[0])
+		}
+		post(func() {
+			switch {
+			case errors.Is(err, transcript.ErrFormat):
+				a.notice.Set(a.words("Choose a ChatQuay or Chatbox session JSON file with message text.", "请选择包含消息正文的 ChatQuay 或 Chatbox 会话 JSON。"))
+			case errors.Is(err, transcript.ErrSize):
+				a.notice.Set(a.words("Import up to 32 MiB, 256 topics and 50,000 messages.", "每次最多导入 32 MiB、256 个话题、50,000 条消息。"))
+			case err != nil:
+				a.notice.Set(a.words("Could not import conversations", "无法导入对话"))
+			default:
+				a.sortChats(slices.Concat(a.chats.Peek(), chats))
+				a.selectChat(chats[0], workspace.Anchor{})
+			}
+		})
+	})
 }
 
 func (a *app) importConfigDialog() {
