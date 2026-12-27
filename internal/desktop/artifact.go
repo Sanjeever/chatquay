@@ -21,8 +21,19 @@ type artifact struct {
 	Line int
 }
 
-func (a *app) codeActions(b *markdown.CodeBlockView) {
+func (a *app) codeActions(b *markdown.CodeBlockView, folded *ui.Signal[bool]) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(3, 6, 3, 12), s.Gap(4)).Children(func() {
+		if folded != nil {
+			label := func() string {
+				if folded.Get() {
+					return a.words("Expand code", "展开代码")
+				}
+				return a.words("Collapse code", "折叠代码")
+			}
+			ui.ButtonBase().Label(label).Tooltip(label).Style(quiet, s.Width(26), s.Height(26), s.MinHeight(26)).OnClick(func() { folded.Set(!folded.Peek()) }).Children(func() {
+				ui.Icon(chevronIcon).Style(s.Width(15), s.Height(15), s.When(folded, s.Rotate(-90)))
+			})
+		}
 		ui.Text(b.Language).Style(s.Font("Geist Mono"), s.FontSize(12), s.TextColor(muted), s.Grow(1), s.SingleLine(true))
 		ui.Button(a.words("Open artifact", "打开产物")).Style(quiet, s.FontSize(12)).Disabled(b.Open).OnClick(func() {
 			a.artifact.Set(&artifact{Language: b.Language, Source: b.Code(), Line: b.SourceLine()})
@@ -32,9 +43,10 @@ func (a *app) codeActions(b *markdown.CodeBlockView) {
 }
 
 func (a *app) codeBlock(b *markdown.CodeBlockView) {
+	folded := ui.NewSignal(false)
 	ui.Column().Style(s.Width(s.Fill), s.Background(surface), s.BorderWidth(1), s.BorderColor(line), s.Radius(6), s.Overflow(s.Clip)).Children(func() {
-		a.codeActions(b)
-		b.Body()
+		a.codeActions(b, folded)
+		b.Body().Hidden(folded)
 	})
 }
 

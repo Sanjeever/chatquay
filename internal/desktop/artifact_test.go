@@ -24,6 +24,11 @@ func TestArtifactHTML(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	click("Collapse code")
+	if _, ok := tt.Find("Expand code"); !ok {
+		t.Fatal("code not collapsed")
+	}
+	click("Expand code")
 	click("Open artifact")
 	if strings.TrimSpace(a.artifact.Peek().Source) != source {
 		t.Fatal("source lost")

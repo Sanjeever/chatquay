@@ -17,7 +17,7 @@
 - Index document libraries, search them locally and share cited excerpts per project, assistant or chat. Optional OpenAI-compatible and Ollama embeddings support incremental updates and hybrid ranking.
 - Use Streamable HTTP MCP servers with optional bearer tokens alongside stdio. Review individual calls, inspect available tools and continue without tools after a failure.
 - Enable reusable Markdown skills and grant Agent access to a chosen folder. Review file operations, executable arguments and command output separately.
-- Generate and edit images, restore image prompts, browse the local gallery by date and reuse references. Inspect code artifacts in native previews.
+- Generate and edit images, restore image prompts, browse the local gallery by date and reuse references. Collapse code blocks or inspect them in native artifact previews.
 - Record app shortcuts, configure reading and rendering preferences, start with an empty chat, activate an existing workspace and use native menus, the tray and optional reply notifications.
 - Import ChatQuay and Chatbox session text. Export Markdown, text, offline HTML, JSON or all conversation paths in one JSON file. Exports can be canceled.
 - Inspect model usage, reclaim unused database space and copy diagnostics without conversation content.

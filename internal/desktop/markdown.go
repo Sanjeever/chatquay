@@ -85,7 +85,7 @@ func (a *app) richMarkdown(c *ui.Context, text func() string, done func() bool, 
 							source, dark := block.Code(), c.Theme().Dark
 							renderSVG(c, func() (*ui.SVG, error) { return rich.Diagram(source, dark) },
 								func() { ui.Text(source).Style(s.Font("Geist Mono"), s.TextColor(muted)) }, false)
-							a.codeActions(block)
+							a.codeActions(block, nil)
 						})
 					})
 				},
