@@ -422,6 +422,14 @@ func (a *app) composerTools(current *conversation, compact bool) {
 	ui.PopoverBase(trigger, open, func(panel ui.Element) {
 		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(242))
 		navButton(a.words("Attach web page…", "添加网页正文…"), clipIcon, "").Disabled(current.preparing).OnClick(func() { open.Set(false); page.Set(true) })
+		navButton(a.words("Translate or proofread…", "翻译或校对…"), editIcon, "").Disabled(func() bool { return current.draft.Get() == "" || current.preparing.Get() }).OnClick(func() {
+			open.Set(false)
+			input := a.mainInput
+			if compact {
+				input = a.panelInput
+			}
+			a.textTask.Set(&textTask{current: current, input: input, source: current.draft.Peek(), replace: true})
+		})
 		navButton(a.words("Agent working folder…", "Agent 工作目录…"), folderIcon, "").Disabled(current.busy).OnClick(func() {
 			open.Set(false)
 			a.chooseWorkingFolder(current, compact)

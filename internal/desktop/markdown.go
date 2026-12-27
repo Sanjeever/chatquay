@@ -55,6 +55,11 @@ func (a *app) richMarkdown(c *ui.Context, text func() string, done func() bool, 
 				TableHeader: canvas, TableBorder: line, TableCellPadding: [2]float32{0.75, 0.5},
 			},
 			Extensions: parser.Default | parser.ExtDollarMath,
+			Menu: func(menu *ui.Menu, selection string) {
+				if selection != "" && a.active.Peek() != nil {
+					a.textMenu(menu, a.active.Peek(), selection)
+				}
+			},
 			OnLink: func(raw string) bool {
 				dest, err := url.Parse(raw)
 				if err == nil && dest.Hostname() != "" && (dest.Scheme == "https" || dest.Scheme == "http") && ui.SafeToOpen(raw) {

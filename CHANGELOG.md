@@ -6,6 +6,8 @@
 
 ### Added
 
+- Translate or proofread a draft, message or selected Markdown. Review and edit results before applying them.
+
 - Export all topics and branches to one JSON file or cancel an export from the composer.
 
 - Paste text over 16 KiB as an attachment by default, or keep it inline in Preferences. Tab expands trailing slash commands without replacing prior draft text.

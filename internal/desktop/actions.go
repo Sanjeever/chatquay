@@ -132,16 +132,28 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 
 func (a *app) messageMenu(menu *ui.Menu, current *conversation, row *messageRow, user bool) {
 	message := row.message.Peek()
+	a.textMenu(menu, current, message.Text)
+	if current.busy.Peek() {
+		menu.Item(a.words("Copy", "复制")).OnClick(func() { ui.Current().WriteClipboard(message.Text) })
+		return
+	}
+	a.messageOperations(menu, current, message, user)
+}
+
+func (a *app) textMenu(menu *ui.Menu, current *conversation, value string) {
 	input := a.mainInput
 	if ui.Current() != a.mainContext {
 		input = a.panelInput
 	}
-	if message.Text != "" && input != nil {
+	if value != "" && input != nil {
+		menu.Item(a.words("Translate or proofread…", "翻译或校对…")).OnClick(func() {
+			a.textTask.Set(&textTask{current: current, source: value, input: input})
+		})
 		menu.Item(a.words("Quote in draft", "引用到草稿")).Disabled(current.preparing.Peek()).OnClick(func() {
 			if !input.Valid() || current != a.active.Peek() || current.preparing.Peek() {
 				return
 			}
-			text := strings.ReplaceAll(strings.ReplaceAll(message.Text, "\r\n", "\n"), "\r", "\n")
+			text := strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
 			quote := "> " + strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n> ") + "\n\n"
 			draft := current.draft.Peek()
 			if draft != "" && !strings.HasSuffix(draft, "\n") {
@@ -152,10 +164,9 @@ func (a *app) messageMenu(menu *ui.Menu, current *conversation, row *messageRow,
 			input.Focus()
 		})
 	}
-	if current.busy.Peek() {
-		menu.Item(a.words("Copy", "复制")).OnClick(func() { ui.Current().WriteClipboard(message.Text) })
-		return
-	}
+}
+
+func (a *app) messageOperations(menu *ui.Menu, current *conversation, message workspace.Message, user bool) {
 	chat := current.chat.Peek()
 	if user {
 		menu.Item(a.words("Edit and resend…", "编辑并重发…")).OnClick(func() {
@@ -267,6 +278,7 @@ func (a *app) textDialog(title, initial string, save func(string)) {
 func (a *app) actionDialogs() {
 	ui.DialogFor(a.preview, a.filePreview)
 	ui.DialogFor(a.artifact, a.artifactDialog)
+	ui.DialogFor(a.textTask, a.writingDialog)
 	a.assistantEditor(a.chatOptions, true)
 	ui.DialogFor(a.edit, func(edit *textEdit, panel ui.Element) {
 		panel.Label(edit.title).Style(s.Width(490), s.MaxWidth(s.Percent(94)), s.Gap(8))
