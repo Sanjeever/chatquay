@@ -25,7 +25,7 @@ pnpm build -- --platform windows/amd64
 
 Additional MyGo flags go after `--`, such as `pnpm build -- -skip-dmg`.
 
-MyGo can cross-build the Windows executable and installer on macOS when `makensis` is on PATH. The output is under `dist/mygo`. CI builds and checks platform artifacts without publishing them.
+The Windows target uses `mygo_nowebview` on every build host. Run `pnpm build -- --platform windows/amd64 -skip-installer` to check the executable alone. Building an installer on macOS requires `makensis` on PATH. The output is under `dist/mygo`.
 
 ## Run the packaged binary
 

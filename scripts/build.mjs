@@ -23,8 +23,8 @@ if (!platform) {
   else platform = `${process.platform}/${process.arch}`;
 }
 
-const flags = isMac ? ['-skip-notarize'] : [];
+const flags = isMac && platform.startsWith('darwin/') ? ['-skip-notarize'] : [];
 
 mygo(['build', '-platform', platform, ...flags, ...args], {
-  env: goEnv({ CGO_ENABLED: '0' }),
+  env: goEnv({ CGO_ENABLED: '0' }, platform.startsWith('windows/')),
 });

@@ -25,7 +25,7 @@ pnpm build -- --platform windows/amd64
 
 其他 MyGo 参数放在 `--` 之后，例如 `pnpm build -- -skip-dmg`。
 
-在 macOS 上，将 `makensis` 加到 PATH 后也可交叉生成 Windows 程序及安装包。产物位于 `dist/mygo`。CI 构建并检查各目标平台产物。
+各构建主机面向 Windows 打包时都会启用 `mygo_nowebview`。用 `pnpm build -- --platform windows/amd64 -skip-installer` 验证可执行文件。在 macOS 上交叉生成 Windows 安装包需要 PATH 中有 `makensis`。产物位于 `dist/mygo`。
 
 ## 暂存程序验证
 

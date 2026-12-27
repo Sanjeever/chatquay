@@ -16,9 +16,9 @@ function addWebViewTag(flags) {
   return flags.replace(existing[0], existing[0].startsWith(' ') ? ` ${updated}` : updated);
 }
 
-export function goEnv(extra = {}) {
+export function goEnv(extra = {}, windows = isWindows) {
   const env = { ...process.env, ...extra };
-  if (isWindows) env.GOFLAGS = addWebViewTag(env.GOFLAGS);
+  if (windows) env.GOFLAGS = addWebViewTag(env.GOFLAGS);
   return env;
 }
 
