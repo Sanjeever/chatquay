@@ -60,6 +60,12 @@ func (s *Store) ReadTranscript(ctx context.Context, branch int64, all bool, emit
 }
 
 type messageDetail struct {
+	// Created is the submission time in Unix milliseconds.
+	Created int64 `json:"created_ms,omitempty"`
+	// FirstOutput records latency to the first response fragment.
+	FirstOutput time.Duration `json:"first_output_ns,omitempty"`
+	// Elapsed is the total duration across model and tool calls.
+	Elapsed time.Duration `json:"elapsed_ns,omitempty"`
 	// AvailableTools lists discovered tool names, without schemas or configuration.
 	AvailableTools []string `json:"available_tools,omitempty"`
 	// Sources retains the local citations shown under a reply.
@@ -73,6 +79,7 @@ type messageDetail struct {
 
 func detailFor(m workspace.Message) (string, error) {
 	return encode(messageDetail{
+		Created: m.Created, FirstOutput: m.FirstOutput, Elapsed: m.Elapsed,
 		AvailableTools: m.AvailableTools,
 		Sources:        m.Sources,
 		Reasoning:      m.Reasoning, Provider: m.Provider, Model: m.Model, Effort: m.Effort,
@@ -93,6 +100,7 @@ func scanMessage(row scanner) (workspace.Message, error) {
 	m.Reasoning, m.Provider, m.Model, m.Effort = detail.Reasoning, detail.Provider, detail.Model, detail.Effort
 	m.Assistant, m.ToolsEnabled, m.Usage, m.ToolCalls = detail.Assistant, detail.ToolsEnabled, detail.Usage, detail.ToolCalls
 	m.Sources = detail.Sources
+	m.Created, m.FirstOutput, m.Elapsed = detail.Created, detail.FirstOutput, detail.Elapsed
 	m.AvailableTools = detail.AvailableTools
 	return m, nil
 }
@@ -272,7 +280,9 @@ func (s *Store) beginTurn(ctx context.Context, chat workspace.Chat, cutoff *int6
 		if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(position),0) FROM branch_messages WHERE branch_id=?", branch).Scan(&position); err != nil {
 			return err
 		}
+		reply.Created = time.Now().UnixMilli()
 		if prompt != nil {
+			prompt.Created = reply.Created
 			position++
 			prompt.Position, prompt.Role, prompt.Status = position, workspace.User, workspace.Complete
 			if err := insertMessage(ctx, tx, branch, prompt); err != nil {

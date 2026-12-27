@@ -6,6 +6,8 @@
 
 ### Added
 
+- Show message times and token totals in the transcript. Reply details include time to first output and total generation time.
+
 - Search indexed documents locally and preview a section without contacting a model. Hybrid search ranks sections found by both methods higher.
 
 - Review individual MCP calls and finish a reply without tools after a failure, skipping remaining calls.

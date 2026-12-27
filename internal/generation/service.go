@@ -130,6 +130,7 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 		return err
 	}
 	receive(Update{Branch: branch, Prompt: request.Prompt, Reply: reply})
+	started := time.Now()
 	events := make(chan event, 32)
 	result := make(chan streamResult, 1)
 	go func() {
@@ -166,6 +167,9 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 				emit()
 			}
 			if next.delta.Text != "" || next.delta.Reasoning != "" {
+				if reply.FirstOutput == 0 {
+					reply.FirstOutput = time.Since(started)
+				}
 				text.WriteString(next.delta.Text)
 				reasoning.WriteString(next.delta.Reasoning)
 				dirty = true
@@ -188,6 +192,7 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 		}
 	}
 	final := <-result
+	reply.Elapsed = time.Since(started)
 	reply.Usage, reply.ToolCalls = final.usage, final.calls
 	reply.Sources = final.sources
 	reply.AvailableTools = final.available

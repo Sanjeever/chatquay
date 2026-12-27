@@ -163,6 +163,12 @@ type ToolCall struct {
 }
 
 type Message struct {
+	// Created is the local submission time in Unix milliseconds, absent for imported text.
+	Created int64
+	// FirstOutput records time to the first text or reasoning delta.
+	FirstOutput time.Duration
+	// Elapsed records end-to-end generation time including tool rounds.
+	Elapsed time.Duration
 	// Sources preserves excerpts used for this reply, independent of later indexing.
 	Sources         []Source
 	ID              int64

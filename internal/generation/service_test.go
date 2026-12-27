@@ -155,6 +155,9 @@ func TestToolCallProgress(t *testing.T) {
 	if reply.Usage.Input != 15 || reply.Usage.Context != 12 {
 		t.Fatalf("usage = %+v", reply.Usage)
 	}
+	if reply.Created <= 0 || reply.FirstOutput <= 0 || reply.Elapsed < reply.FirstOutput {
+		t.Fatal("invalid generation timings", reply.Created, reply.FirstOutput, reply.Elapsed)
+	}
 }
 
 func TestIndependentTurnsAndPartialReply(t *testing.T) {

@@ -183,6 +183,9 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 							})
 						})
 						a.messageAttachments(row)
+						ui.Show(func() bool { return a.reading.Get().Timestamps && row.message.Get().Created != 0 }, func() {
+							ui.Text(func() string { return time.UnixMilli(row.message.Get().Created).Format("15:04") }).Style(s.FontSize(12), s.TextColor(muted), s.AlignSelf(s.End))
+						})
 					})
 				})
 			} else {
@@ -261,6 +264,14 @@ func (a *app) messageActions(c *ui.Context, current *conversation, row *messageR
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(2), s.Justify(s.Start), s.Align(s.Center),
 		s.When(user, s.Width(s.Auto), s.NoShrink(true), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))).Children(func() {
+		if !user {
+			ui.Show(func() bool { return a.reading.Get().Timestamps && row.message.Get().Created != 0 }, func() {
+				ui.Text(func() string { return time.UnixMilli(row.message.Get().Created).Format("15:04") }).Style(s.FontSize(12), s.TextColor(muted), s.Padding(0, 6))
+			})
+			ui.Show(func() bool { return a.reading.Get().Tokens && row.message.Get().Usage.Total > 0 }, func() {
+				ui.Text(func() string { return fmt.Sprintf(a.words("%d tokens", "%d 个令牌"), row.message.Get().Usage.Total) }).Style(s.FontSize(12), s.TextColor(muted), s.Padding(0, 6))
+			})
+		}
 		buttonSize := s.Of(s.Width(32), s.Height(32), s.MinHeight(32))
 		label := func() string {
 			if copied.Get() {

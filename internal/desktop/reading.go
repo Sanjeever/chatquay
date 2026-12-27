@@ -8,6 +8,10 @@ import (
 )
 
 type readingOptions struct {
+	// Timestamps shows local send times in the transcript.
+	Timestamps bool `json:"timestamps,omitempty"`
+	// Tokens shows reported token totals below replies.
+	Tokens bool `json:"tokens,omitempty"`
 	// Size sets the chat text and composer size in device-independent pixels.
 	Size int `json:"size"`
 	// Plain shows the unformatted text of assistant messages.
@@ -67,6 +71,8 @@ func (a *app) readingPage() {
 		})
 	}
 	opts := a.reading.Peek()
+	toggle(a.words("Show message times", "显示消息时间"), opts.Timestamps, func(o *readingOptions, on bool) { o.Timestamps = on })
+	toggle(a.words("Show token totals", "显示令牌用量"), opts.Tokens, func(o *readingOptions, on bool) { o.Tokens = on })
 	toggle(a.words("Render Markdown", "渲染 Markdown"), !opts.Plain, func(o *readingOptions, on bool) { o.Plain = !on })
 	toggle(a.words("Render math", "渲染数学公式"), !opts.NoMath, func(o *readingOptions, on bool) { o.NoMath = !on })
 	toggle(a.words("Render Mermaid", "渲染 Mermaid 图表"), !opts.NoDiagrams, func(o *readingOptions, on bool) { o.NoDiagrams = !on })

@@ -3,6 +3,7 @@ package desktop
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Sanjeever/chatquay/internal/generation"
 	"github.com/Sanjeever/chatquay/internal/workspace"
@@ -51,7 +52,7 @@ func (a *app) conversationDetails(current *conversation, reply *ui.Signal[*messa
 						if row == nil {
 							return ""
 						}
-						message := row.message.Peek()
+						message := row.message.Get()
 						used := message.Usage.Context
 						if used == 0 {
 							used = message.Usage.Input + message.Usage.Output
@@ -98,6 +99,15 @@ func (a *app) replyDetails(row *messageRow) {
 		detailLine(a.words("Provider", "服务商"), func() string { return row.message.Get().Provider })
 	})
 	detailLine(a.words("Status", "状态"), func() string { return a.replyStatus(row.message.Get().Status) })
+	ui.Show(func() bool { return row.message.Get().Created != 0 }, func() {
+		detailLine(a.words("Started", "开始时间"), func() string { return time.UnixMilli(row.message.Get().Created).Format("2006-01-02 15:04:05") })
+	})
+	ui.Show(func() bool { return row.message.Get().FirstOutput > 0 }, func() {
+		detailLine(a.words("First output", "首次输出"), func() string { return row.message.Get().FirstOutput.Round(time.Millisecond).String() })
+	})
+	ui.Show(func() bool { return row.message.Get().Elapsed > 0 }, func() {
+		detailLine(a.words("Elapsed", "耗时"), func() string { return row.message.Get().Elapsed.Round(time.Millisecond).String() })
+	})
 	ui.Show(func() bool { return len(row.message.Get().AvailableTools) > 0 }, func() {
 		ui.Collapsible(a.words("Available tools", "可用工具"), ui.NewSignal(false), func() {
 			ui.Text(func() string { return strings.Join(row.message.Get().AvailableTools, "\n") }).Style(s.FontSize(12), s.Font("Geist Mono"), s.Width(s.Fill))
