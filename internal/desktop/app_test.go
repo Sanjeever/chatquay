@@ -102,6 +102,33 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 	}
 }
 
+func TestNarrowComposerKeepsActionsVisible(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		a, err := loadNativeTestApp(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.language.Set(language)
+		c := a.active.Peek()
+		chat := c.chat.Peek()
+		chat.Model.ID = "very-long-provider-model-name-with-a-large-context-window"
+		c.chat.Set(chat)
+		c.rows.Set([]*messageRow{newRow(workspace.Message{ID: 2, Position: 2, Role: workspace.AssistantRole, Text: "Test", Status: workspace.Generating})})
+		c.directory.Set(t.TempDir())
+		c.busy.Set(true)
+		c.pending.Set([]workspace.Pending{{ID: 1, BranchID: chat.BranchID, Text: "next"}})
+		c.draft.Set(strings.Repeat("Draft text 你好\n", 24))
+		tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(true) }, 420, 320)
+		model, found := tt.Find(chat.Model.ID)
+		queue, q := tt.Find(a.words("Queue message", "加入队列"))
+		stop, ok := tt.Find(a.words("Stop generating", "停止生成"))
+		if !found || !q || !ok || stop.Y+stop.H > 320 || stop.X+stop.W > 420 || model.X+model.W > queue.X || queue.X+queue.W > stop.X {
+			t.Fatal(language, model, queue, stop)
+		}
+		tt.Close()
+	}
+}
+
 func TestComposerModelPicker(t *testing.T) {
 	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "test.sqlite"), true)
 	if err != nil {

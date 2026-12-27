@@ -90,13 +90,13 @@ func (a *app) composerModel(current *conversation) {
 		}
 	}
 	disabled := func() bool { return current.preparing.Get() || current.savingModel.Get() > 0 }
-	trigger := ui.ButtonBase().Label(label).Tooltip(a.words("Choose model", "选择模型")).
-		Style(quiet, s.MaxWidth(200), s.MinWidth(0), s.Padding(0, 8), s.Gap(6), s.NoShrink(false),
+	trigger := ui.ButtonBase().Label(label).Tooltip(label).
+		Style(quiet, s.MaxWidth(200), s.MinWidth(64), s.Padding(0, 8), s.Gap(6), s.Shrink(1), s.Overflow(s.Clip),
 			s.When(open, s.Background(hover))).
 		Disabled(disabled).OnClick(func() { open.Set(!open.Peek()) }).
 		Children(func() {
 			ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
-			ui.Text(label).Style(s.MinWidth(0), s.NoWrap(true)).TooltipTruncated()
+			ui.Text(label).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
 			ui.Icon(chevronIcon).Style(s.Width(13), s.Height(13), s.TextColor(muted), s.NoShrink(true))
 		})
 	a.bindShortcut(keyModel, func() {

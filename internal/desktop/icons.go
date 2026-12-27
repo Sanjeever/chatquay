@@ -47,7 +47,7 @@ func lineIcon(shape string) *ui.SVG {
 }
 
 func iconButton(label string, image *ui.SVG) ui.Element {
-	return ui.ButtonBase().Label(label).Tooltip(label).Style(quiet, s.Width(34), s.Height(34), s.TextColor(muted)).
+	return ui.ButtonBase().Label(label).Tooltip(label).Style(quiet, s.Width(34), s.Height(34), s.NoShrink(true), s.TextColor(muted)).
 		Children(func() { ui.Icon(image).Style(s.Width(18), s.Height(18)) })
 }
 

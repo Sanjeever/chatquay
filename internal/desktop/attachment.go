@@ -187,8 +187,14 @@ type attachmentKey struct {
 }
 
 func (a *app) draftAttachments(current *conversation) {
+	c := ui.Current()
 	ui.Show(func() bool { return len(current.attachments.Get()) > 0 }, func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(80)).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(func() float32 {
+			if c.Size().Get().Height < 440 {
+				return 42
+			}
+			return 80
+		})).Children(func() {
 			ui.Column().Style(s.Gap(4), s.Padding(4, 8)).Children(func() {
 				ui.For(func() []attachmentItem {
 					files := current.attachments.Get()

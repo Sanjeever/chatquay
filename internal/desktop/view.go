@@ -299,9 +299,29 @@ func (a *app) composer(current *conversation, compact bool) {
 	if compact {
 		gutter, bottom = 16, 12
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, gutter, bottom), s.Gap(6)).Children(func() {
+	inputHeight := func() float32 {
+		height := c.Size().Get().Height
+		room := height - 225
+		if len(current.pending.Get()) > 0 {
+			room -= 40
+		}
+		if current.directory.Get() != "" {
+			room -= 40
+		}
+		if len(current.attachments.Get()) > 0 {
+			room -= 84
+		}
+		if current.notice.Get() != "" {
+			room -= 42
+		}
+		if current.summarizing.Get() || current.exporting.Get() || current.summaryDraft.Get() != nil {
+			room -= 40
+		}
+		return max(54, min(height*0.3, room))
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, gutter, bottom), s.Gap(6), s.NoShrink(true)).Children(func() {
 		ui.Show(func() bool { return current.notice.Get() != "" }, func() {
-			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger))
+			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger), s.SingleLine(compact)).TooltipTruncated()
 		})
 		a.queueBar(current)
 		ui.Show(current.exporting, func() {
@@ -335,7 +355,7 @@ func (a *app) composer(current *conversation, compact bool) {
 			}
 			input := ui.TextArea(current.draft).Lines(1, 8).Placeholder(a.words("Message ChatQuay", "给 ChatQuay 发消息")).
 				OnSubmit(send).ReadOnly(current.preparing)
-			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(38), s.Padding(8, 8, 4),
+			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(38), s.MaxHeight(inputHeight), s.Padding(8, 8, 4),
 				s.FontSize(a.chatSize), s.BorderWidth(0), s.Background(s.Transparent), s.Radius(8))
 			input.OnPaste(func(text string) bool {
 				if input.Composing() || current.preparing.Peek() {
@@ -368,7 +388,7 @@ func (a *app) composer(current *conversation, compact bool) {
 				a.mainInput = input
 			}
 			input.Focus()
-			ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				iconButton(a.words("Attach files", "添加附件"), clipIcon).Disabled(current.preparing).
 					OnClick(func() { a.attach(current, compact) })
 				a.composerTools(current, compact)
@@ -388,7 +408,7 @@ func (a *app) composer(current *conversation, compact bool) {
 					return a.words("Send message", "发送消息")
 				}
 				ui.ButtonBase().Label(label).Tooltip(label).
-					Style(filledButton, s.Width(34), s.Height(34),
+					Style(filledButton, s.Width(34), s.Height(34), s.NoShrink(true),
 						s.Disabled(s.Background(surface), s.TextColor(muted))).
 					Disabled(func() bool {
 						if current.busy.Get() {

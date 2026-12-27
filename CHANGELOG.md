@@ -94,6 +94,8 @@
 
 ### Fixed
 
+- Keep queue and stop controls visible in small Quick Chat windows with long drafts and model names.
+
 - Preserve unrecognized workspace files, including empty SQLite databases. The recovery window lets you select another workspace.
 
 - Discover subsequent pages of Anthropic models and show status-specific connection errors without response bodies.
