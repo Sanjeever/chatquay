@@ -6,118 +6,33 @@
 
 ### Added
 
-- Check the input budget and estimated draft size, including attachments, in conversation details.
-
-- Choose to start in an empty chat without opening existing drafts or creating duplicates on every launch.
-
-- See generating chats, queued counts and pending approvals in the sidebar.
-
-- Show message times and token totals in the transcript. Reply details include time to first output and total generation time.
-
-- Search indexed documents locally and preview a section without contacting a model. Hybrid search ranks sections found by both methods higher.
-
-- Review individual MCP calls and finish a reply without tools after a failure, skipping remaining calls.
-
-- Translate or proofread a draft, message or selected Markdown. Review and edit results before applying them.
-
-- Export all topics and branches to one JSON file or cancel an export from the composer.
-
-- Paste text over 16 KiB as an attachment by default, or keep it inline in Preferences. Tab expands trailing slash commands without replacing prior draft text.
-
-- Star models to keep them at the top of model pickers across restarts.
-
-- Link knowledge libraries to a project. Project documents now enter the chat as reference attachments.
-
-- Request non-streaming replies including tool calls and see provider cache usage in reply details.
-
-- Allow one chosen Agent executable, review each invocation and its output separately, and inspect written files in tool details.
-
-- Inspect, copy and save code blocks in a separate artifact viewer with native Markdown, Mermaid and HTML text previews.
-
-- Adjust reading size and choose how to display Markdown, code, diagrams, line breaks and math.
-
-- Navigate between questions and load later messages while reading history. Jumping back to a streaming reply shows its latest text.
-
-- Attach web page text and review model requests to read public pages.
-
-- Review token usage by model, reclaim unused space and copy privacy-preserving diagnostics.
-
-- Record or clear app shortcuts, check for conflicts and restore default bindings.
-
-- Record voice drafts locally and send audio to a selected transcription model after confirmation.
-
-- Group chats in folders, filter and organize multiple conversations, and restore archived chats from a virtualized list.
-
-- Reopen a running workspace, use native chat and tray menus, and opt into private background reply notifications.
-
-- Create reusable Markdown skills and grant access to their instructions per assistant or conversation.
-
-- Choose an Agent working folder and review individual file listings, reads and writes before they happen.
-
-- Build optional local vector indexes with OpenAI-compatible or Ollama embeddings and combine semantic and text search.
-
-- Index private document libraries locally, select them per chat or assistant and inspect the source excerpts attached to replies.
-
-- Generate and edit images with compatible providers. Restore prompt drafts, browse the gallery by date, reuse prompts and references, and copy or save originals.
-
-- Preview, copy and save draft or message attachments. Long text opens in pages.
-
-- Extract DOCX paragraphs, PPTX slides and XLSX cell values locally for messages and project documents.
-
-- Attach text-based PDFs to messages and projects with local, page-numbered text extraction.
-
-- Connect to MCP services over Streamable HTTP with optional bearer tokens, JSON and event stream responses.
-
-- Choose separate default models for new chats, titles and summaries, or turn off automatic title requests.
-
-- Save local prompts, insert them at the cursor and expand slash commands with Tab.
-
-- Start a fresh topic and revisit earlier topics and reply branches in the same conversation.
-
-- Configure history length, memory, sampling, tools and automatic summaries for individual chats or reusable assistants.
-
-- Delete individual messages or a range on the active branch while keeping shared history in other branches.
-
-- Quote a message in the active draft and undo the insertion as a single edit.
-
-- Queue, review, edit and remove follow-ups during generation. Pending messages and attachments survive restarts and resume explicitly.
-
-- Set up Azure OpenAI, local models and common compatible providers from presets.
-
-- Test a model before saving its provider. Discovery now preserves manually entered IDs.
-
-- Use Google Gemini with paginated model discovery, image input, thought summaries, signed tool calls and usage totals.
-
-- Connect to Ollama’s native chat and model list APIs, including image input, thinking, tools and token counts.
-
-- Import conversation text from ChatQuay and Chatbox session JSON files in Data settings.
-
-- Export the active conversation branch as plain text, offline HTML or JSON alongside Markdown.
+- Connect to Gemini and Ollama natively. Use presets for Azure OpenAI, LM Studio and other compatible providers. Test a model, discover models across pages, save favorites and choose streaming or buffered replies.
+- Set separate models for new chats, titles, summaries, writing, images, transcription and embeddings. Disable automatic title requests when preferred.
+- Group chats in folders, organize multiple chats at once, archive and restore conversations, and start fresh topics while retaining earlier branches.
+- Quote messages, delete a selected range, jump between questions and return to a live reply without losing your reading position.
+- Queue and edit follow-ups with attachments during generation. Review pending messages after a restart. The sidebar indicates activity and pending approvals.
+- Reuse prompt templates, expand trailing slash commands, translate or proofread selected text and transcribe voice recordings after confirmation.
+- Configure per-chat instructions, sampling, memory, history limits, summary prompts and thresholds. Inspect estimated draft size, response timing, token usage and provider cache counts.
+- Preview, copy and save attachments. Extract PDF, DOCX, PPTX and XLSX text locally and attach web page text with its URL.
+- Index document libraries, search them locally and share cited excerpts per project, assistant or chat. Optional OpenAI-compatible and Ollama embeddings support incremental updates and hybrid ranking.
+- Use Streamable HTTP MCP servers with optional bearer tokens alongside stdio. Review individual calls, inspect available tools and continue without tools after a failure.
+- Enable reusable Markdown skills and grant Agent access to a chosen folder. Review file operations, executable arguments and command output separately.
+- Generate and edit images, restore image prompts, browse the local gallery by date and reuse references. Inspect code artifacts in native previews.
+- Record app shortcuts, configure reading and rendering preferences, start with an empty chat, activate an existing workspace and use native menus, the tray and optional reply notifications.
+- Import ChatQuay and Chatbox session text. Export Markdown, text, offline HTML, JSON or all conversation paths in one JSON file. Exports can be canceled.
+- Inspect model usage, reclaim unused database space and copy diagnostics without conversation content.
 
 ### Changed
 
-- Long text conversations prepare subsequent requests faster and skip file lookups for messages without attachments.
-
-- Add the first provider directly from an empty chat. The neutral light and dark themes use tighter controls, and narrow windows give the Quick Chat shortcut its own line with a reset action.
+- The composer turns pastes over 16 KiB into text attachments by default. Preferences can restore inline insertion.
+- Project reference files now travel as user attachments within the input budget. Automatic summaries preserve the newest two exchanges.
+- Light and dark themes use neutral grays and compact controls. New users can add a provider from an empty chat.
+- Virtualized chat lists and compact history records reduce work when opening large workspaces and preparing long requests.
 
 ### Fixed
 
-- Memory saves use the submitted text. Configuration imports merge with the latest saved tools.
-
-- Keep queue and stop controls visible in small Quick Chat windows with long drafts and model names.
-
-- Preserve unrecognized workspace files, including empty SQLite databases. The recovery window lets you select another workspace.
-
-- Discover subsequent pages of Anthropic models and show status-specific connection errors without response bodies.
-
-- Authorize search and individual MCP services from the composer. Newly configured services no longer inherit blanket access. Reply details list tools offered to the model.
-
-- Summaries progress from the previous cutoff without skipping older turns. Automatic summaries keep two recent exchanges intact.
-
-- Incomplete or empty replies pause queued messages and keep any text already received.
-
-- Web search now rejects tool calls when excluded from the conversation’s permitted sources.
-
-- Changing a provider URL requires a new key or explicit removal of the old key before reuse.
-
-- Opening Preferences or restoring a draft no longer schedules unnecessary writes.
+- Unrecognized workspaces stay intact. A recovery window offers another file when startup fails.
+- Changing a provider URL requires a new key or removal of the old key. New MCP sources require separate authorization. Unauthorized search requests are rejected.
+- Empty, interrupted or truncated replies pause delivery. Summaries no longer skip older turns beyond the first page.
+- Long model names and drafts leave room for queue and stop controls in Quick Chat. Opening preferences or restoring a draft avoids unnecessary writes.
+- Configuration imports merge with the latest saved tools, and memory saves use the submitted text. HTTP errors identify the status without displaying response bodies.

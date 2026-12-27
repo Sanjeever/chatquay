@@ -1,23 +1,37 @@
 # Architecture
 
-`main.go` starts one MyGo process. Both native windows read the same conversation and draft signals. Screen position, focus and transcript scroll belong to each window. Background operations post results to the main event loop. Conversation, branch and message IDs route updates to the owning thread of conversation even when another conversation is on screen.
+[简体中文](../zh-CN/ARCHITECTURE.md) · [User guide](GUIDE.md) · [Development](DEVELOPMENT.md)
 
-## Workspace
+## Native process and windows
 
-Schema 3 stores queued prompts and files separately. Enqueuing clears the submitted draft in the same transaction. Starting a queued turn checks the active branch and queue head, then transfers its attachments and consumes the entry in the turn transaction, preserving any new draft. Automatic delivery is in-memory and starts paused after recovery.
+`main.go` starts the MyGo app or serves one PDF extraction over standard input and output. Desktop adapters and views live in `internal/desktop`. A workspace-specific MyGo launch lock forwards activation to a running instance. A file lock protects the database independently. An unsupported workspace opens a recovery window and remains on disk.
 
-`internal/storage` uses modernc.org/sqlite via `database/sql`. Workspaces use WAL, foreign keys, an application ID and a schema version. One process holds the workspace’s file lock. Prompt, attachment, draft and reply-placeholder writes commit as one turn. Versions share unchanged messages through branch relations. Active workspaces interrupted by a shutdown keep the last persisted reply.
+The main and Quick Chat windows share conversation signals, models, drafts, pending turns and generation progress. Each window owns its focus and scroll state. Workers deliver results through the window context. The workspace job channel serializes short operations. Network calls, document parsing, indexing and typesetting use separate workers. The main window can stay hidden while background tasks run.
 
-History is read in pages of 32, with up to 256 rows in a displayed window. MyGo’s variable-height list retains visible rows as earlier pages appear and follows the end while the reader remains there. Search indexes full message text using FTS5 trigrams. Queries shorter than three characters use substring matching.
+## Storage and history
 
-Backups stage a SQLite snapshot with `VACUUM INTO`, verify its application ID, schema version and integrity and then link it into the destination. Restoring creates a new file. API keys use the `com.chatquay.desktop.go` system credential namespace.
+`internal/storage` uses modernc.org/sqlite through `database/sql`, WAL, an application ID and transactional migrations. The schema version in `store.go` is independent of the app version. Fresh workspaces initialize from `schema.sql` and use the same migrations as existing workspaces. Snapshots use `VACUUM INTO`, validation and a new destination. Credentials use the system namespace `com.chatquay.desktop.go`.
 
-## Providers and tools
+The sidebar loads conversation metadata. A selected conversation loads its full settings and a page of 32 messages. The transcript retains up to 256 variable-height rows. The live reply stays accessible even if paging moves it out of that window. Each branch has a reading anchor and summary cutoff. Branches share message IDs. Removing a range reclaims files and search entries when the last reference disappears.
 
-`internal/provider` builds requests and decodes bounded streams for Chat Completions, Responses and Messages. Provider configuration can add headers, extra body fields, an API key header and per-model capabilities. It supports HTTP(S) endpoints and refuses redirects. `internal/generation` owns cancellation, coalesced updates, checkpoints and the final reply per conversation. Context budgets use model capabilities and an approximate token count. Completed turns are summarized automatically near the window limit.
+Ordinary sends commit the prompt, files, reply placeholder and draft removal together. Queue entries have separate attachment storage. The delivery transaction checks the active branch and FIFO head, consumes one entry and leaves the current draft alone. Automatic delivery is never armed by opening a workspace. Recovery marks unfinished generations as interrupted and preserves the last checkpoint.
 
-An enabled tool session starts only the selected MCP servers and search backend. It limits protocol pages, message and response sizes, provider rounds and tool calls. Search credentials use the operating system store. Logs omit credentials, provider payloads, tool results and conversations.
+## Generation and retrieval
 
-## Rendering
+`internal/provider` implements Chat Completions, Responses, Anthropic Messages, Gemini and Ollama. HTTP redirects are refused. Streaming and buffered paths preserve tool requests, reasoning and token counts. `internal/generation` limits simultaneous turns to eight, with one per chat. It coalesces text updates, checkpoints partial replies and carries the final request’s context usage separately from cumulative usage across tool rounds.
 
-MyGo renders Markdown, code and tables in native UI. ChatQuay typesets TeX and renders Mermaid as in-memory SVGs on workers. It interprets user attachments as UTF-8 text or bounded images. Markdown uses the active window only to open HTTP(S) links after a click.
+History preparation reads compact records and fetches attachments on demand. The token estimate reserves output capacity and respects history limits. Summaries advance from the previous cutoff in bounded batches ending on a reply. The latest two exchanges stay outside automatic compression.
+
+Knowledge libraries store document sections with an FTS5 trigram index. Re-indexing updates changed sections and invalidates their vectors. Optional embeddings are normalized float32 vectors identified by provider, endpoint and model. Batches of up to 16 commit independently. Local cosine search keeps five results. Reciprocal rank fusion combines text and semantic matches. The chat model receives quoted JSON excerpts with source labels. The saved reply retains the shared excerpts for review.
+
+## Tools and permissions
+
+`internal/tools` opens selected search and MCP sources during generation. Stdio programs use the configured executable and argument list. Streamable HTTP handles JSON and SSE, carries session identifiers and negotiates protocol versions. The loop allows six provider rounds and sixteen calls, with bounded protocol frames, catalogs and results. A failed action can end the turn or continue with tools disabled. Local skills expose descriptions first and load their Markdown on request.
+
+File operations use an `os.Root` for the user-selected folder and require a decision for each listing, read or write. Text writes stage a sibling file and recheck existing contents before replacement. Executable selection is separate and ephemeral. Each invocation and its output require separate review. **The selected process runs with the user’s operating system permissions.** Directory restrictions on the built-in file tools do not sandbox external programs.
+
+## Content and privacy
+
+`internal/rich` handles bounded attachments, document extraction, thumbnails, TeX and Mermaid. OOXML processing reads ZIP entries through XML decoders without executing formulas. PDF extraction runs in a short-lived child with a deadline and a soft memory target. MyGo renders Markdown, syntax highlighting and tables. HTML previews are text, and embedded links and image URLs do not trigger remote loads. The image gallery pages through thumbnails and reads originals on demand.
+
+`internal/transcript` streams a consistent SQLite snapshot into an atomic export. Import creates new chats from validated user and assistant text. Configuration import remaps provider and server identities and discards local library and skill grants. Shareable diagnostics contain platform, version and storage metadata. Workspace files, backups and transcripts contain private data. Protect them separately from the operating system credential store.
