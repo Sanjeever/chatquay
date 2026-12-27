@@ -72,6 +72,9 @@ func (c *Client) Stream(ctx context.Context, cfg workspace.Provider, secret stri
 		return Round{}, err
 	}
 	defer resp.Body.Close()
+	if cfg.API == workspace.Ollama {
+		return readOllama(ctx, resp.Body, receive)
+	}
 	return readStream(ctx, resp.Body, cfg.API, receive)
 }
 
@@ -301,6 +304,13 @@ func sseLine(data []byte, eof bool) (int, []byte, error) {
 
 func (r Round) Continue(api workspace.API, history []any) ([]any, error) {
 	switch api {
+	case workspace.Ollama:
+		for _, item := range r.items {
+			history = append(history, item)
+		}
+		for _, call := range r.Calls {
+			history = append(history, object{"role": "tool", "tool_name": call.Name, "content": call.Output})
+		}
 	case workspace.ChatCompletions:
 		calls := make([]object, 0, len(r.Calls))
 		for _, c := range r.Calls {

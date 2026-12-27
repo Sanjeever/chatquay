@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+For a local Ollama server, choose **Ollama** in the provider form. The default URL is `http://127.0.0.1:11434`. **Discover models** lists installed models without downloading weights. For a model that supports thinking, set reasoning effort to `true`, `false` or a level supported by the model.
+
 1. Open **Settings → Providers** and add an OpenAI-compatible Chat Completions, Responses or Anthropic Messages endpoint. Enter model IDs or choose **Discover models**. An API key is optional for providers that allow unauthenticated access. **Advanced request options** add headers, extra body fields, an API key header and per-model capabilities such as context size and vision support.
 2. Open the model picker in the bottom-right of the composer and select a model, or choose **Enter model ID** to use a model outside the saved list. **Settings → Assistants** saves reusable instructions, a preferred model and generation parameters.
 3. Type a message and press ⌘Enter on macOS or Ctrl+Enter on Windows. The composer accepts UTF-8 text files and PNG, JPEG, WebP or GIF attachments. **Stop** saves the received reply. Separate conversations can generate concurrently.

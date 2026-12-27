@@ -20,6 +20,20 @@ func (c *Client) Text(ctx context.Context, cfg workspace.Provider, secret, model
 		return "", err
 	}
 	defer resp.Body.Close()
+	if cfg.API == workspace.Ollama {
+		var answer strings.Builder
+		_, err := readOllama(ctx, io.LimitReader(resp.Body, 1<<20), func(d Delta) error {
+			answer.WriteString(d.Text)
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+		if answer.Len() == 0 {
+			return "", errors.New("provider returned empty text")
+		}
+		return strings.TrimSpace(answer.String()), nil
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
 	if err != nil || len(raw) > 1<<20 {
 		return "", errors.New("cannot read provider text")

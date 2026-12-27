@@ -49,12 +49,20 @@ func Endpoint(base string, api workspace.API, models bool) (string, error) {
 		suffix = "/responses"
 	case workspace.Messages:
 		suffix = "/messages"
+	case workspace.Ollama:
+		suffix = "/chat"
 	default:
 		return "", errors.New("unknown provider protocol")
 	}
 	path := strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), suffix)
+	if api == workspace.Ollama && !strings.HasSuffix(path, "/api") {
+		path += "/api"
+	}
 	if models {
 		suffix = "/models"
+		if api == workspace.Ollama {
+			suffix = "/tags"
+		}
 	}
 	u.RawPath = path + suffix
 	u.Path, err = url.PathUnescape(u.RawPath)
@@ -96,6 +104,9 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 		accept := "application/json"
 		if encoded, ok := body.(object); ok && encoded["stream"] == true {
 			accept = "text/event-stream"
+			if cfg.API == workspace.Ollama {
+				accept = "application/x-ndjson"
+			}
 		}
 		req.Header.Set("Accept", accept)
 	}
@@ -125,12 +136,25 @@ func (c *Client) Models(ctx context.Context, cfg workspace.Provider, secret stri
 		return nil, errors.New("cannot read provider model list")
 	}
 	var result struct {
-		Data []struct{ ID string }
+		Data   []struct{ ID string }
+		Models []struct{ Name string }
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, errors.New("invalid provider model list")
 	}
 	models := make([]string, 0, len(result.Data))
+	if cfg.API == workspace.Ollama {
+		if result.Models == nil {
+			return nil, errors.New("invalid Ollama model list")
+		}
+		for _, model := range result.Models {
+			if model.Name != "" {
+				models = append(models, model.Name)
+			}
+		}
+	} else if result.Data == nil {
+		return nil, errors.New("invalid provider model list")
+	}
 	for _, v := range result.Data {
 		if v.ID != "" {
 			models = append(models, v.ID)

@@ -11,6 +11,7 @@ const (
 	ChatCompletions API = "chat"
 	Responses       API = "responses"
 	Messages        API = "messages"
+	Ollama          API = "ollama"
 )
 
 type ModelCapability struct {

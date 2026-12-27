@@ -24,6 +24,9 @@ type Input struct {
 type object = map[string]any
 
 func bodyFor(api workspace.API, input Input, history []any) object {
+	if api == workspace.Ollama {
+		return ollamaBody(input, history)
+	}
 	body := object{"model": input.Model, "stream": true}
 	historyKey, instructionKey, outputKey := "messages", "system", "max_tokens"
 	if api == workspace.Responses {
@@ -86,6 +89,9 @@ func bodyFor(api workspace.API, input Input, history []any) object {
 }
 
 func History(api workspace.API, messages []workspace.Message) []any {
+	if api == workspace.Ollama {
+		return ollamaHistory(messages)
+	}
 	result := make([]any, 0, len(messages))
 	for _, message := range messages {
 		content := make([]object, 0, len(message.Attachments)+1)

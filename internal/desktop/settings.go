@@ -167,9 +167,17 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	name := ui.NewSignal(original.Name)
 	endpoint := ui.NewSignal(original.Endpoint)
 	effort := ui.NewSignal(original.Effort)
-	protocols := []string{"Chat Completions", "Responses", "Anthropic Messages"}
-	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages}
+	protocols := []string{"Chat Completions", "Responses", "Anthropic Messages", "Ollama"}
+	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages, workspace.Ollama}
 	protocol := ui.NewSignal(protocols[max(0, slices.Index(apis, original.API))])
+	watchEdits(protocol, func(value string) {
+		if value == "Ollama" && endpoint.Peek() == "" {
+			endpoint.Set("http://127.0.0.1:11434")
+			if name.Peek() == "" {
+				name.Set("Ollama")
+			}
+		}
+	})
 	key := ui.NewSignal("")
 	models := ui.NewSignal(strings.Join(original.Models, "\n"))
 	headers, body := ui.NewSignal(advancedJSON(original.Headers)), ui.NewSignal(advancedJSON(original.Body))
