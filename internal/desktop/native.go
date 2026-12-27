@@ -168,6 +168,7 @@ func (a *app) desktopPreferences() {
 		})
 	}
 	toggle(a.words("Show tray icon", "显示托盘图标"), "tray", a.showTray, a.setupTray)
+	toggle(a.words("Open an empty chat on launch", "启动时打开空白对话"), "new_on_launch", a.newOnLaunch, nil)
 	toggle(a.words("Notify on background replies", "后台回复通知"), "notifications", a.notifications, nil)
 }
 

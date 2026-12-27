@@ -34,6 +34,7 @@ type app struct {
 	main, companion *mygo.Window
 	tray            *mygo.Tray
 	showTray        *ui.Signal[bool]
+	newOnLaunch     *ui.Signal[bool]
 	notifications   *ui.Signal[bool]
 	mainContext     *ui.Context
 	mainInput       *ui.TextAreaElement
@@ -291,6 +292,11 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.showTray = ui.NewSignal(tray != "off")
+	startup, err := s.Setting(ctx, "new_on_launch")
+	if err != nil {
+		return nil, err
+	}
+	a.newOnLaunch = ui.NewSignal(startup == "on")
 	a.notifications = ui.NewSignal(notifications == "on")
 	a.chatOptions = ui.NewSignal[*workspace.Assistant](nil)
 	a.preview = ui.NewSignal[*workspace.Attachment](nil)
@@ -420,17 +426,29 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.shortcuts = ui.NewSignal(keys)
-	if len(chats) == 0 {
+	recent, err := s.Setting(ctx, "active_chat")
+	if err != nil {
+		return nil, err
+	}
+	if a.newOnLaunch.Peek() {
+		recent, err = s.EmptyChat(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(chats) == 0 || (a.newOnLaunch.Peek() && recent == "") {
 		p, err := s.CreateChat(ctx, workspace.Chat{Model: a.defaultModel()})
 		if err != nil {
 			return nil, err
 		}
-		chats = append(chats, p)
-		a.chats.Set(chats)
+		recent = p.ID
+		a.upsertChat(p)
+		chats = a.chats.Peek()
 	}
-	recent, err := s.Setting(ctx, "active_chat")
-	if err != nil {
-		return nil, err
+	if a.newOnLaunch.Peek() {
+		if err := s.SetSetting(ctx, "active_chat", recent); err != nil {
+			return nil, err
+		}
 	}
 	index := slices.IndexFunc(chats, func(chat workspace.Chat) bool { return chat.ID == recent })
 	selected, err := s.Chat(ctx, chats[max(0, index)].ID)

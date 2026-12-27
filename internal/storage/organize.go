@@ -39,6 +39,27 @@ func (s *Store) ChatIndex(ctx context.Context) ([]workspace.Chat, error) {
 	return list, rows.Err()
 }
 
+// EmptyChat reuses an unused standard chat without opening a draft,
+// a project, an existing topic or a previously authorized tool session.
+func (s *Store) EmptyChat(ctx context.Context) (string, error) {
+	plain, err := encode(workspace.Assistant{})
+	if err != nil {
+		return "", err
+	}
+	var id string
+	err = s.db.QueryRowContext(ctx, `SELECT c.id FROM chats c
+		WHERE c.archived=0 AND c.pinned=0 AND c.title='' AND c.folder='' AND c.project_id IS NULL AND c.tools=0 AND c.assistant=?
+		  AND NOT EXISTS (SELECT 1 FROM drafts WHERE chat_id=c.id AND (text<>'' OR EXISTS(SELECT 1 FROM attachments WHERE draft_id=c.id)))
+		  AND NOT EXISTS (SELECT 1 FROM pending_messages WHERE chat_id=c.id)
+		  AND NOT EXISTS (SELECT 1 FROM branch_messages WHERE branch_id=c.branch_id)
+		  AND NOT EXISTS (SELECT 1 FROM branches WHERE chat_id=c.id AND id<>c.branch_id)
+		ORDER BY c.updated DESC,c.id LIMIT 1`, plain).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
 // Organize updates all selected IDs or none if the selection is stale.
 func (s *Store) Organize(ctx context.Context, ids []string, folder *string, archive *bool) error {
 	if len(ids) == 0 || (folder == nil && archive == nil) || (folder != nil && len(*folder) > 256) {

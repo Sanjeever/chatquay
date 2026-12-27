@@ -35,6 +35,37 @@ func TestNativePreferences(t *testing.T) {
 	}
 }
 
+func TestEmptyStartKeepsDraft(t *testing.T) {
+	a, err := loadNativeTestApp(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	old := a.active.Peek().id
+	if err := a.store.SaveDraftText(ctx, old, "pending draft"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SetSetting(ctx, "new_on_launch", "on"); err != nil {
+		t.Fatal(err)
+	}
+	var blank string
+	for i := range 2 {
+		b, err := loadApp(ctx, a.store, testSecrets{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			blank = b.active.Peek().id
+		}
+		if blank == old || b.active.Peek().id != blank || b.active.Peek().draft.Peek() != "" || len(b.chats.Peek()) != 2 {
+			t.Fatal("opened a draft or duplicated an empty conversation")
+		}
+	}
+	if draft, err := a.store.Draft(ctx, old); err != nil || draft.Text != "pending draft" {
+		t.Fatal("lost draft", err)
+	}
+}
+
 func loadNativeTestApp(t *testing.T) (*app, error) {
 	s, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "native.sqlite"), true)
 	if err != nil {

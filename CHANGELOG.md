@@ -6,6 +6,8 @@
 
 ### Added
 
+- Choose to start in an empty chat without opening existing drafts or creating duplicates on every launch.
+
 - See generating chats, queued counts and pending approvals in the sidebar.
 
 - Show message times and token totals in the transcript. Reply details include time to first output and total generation time.
