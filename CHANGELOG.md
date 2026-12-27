@@ -6,6 +6,8 @@
 
 ### Added
 
+- Inspect, copy and save code blocks in a separate artifact viewer with native Markdown, Mermaid and HTML text previews.
+
 - Adjust reading size and choose how to display Markdown, code, diagrams, line breaks and math.
 
 - Navigate between questions and load later messages while reading history. Jumping back to a streaming reply shows its latest text.

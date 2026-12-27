@@ -268,6 +268,7 @@ func (a *app) textDialog(title, initial string, save func(string)) {
 
 func (a *app) actionDialogs() {
 	ui.DialogFor(a.preview, a.filePreview)
+	ui.DialogFor(a.artifact, a.artifactDialog)
 	a.assistantEditor(a.chatOptions, true)
 	ui.DialogFor(a.edit, func(edit *textEdit, panel ui.Element) {
 		panel.Label(edit.title).Style(s.Width(490), s.MaxWidth(s.Percent(94)), s.Gap(8))

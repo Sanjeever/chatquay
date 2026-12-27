@@ -51,6 +51,7 @@ type app struct {
 	configPage      *ui.Signal[string]
 	edit            *ui.Signal[*textEdit]
 	preview         *ui.Signal[*workspace.Attachment]
+	artifact        *ui.Signal[*artifact]
 	images          *imageStudio
 	microphone      audiocapture.Backend
 	recording       *ui.Signal[bool]
@@ -278,6 +279,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	a.notifications = ui.NewSignal(notifications == "on")
 	a.chatOptions = ui.NewSignal[*workspace.Assistant](nil)
 	a.preview = ui.NewSignal[*workspace.Attachment](nil)
+	a.artifact = ui.NewSignal[*artifact](nil)
 	a.restored = ui.NewSignal("")
 	a.imported = ui.NewSignal("")
 	raw, err := s.Setting(ctx, "tools")

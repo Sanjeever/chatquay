@@ -72,14 +72,15 @@ func (a *app) richMarkdown(c *ui.Context, text func() string, done func() bool, 
 					ui.Text(tex).Style(s.Font("Geist Mono"), s.TextColor(muted))
 				}, true)
 			},
+			CodeBlock: a.codeBlock,
 			Code: map[string]func(*markdown.CodeBlockView){
 				"mermaid": func(block *markdown.CodeBlockView) {
-					ui.Show(block.Open, func() { markdown.DefaultCodeBlock(block) }, func() {
+					ui.Show(block.Open, func() { a.codeBlock(block) }, func() {
 						ui.Dynamic(func() {
 							source, dark := block.Code(), c.Theme().Dark
 							renderSVG(c, func() (*ui.SVG, error) { return rich.Diagram(source, dark) },
-								func() { markdown.DefaultCodeBlock(block) }, false)
-							block.CopyButton()
+								func() { ui.Text(source).Style(s.Font("Geist Mono"), s.TextColor(muted)) }, false)
+							a.codeActions(block)
 						})
 					})
 				},

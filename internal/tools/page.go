@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,8 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/Sanjeever/chatquay/internal/provider"
+	"github.com/Sanjeever/chatquay/internal/rich"
 	"github.com/Sanjeever/chatquay/internal/workspace"
-	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 )
 
@@ -105,44 +104,10 @@ func readPage(ctx context.Context, u *url.URL, client *http.Client) (workspace.A
 	}
 	body := string(raw)
 	if kind != "text/plain" {
-		root, err := html.Parse(bytes.NewReader(raw))
+		body, err = rich.HTMLText(body)
 		if err != nil {
-			return file, errors.New("invalid HTML")
+			return file, err
 		}
-		var main *html.Node
-		for n := range root.Descendants() {
-			if n.Type == html.ElementNode && (n.Data == "main" || n.Data == "article") {
-				main = n
-				break
-			}
-		}
-		if main != nil {
-			root = main
-		}
-		var b strings.Builder
-		var visit func(*html.Node)
-		visit = func(n *html.Node) {
-			if n.Type == html.TextNode {
-				if v := strings.TrimSpace(n.Data); v != "" {
-					b.WriteString(v)
-					b.WriteByte(' ')
-				}
-				return
-			}
-			if n.Type == html.ElementNode {
-				switch n.Data {
-				case "script", "noscript", "style", "nav", "footer", "head", "svg", "form", "iframe", "template", "object", "canvas":
-					return
-				case "p", "li", "br", "div", "h1", "h2", "h3", "tr":
-					b.WriteByte('\n')
-				}
-			}
-			for child := n.FirstChild; child != nil; child = child.NextSibling {
-				visit(child)
-			}
-		}
-		visit(root)
-		body = b.String()
 	}
 	body = strings.TrimSpace(body)
 	if body == "" {
