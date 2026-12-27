@@ -119,11 +119,15 @@ func TestNarrowComposerKeepsActionsVisible(t *testing.T) {
 		c.pending.Set([]workspace.Pending{{ID: 1, BranchID: chat.BranchID, Text: "next"}})
 		c.draft.Set(strings.Repeat("Draft text 你好\n", 24))
 		tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(true) }, 420, 320)
-		model, found := tt.Find(chat.Model.ID)
-		queue, q := tt.Find(a.words("Queue message", "加入队列"))
-		stop, ok := tt.Find(a.words("Stop generating", "停止生成"))
-		if !found || !q || !ok || stop.Y+stop.H > 320 || stop.X+stop.W > 420 || model.X+model.W > queue.X || queue.X+queue.W > stop.X {
-			t.Fatal(language, model, queue, stop)
+		for _, scale := range []float32{1, 1.25, 1.5, 2} {
+			tt.SetScale(scale)
+			tt.Frame()
+			model, found := tt.Find(chat.Model.ID)
+			queue, q := tt.Find(a.words("Queue message", "加入队列"))
+			stop, ok := tt.Find(a.words("Stop generating", "停止生成"))
+			if !found || !q || !ok || stop.Y+stop.H > 320 || stop.X+stop.W > 420 || model.X+model.W > queue.X || queue.X+queue.W > stop.X {
+				t.Fatal(language, scale, model, queue, stop)
+			}
 		}
 		tt.Close()
 	}
