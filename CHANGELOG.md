@@ -6,6 +6,8 @@
 
 ### Added
 
+- Quote a message in the active draft and undo the insertion as a single edit.
+
 - Queue, review, edit and remove follow-ups during generation. Pending messages and attachments survive restarts and resume explicitly.
 
 - Set up Azure OpenAI, local models and common compatible providers from presets.

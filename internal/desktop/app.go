@@ -32,8 +32,8 @@ type app struct {
 
 	main, companion *mygo.Window
 	mainContext     *ui.Context
-	mainInput       ui.Element
-	panelInput      ui.Element
+	mainInput       *ui.TextAreaElement
+	panelInput      *ui.TextAreaElement
 	quitting        bool
 	registered      string
 	hotkey          *ui.Signal[string]
@@ -384,7 +384,9 @@ func (a *app) toggleCompanion() {
 	area := display.WorkArea
 	a.companion.SetPosition(area.X+(area.Width-w)/2, area.Y+(area.Height-h)/3)
 	a.companion.Show()
-	a.panelInput.Focus()
+	if a.panelInput != nil {
+		a.panelInput.Focus()
+	}
 }
 
 func runJob[T any](a *app, notice *ui.Signal[string], fn func(context.Context) (T, error), done func(T, error)) {

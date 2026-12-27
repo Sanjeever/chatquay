@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/transcript"
@@ -108,6 +109,26 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 
 func (a *app) messageMenu(menu *ui.Menu, current *conversation, row *messageRow, user bool) {
 	message := row.message.Peek()
+	input := a.mainInput
+	if ui.Current() != a.mainContext {
+		input = a.panelInput
+	}
+	if message.Text != "" && input != nil {
+		menu.Item(a.words("Quote in draft", "引用到草稿")).Disabled(current.preparing.Peek()).OnClick(func() {
+			if !input.Valid() || current != a.active.Peek() || current.preparing.Peek() {
+				return
+			}
+			text := strings.ReplaceAll(strings.ReplaceAll(message.Text, "\r\n", "\n"), "\r", "\n")
+			quote := "> " + strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n> ") + "\n\n"
+			draft := current.draft.Peek()
+			if draft != "" && !strings.HasSuffix(draft, "\n") {
+				quote = "\n\n" + quote
+			}
+			end := utf8.RuneCountInString(draft)
+			input.ReplaceText(end, end, quote)
+			input.Focus()
+		})
+	}
 	if current.busy.Peek() {
 		menu.Item(a.words("Copy", "复制")).OnClick(func() { ui.Current().WriteClipboard(message.Text) })
 		return

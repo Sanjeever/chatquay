@@ -241,7 +241,9 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 					a.companion.Hide()
 					a.settings.Set(false)
 					a.openMain()
-					a.mainInput.Focus()
+					if a.mainInput != nil {
+						a.mainInput.Focus()
+					}
 				})
 			} else {
 				ui.Show(func() bool { return !railVisible() }, func() {
@@ -361,9 +363,9 @@ func (a *app) composer(current *conversation, compact bool) {
 				return false
 			})
 			if compact {
-				a.panelInput = input.Element
+				a.panelInput = input
 			} else {
-				a.mainInput = input.Element
+				a.mainInput = input
 			}
 			input.Focus()
 			ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {

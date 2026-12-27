@@ -285,6 +285,38 @@ func TestSettingsPagesRender(t *testing.T) {
 	}
 }
 
+func TestQuoteInDraft(t *testing.T) {
+	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "quote.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a, err := loadApp(t.Context(), store, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.quitting = true
+	c := a.active.Peek()
+	c.draft.Set("原草稿")
+	c.rows.Set([]*messageRow{newRow(workspace.Message{ID: 1, Position: 1, Role: workspace.AssistantRole, Status: workspace.Complete, Text: "First\r\n第二行"})})
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 900, 610)
+	defer tt.Close()
+	for _, label := range []string{"Message actions", "Quote in draft"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Type("Next")
+	if got := c.draft.Peek(); got != "原草稿\n\n> First\n> 第二行\n\nNext" {
+		t.Fatalf("draft = %q", got)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if got := c.draft.Peek(); got != "原草稿" {
+		t.Fatalf("undo = %q", got)
+	}
+}
+
 func TestTranscriptShowsToolCalls(t *testing.T) {
 	a := &app{language: ui.NewSignal("en")}
 	message := workspace.Message{
