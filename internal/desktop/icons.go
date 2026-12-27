@@ -6,6 +6,8 @@ import (
 )
 
 var (
+	microphoneIcon = lineIcon(`<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/>`)
+
 	folderIcon    = lineIcon(`<path d="M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
 	imageIcon     = lineIcon(`<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 5-6 4 5"/>`)
 	nextIcon      = lineIcon(`<path d="m10 6 6 6-6 6"/>`)

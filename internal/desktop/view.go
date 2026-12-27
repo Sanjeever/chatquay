@@ -337,6 +337,7 @@ func (a *app) composer(current *conversation, compact bool) {
 					OnClick(func() { a.attach(current, compact) })
 				a.composerTools(current, compact)
 				a.promptLibrary(current, input)
+				a.voiceInput(current, input)
 				ui.Box().Style(s.Grow(1))
 				a.composerModel(current)
 				ui.Show(current.busy, func() {

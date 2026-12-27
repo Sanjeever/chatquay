@@ -6,6 +6,8 @@
 
 ### Added
 
+- Record voice drafts locally and send audio to a selected transcription model after confirmation.
+
 - Group chats in folders, filter and organize multiple conversations, and restore archived chats from a virtualized list.
 
 - Reopen a running workspace, use native chat and tray menus, and opt into private background reply notifications.

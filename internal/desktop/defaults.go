@@ -30,6 +30,8 @@ type modelDefaults struct {
 	Image modelRef `json:"image"`
 	// Embedding is offered for explicit document indexing and semantic retrieval.
 	Embedding modelRef `json:"embedding"`
+	// Voice receives recordings only after the user chooses Transcribe.
+	Voice modelRef `json:"voice"`
 	// DisableTitles keeps local titles without making naming requests.
 	DisableTitles bool `json:"disable_titles"`
 }
@@ -87,6 +89,7 @@ func (a *app) defaultModelsPage() {
 	row(a.words("Summaries", "摘要"), a.words("Chat model", "对话模型"), func(d *modelDefaults) *modelRef { return &d.Summary })
 	row(a.words("Images", "图片"), a.words("Choose model", "选择模型"), func(d *modelDefaults) *modelRef { return &d.Image })
 	row(a.words("Embeddings", "向量模型"), a.words("Choose model", "选择模型"), func(d *modelDefaults) *modelRef { return &d.Embedding })
+	row(a.words("Voice input", "语音输入"), a.words("Choose model", "选择模型"), func(d *modelDefaults) *modelRef { return &d.Voice })
 	settingsRow(a.words("Generate titles", "自动生成标题"), func() {
 		ui.Switch(titles, "").Label(a.words("Generate titles", "自动生成标题")).Disabled(busy)
 		watchEdits(titles, func(enabled bool) {

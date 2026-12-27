@@ -17,6 +17,7 @@ import (
 	"github.com/Sanjeever/chatquay/internal/tools"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/audiocapture"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,6 +50,8 @@ type app struct {
 	edit            *ui.Signal[*textEdit]
 	preview         *ui.Signal[*workspace.Attachment]
 	images          *imageStudio
+	microphone      audiocapture.Backend
+	recording       *ui.Signal[bool]
 	modelChoice     *ui.Signal[*modelSelection]
 	chatOptions     *ui.Signal[*workspace.Assistant]
 	versions        *ui.Signal[*branchSelection]
@@ -331,6 +334,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.defaults = ui.NewSignal(defaults)
 	a.images = newImageStudio()
+	a.recording = ui.NewSignal(false)
 	language, err := s.Setting(ctx, "language")
 	if err != nil {
 		return nil, err
