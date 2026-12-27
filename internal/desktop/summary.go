@@ -42,10 +42,13 @@ func (a *app) requestText(ctx context.Context, cfg workspace.Provider, model, in
 }
 
 func (a *app) suggestTitle(current *conversation, reply workspace.Message) {
-	if reply.Position != 2 || reply.Status != workspace.Complete || strings.TrimSpace(reply.Text) == "" {
+	if a.defaults.Peek().DisableTitles || reply.Position != 2 || reply.Status != workspace.Complete || strings.TrimSpace(reply.Text) == "" {
 		return
 	}
 	chat := current.chat.Peek()
+	if task := a.defaults.Peek().Title; task.ID != "" {
+		chat.Model = task.model()
+	}
 	cfg, ok := a.providerFor(chat.Model)
 	if !ok {
 		return
@@ -80,8 +83,15 @@ func (a *app) suggestTitle(current *conversation, reply workspace.Message) {
 
 func (a *app) generateSummary(current *conversation) {
 	chat := current.chat.Peek()
+	if task := a.defaults.Peek().Summary; task.ID != "" {
+		chat.Model = task.model()
+	}
 	cfg, ok := a.providerFor(chat.Model)
-	if !ok || current.busy.Peek() || current.summarizing.Peek() {
+	if !ok {
+		current.notice.Set(a.words("Choose an available summary model", "请选择可用的摘要模型"))
+		return
+	}
+	if current.busy.Peek() || current.summarizing.Peek() {
 		return
 	}
 	current.summarizing.Set(true)
@@ -133,6 +143,14 @@ func (a *app) maybeAutoSummary(current *conversation, reply workspace.Message) {
 	}
 	if window <= 0 || used <= 0 || used*100 < window*int64(threshold) {
 		return
+	}
+	if task := a.defaults.Peek().Summary; task.ID != "" {
+		chat.Model = task.model()
+		cfg, ok = a.providerFor(chat.Model)
+		if !ok {
+			current.notice.Set(a.words("Choose an available summary model", "请选择可用的摘要模型"))
+			return
+		}
 	}
 	if current.summarizing.Peek() {
 		return

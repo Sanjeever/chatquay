@@ -17,22 +17,22 @@ type listedModel struct {
 	known      bool
 }
 
-func capabilityLabel(provider string, capability workspace.ModelCapability, known bool) string {
+func (a *app) capabilityLabel(provider string, capability workspace.ModelCapability, known bool) string {
 	if !known {
 		return provider
 	}
 	parts := []string{provider}
 	if capability.Context > 0 {
-		parts = append(parts, compactTokens(capability.Context)+" ctx")
+		parts = append(parts, compactTokens(capability.Context)+a.words(" ctx", " 上下文"))
 	}
 	if capability.Vision != nil && *capability.Vision {
-		parts = append(parts, "vision")
+		parts = append(parts, a.words("vision", "视觉"))
 	}
 	if capability.Tools != nil && *capability.Tools {
-		parts = append(parts, "tools")
+		parts = append(parts, a.words("tools", "工具"))
 	}
 	if capability.Reasoning != nil && *capability.Reasoning {
-		parts = append(parts, "reasoning")
+		parts = append(parts, a.words("reasoning", "推理"))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -153,7 +153,7 @@ func (a *app) modelChoices(value func() workspace.Model, pick func(workspace.Mod
 		input.Label(label).Style(s.Width(s.Fill), s.MinHeight(32), s.Padding(5, 8)).Focus()
 		list := ui.List(items, func(item listedModel) workspace.Model { return item.model },
 			func(item listedModel, row ui.ListRow) {
-				detail := capabilityLabel(item.provider, item.capability, item.known)
+				detail := a.capabilityLabel(item.provider, item.capability, item.known)
 				row.Element().Label(item.model.ID + ", " + detail).OnClick(func() { pick(item.model) })
 				ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))

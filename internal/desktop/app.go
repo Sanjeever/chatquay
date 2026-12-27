@@ -52,6 +52,7 @@ type app struct {
 	toolConfig      *ui.Signal[tools.Config]
 	chats           *ui.Signal[[]workspace.Chat]
 	providers       *ui.Signal[[]workspace.Provider]
+	defaults        *ui.Signal[modelDefaults]
 	assistants      *ui.Signal[[]workspace.Assistant]
 	projects        *ui.Signal[[]workspace.Project]
 	active          *ui.Signal[*conversation]
@@ -275,6 +276,15 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	a.prompts = ui.NewSignalFunc(prompts, nil)
 	a.chats, a.providers = ui.NewSignalFunc(chats, nil), ui.NewSignalFunc(providers, nil)
 	a.assistants, a.projects = ui.NewSignalFunc(assistants, nil), ui.NewSignalFunc(projects, nil)
+	modelSettings, err := s.Setting(ctx, "model_defaults")
+	if err != nil {
+		return nil, err
+	}
+	defaults, err := parseObject[modelDefaults](modelSettings)
+	if err != nil {
+		return nil, err
+	}
+	a.defaults = ui.NewSignal(defaults)
 	language, err := s.Setting(ctx, "language")
 	if err != nil {
 		return nil, err

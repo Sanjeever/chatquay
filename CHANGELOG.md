@@ -6,6 +6,8 @@
 
 ### Added
 
+- Choose separate default models for new chats, titles and summaries, or turn off automatic title requests.
+
 - Save local prompts, insert them at the cursor and expand slash commands with Tab.
 
 - Start a fresh topic and revisit earlier topics and reply branches in the same conversation.

@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+**Settings → Default models** selects separate models for new chats, titles and summaries. An assistant’s preferred model takes precedence for new chats. Title and summary requests send conversation excerpts to the selected providers. Turn off **Generate titles** to keep local titles.
+
 Open the book icon in the composer to create, filter, insert or edit saved prompts. Type `/command` in an empty draft and press Tab to expand it. Templates support `{{model}}`, `{{provider}}`, `{{date}}`, `{{time}}` and `{{timezone}}`. Review the draft before sending. A workspace backup includes the library.
 
 Choose **Presets** in a new provider form to fill in the protocol and address for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Ollama or LM Studio. Selecting a preset resets unsaved fields. For **Azure OpenAI**, enter your resource URL ending in `/openai/v1` and use deployment names as model IDs. The preset uses Responses and the `api-key` header. Choose Chat Completions for deployments that require it.

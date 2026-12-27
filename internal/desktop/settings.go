@@ -21,7 +21,7 @@ import (
 type preferencesPage struct{ key, en, zh string }
 
 var settingsPages = []preferencesPage{
-	{"providers", "Providers", "服务商"}, {"assistants", "Assistants", "助手"},
+	{"providers", "Providers", "服务商"}, {"models", "Default models", "默认模型"}, {"assistants", "Assistants", "助手"},
 	{"projects", "Projects", "项目"}, {"memory", "Memory", "记忆"},
 	{"tools", "Tools", "工具"},
 	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
@@ -75,6 +75,8 @@ func (a *app) settingsView() {
 							switch a.configPage.Get() {
 							case "providers":
 								a.providersPage()
+							case "models":
+								a.defaultModelsPage()
 							case "assistants":
 								a.assistantsPage()
 							case "projects":

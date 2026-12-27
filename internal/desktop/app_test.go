@@ -285,6 +285,60 @@ func TestSettingsPagesRender(t *testing.T) {
 	}
 }
 
+func TestDefaultModelSelection(t *testing.T) {
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "defaults.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	p, err := store.SaveProvider(ctx, workspace.Provider{Name: "Local", API: workspace.Ollama, Endpoint: "http://127.0.0.1", Models: []string{"first", "second"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := loadApp(ctx, store, testSecrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.settings.Set(true)
+	a.configPage.Set("models")
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 960, 700)
+	defer tt.Close()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func() {
+		for len(a.work) > 0 {
+			job := <-a.work
+			job()
+			tt.Frame()
+		}
+	}
+	for _, label := range []string{"New chats", "Summaries", "Chat titles"} {
+		click(label)
+		tt.Type("second")
+		tt.Key(0, ui.KeyEnter)
+		run()
+	}
+	click("Generate titles")
+	run()
+	reopened, err := loadApp(ctx, store, testSecrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reopened.defaults.Peek()
+	want := modelRef{Provider: p.ID, ID: "second"}
+	if !got.DisableTitles || got.Chat != want || got.Title != want || got.Summary != want || reopened.defaultModel() != want.model() || reopened.active.Peek().chat.Peek().Model.ID != "first" {
+		t.Fatal(got)
+	}
+	if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+		t.Fatal(tt.Untracked(), tt.StaticEffects())
+	}
+}
+
 func TestTopicHistory(t *testing.T) {
 	ctx := t.Context()
 	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "topics.sqlite"), true)

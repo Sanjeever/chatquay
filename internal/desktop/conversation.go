@@ -12,6 +12,9 @@ import (
 )
 
 func (a *app) defaultModel() workspace.Model {
+	if m := a.defaults.Peek().Chat; m.ID != "" {
+		return m.model()
+	}
 	for _, p := range a.providers.Peek() {
 		if len(p.Models) > 0 {
 			return workspace.Model{ProviderID: p.ID, ID: p.Models[0]}
@@ -135,7 +138,7 @@ func (a *app) newChat(project string, assistant workspace.Assistant) {
 	model := assistant.Model
 	if model.ID == "" {
 		model = a.defaultModel()
-		if current := a.active.Peek(); current != nil && current.chat.Peek().Model.ID != "" {
+		if current := a.active.Peek(); a.defaults.Peek().Chat.ID == "" && current != nil && current.chat.Peek().Model.ID != "" {
 			model = current.chat.Peek().Model
 		}
 	}
