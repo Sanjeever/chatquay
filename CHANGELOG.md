@@ -6,6 +6,8 @@
 
 ### Added
 
+- Save local prompts, insert them at the cursor and expand slash commands with Tab.
+
 - Start a fresh topic and revisit earlier topics and reply branches in the same conversation.
 
 - Configure history length, memory, sampling, tools and automatic summaries for individual chats or reusable assistants.

@@ -372,6 +372,7 @@ func (a *app) composer(current *conversation, compact bool) {
 				iconButton(a.words("Attach files", "添加附件"), clipIcon).Disabled(current.preparing).
 					OnClick(func() { a.attach(current, compact) })
 				a.composerTools(current, compact)
+				a.promptLibrary(current, input)
 				ui.Box().Style(s.Grow(1))
 				a.composerModel(current)
 				ui.Show(current.busy, func() {

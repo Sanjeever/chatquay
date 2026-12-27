@@ -19,6 +19,8 @@ pnpm smoke   # 验证打包后的应用
 
 ## 聊天
 
+点击输入框中的书本图标可新建、筛选、插入和编辑提示词。在空草稿中输入 `/指令` 后按 Tab 展开。支持 `{{model}}`、`{{provider}}`、`{{date}}`、`{{time}}` 和 `{{timezone}}` 变量。检查草稿后手动发送。工作区备份包含提示词库。
+
 在新增服务商表单中选择**预设**，可自动填写 OpenAI、Anthropic、Gemini、DeepSeek、OpenRouter、Ollama 或 LM Studio 的协议和地址。选择预设会重置未保存的表单。使用 **Azure OpenAI** 时，输入以 `/openai/v1` 结尾的资源地址，模型 ID 填部署名称。预设使用 Responses 和 `api-key` 请求头，也可按部署要求切换到 Chat Completions。
 
 **测试模型**会向列表中的首个模型发送简短示例，服务商可能计费。发现模型会保留已填 ID 并追加新模型。更换基础地址后，请输入新地址的密钥或移除原密钥。

@@ -58,6 +58,7 @@ type app struct {
 	sessions        map[string]*conversation
 	navigation      uint64
 	memory          *ui.Signal[string]
+	prompts         *ui.Signal[[]promptTemplate]
 	imported        *ui.Signal[string]
 }
 
@@ -267,6 +268,11 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.memory = ui.NewSignal(memory)
+	prompts, err := loadPrompts(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	a.prompts = ui.NewSignalFunc(prompts, nil)
 	a.chats, a.providers = ui.NewSignalFunc(chats, nil), ui.NewSignalFunc(providers, nil)
 	a.assistants, a.projects = ui.NewSignalFunc(assistants, nil), ui.NewSignalFunc(projects, nil)
 	language, err := s.Setting(ctx, "language")

@@ -6,6 +6,7 @@ import (
 )
 
 var (
+	promptIcon    = lineIcon(`<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v18H7.5A2.5 2.5 0 0 1 5 18.5zM5 18.5A2.5 2.5 0 0 1 7.5 16H19M9 7h6m-6 4h4"/>`)
 	brandIcon     = lineIcon(`<path d="M5 13.5V11a7 7 0 1 1 14 0v2.5M3 15.5c2.1 0 2.1-1.7 4.2-1.7s2.2 1.7 4.3 1.7 2.2-1.7 4.3-1.7 2.1 1.7 4.2 1.7M6 19c2.1 0 2.1-1.5 4.2-1.5s2.1 1.5 4.2 1.5 2.1-1.5 4.2-1.5"/>`)
 	sidebarIcon   = lineIcon(`<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 5v14"/>`)
 	editIcon      = lineIcon(`<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l.6-3.3 7.6-7.6 2.7 2.7-7.6 7.6z"/>`)
