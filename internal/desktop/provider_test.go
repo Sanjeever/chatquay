@@ -17,6 +17,30 @@ type savedProviderKey struct{ testSecrets }
 
 func (savedProviderKey) Get(string) (string, error) { return "original", nil }
 
+func TestAzurePreset(t *testing.T) {
+	for _, p := range providerPresets {
+		if p.Name != "Azure OpenAI" {
+			continue
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			raw, err := io.ReadAll(r.Body)
+			if err != nil || r.URL.Path != "/openai/v1/responses" || r.Header.Get("api-key") != "fixture" || !strings.Contains(string(raw), `"model":"deployment"`) {
+				t.Error("incorrect Azure request")
+			}
+			io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\ndata: {\"type\":\"response.completed\"}\n\n")
+		}))
+		defer server.Close()
+		p.Endpoint = server.URL + "/openai/v1"
+		p.Models = []string{"deployment"}
+		a := &app{client: provider.New()}
+		if _, err := a.probeProvider(t.Context(), workspace.Provider{}, p, "fixture", true); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatal("missing Azure preset")
+}
+
 func TestProviderProbe(t *testing.T) {
 	a := &app{secrets: savedProviderKey{}, client: provider.New()}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -19,6 +19,8 @@ pnpm smoke   # 验证打包后的应用
 
 ## 聊天
 
+在新增服务商表单中选择**预设**，可自动填写 OpenAI、Anthropic、Gemini、DeepSeek、OpenRouter、Ollama 或 LM Studio 的协议和地址。选择预设会重置未保存的表单。使用 **Azure OpenAI** 时，输入以 `/openai/v1` 结尾的资源地址，模型 ID 填部署名称。预设使用 Responses 和 `api-key` 请求头，也可按部署要求切换到 Chat Completions。
+
 **测试模型**会向列表中的首个模型发送简短示例，服务商可能计费。发现模型会保留已填 ID 并追加新模型。更换基础地址后，请输入新地址的密钥或移除原密钥。
 
 选择 **Google Gemini**，填写 Gemini API 基础地址（默认为 `https://generativelanguage.googleapis.com/v1beta`）和 API 密钥。可发现聊天模型或输入模型 ID。推理强度留空时使用模型默认值，支持推理等级的模型可填 `low` 等等级。

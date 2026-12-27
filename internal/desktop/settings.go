@@ -164,6 +164,17 @@ func parseObject[T any](text string) (T, error) {
 	return value, err
 }
 
+var providerPresets = []workspace.Provider{
+	{Name: "OpenAI", API: workspace.Responses, Endpoint: "https://api.openai.com/v1"},
+	{Name: "Anthropic", API: workspace.Messages, Endpoint: "https://api.anthropic.com/v1"},
+	{Name: "Google Gemini", API: workspace.Gemini, Endpoint: "https://generativelanguage.googleapis.com/v1beta"},
+	{Name: "Azure OpenAI", API: workspace.Responses, KeyHeader: "api-key"},
+	{Name: "DeepSeek", API: workspace.ChatCompletions, Endpoint: "https://api.deepseek.com"},
+	{Name: "OpenRouter", API: workspace.ChatCompletions, Endpoint: "https://openrouter.ai/api/v1"},
+	{Name: "Ollama", API: workspace.Ollama, Endpoint: "http://127.0.0.1:11434"},
+	{Name: "LM Studio", API: workspace.ChatCompletions, Endpoint: "http://127.0.0.1:1234/v1"},
+}
+
 func (a *app) providerForm(panel ui.Element, original workspace.Provider, close func()) {
 	panel.Label(a.words("Provider", "服务商")).Style(s.Width(540), s.MaxHeight(s.Percent(93)), s.Gap(8))
 	name := ui.NewSignal(original.Name)
@@ -173,21 +184,6 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages, workspace.Ollama, workspace.Gemini}
 	protocol := ui.NewSignal(protocols[max(0, slices.Index(apis, original.API))])
 	key := ui.NewSignal("")
-	watchEdits(protocol, func(value string) {
-		if original.ID != "" {
-			return
-		}
-		const local = "http://127.0.0.1:11434"
-		const google = "https://generativelanguage.googleapis.com/v1beta"
-		if endpoint.Peek() == "" && key.Peek() == "" {
-			switch value {
-			case "Ollama":
-				endpoint.Set(local)
-			case "Google Gemini":
-				endpoint.Set(google)
-			}
-		}
-	})
 	models := ui.NewSignal(strings.Join(original.Models, "\n"))
 	headers, body := ui.NewSignal(advancedJSON(original.Headers)), ui.NewSignal(advancedJSON(original.Body))
 	capabilities := ui.NewSignal(advancedJSON(original.Capabilities))
@@ -286,12 +282,39 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			})
 		})
 	}
-	ui.Text(a.words("Provider", "服务商")).Style(s.FontSize(18), s.FontWeight(s.Semibold))
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+		ui.Text(a.words("Provider", "服务商")).Style(s.FontSize(18), s.FontWeight(s.Semibold), s.Grow(1))
+		if original.ID == "" {
+			ui.MenuButton(a.words("Presets", "预设"), func(menu *ui.Menu) {
+				for _, preset := range providerPresets {
+					menu.Item(preset.Name).OnClick(func() {
+						key.Set("")
+						name.Set(preset.Name)
+						protocol.Set(protocols[slices.Index(apis, preset.API)])
+						endpoint.Set(preset.Endpoint)
+						keyHeader.Set(preset.KeyHeader)
+						keyPrefix.Set("")
+						headers.Set("")
+						body.Set("")
+						models.Set("")
+						effort.Set("")
+						capabilities.Set("")
+						status.Set("")
+						resultText.Set("")
+					})
+				}
+			}).Disabled(busy)
+		}
+	})
 	ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2)).Children(func() {
 			inputField(a.words("Name", "名称"), "", name).Focus()
 			settingsRow(a.words("Protocol", "协议"), func() { ui.Select(protocol, protocols).Label(a.words("Protocol", "协议")) })
 			inputField(a.words("Base URL", "基础 URL"), "https://api.example.com/v1", endpoint)
+			ui.Show(func() bool { return keyHeader.Get() == "api-key" }, func() {
+				ui.Text(a.words("For Azure, use https://<resource>.openai.azure.com/openai/v1 and enter deployment names as model IDs.",
+					"Azure 地址为 https://<资源名>.openai.azure.com/openai/v1，模型 ID 填部署名称。")).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(muted))
+			})
 			inputField(a.words("API key", "API 密钥"), a.words("Optional", "可选"), key).Password(true)
 			inputField(a.words("Reasoning effort", "推理强度"), a.words("Default", "默认"), effort)
 			textField(a.words("Model IDs, one per line", "模型 ID，每行一个"), models, 3, 6)

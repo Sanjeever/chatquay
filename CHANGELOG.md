@@ -6,6 +6,8 @@
 
 ### Added
 
+- Set up Azure OpenAI, local models and common compatible providers from presets.
+
 - Test a model before saving its provider. Discovery now preserves manually entered IDs.
 
 - Use Google Gemini with paginated model discovery, image input, thought summaries, signed tool calls and usage totals.

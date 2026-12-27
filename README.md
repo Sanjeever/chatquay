@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+Choose **Presets** in a new provider form to fill in the protocol and address for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Ollama or LM Studio. Selecting a preset resets unsaved fields. For **Azure OpenAI**, enter your resource URL ending in `/openai/v1` and use deployment names as model IDs. The preset uses Responses and the `api-key` header. Choose Chat Completions for deployments that require it.
+
 **Test model** sends a short sample to the first model ID in the form. The provider may charge for it. Discovery adds new IDs to the list. After changing the base URL, enter a key for the new destination or remove the saved key.
 
 For **Google Gemini**, use the Gemini API base URL (the default is `https://generativelanguage.googleapis.com/v1beta`) and your API key. Discover chat models or enter a model ID. Leave reasoning effort empty for the model default. Set a level such as `low` on models with thinking levels.
