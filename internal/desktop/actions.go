@@ -230,9 +230,11 @@ func (a *app) replyVersions(current *conversation, message workspace.Message) {
 }
 
 func (a *app) switchBranch(current *conversation, branch int64) {
-	if current.busy.Peek() {
+	if current.busy.Peek() || current.queueWrite.Peek() {
 		return
 	}
+	current.paused.Set(true)
+	current.queueWrite.Set(true)
 	runJob(a, current.notice, func(ctx context.Context) ([]workspace.Message, error) {
 		page, err := a.store.Page(ctx, branch, 0, storage.PageSize)
 		if err != nil {
@@ -240,6 +242,7 @@ func (a *app) switchBranch(current *conversation, branch int64) {
 		}
 		return page, a.store.SelectBranch(ctx, current.id, branch)
 	}, func(page []workspace.Message, err error) {
+		current.queueWrite.Set(false)
 		if err != nil {
 			current.notice.Set(a.words("Could not switch reply version", "无法切换回复版本"))
 			return

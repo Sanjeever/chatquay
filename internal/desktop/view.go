@@ -330,12 +330,15 @@ func (a *app) composer(current *conversation, compact bool) {
 		ui.Show(func() bool { return current.notice.Get() != "" }, func() {
 			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger))
 		})
+		a.queueBar(current)
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
 			Style(contentWidth, s.Gap(4), s.Padding(4, 8), s.Background(canvas),
 				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(10)).Children(func() {
 			a.draftAttachments(current)
 			send := func() {
-				if !current.busy.Peek() {
+				if current.busy.Peek() {
+					a.enqueue(current)
+				} else {
 					a.send(current)
 				}
 			}
@@ -369,6 +372,11 @@ func (a *app) composer(current *conversation, compact bool) {
 				a.composerTools(current, compact)
 				ui.Box().Style(s.Grow(1))
 				a.composerModel(current)
+				ui.Show(current.busy, func() {
+					iconButton(a.words("Queue message", "加入队列"), sendIcon).Disabled(func() bool {
+						return current.preparing.Get() || current.queueWrite.Get() || (strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
+					}).OnClick(func() { a.enqueue(current) })
+				})
 				label := func() string {
 					if current.busy.Get() {
 						return a.words("Stop generating", "停止生成")

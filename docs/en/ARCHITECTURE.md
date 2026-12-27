@@ -4,6 +4,8 @@
 
 ## Workspace
 
+Schema 3 stores queued prompts and files separately. Enqueuing clears the submitted draft in the same transaction. Starting a queued turn checks the active branch and queue head, then transfers its attachments and consumes the entry in the turn transaction, preserving any new draft. Automatic delivery is in-memory and starts paused after recovery.
+
 `internal/storage` uses modernc.org/sqlite via `database/sql`. Workspaces use WAL, foreign keys, an application ID and a schema version. One process holds the workspace’s file lock. Prompt, attachment, draft and reply-placeholder writes commit as one turn. Versions share unchanged messages through branch relations. Active workspaces interrupted by a shutdown keep the last persisted reply.
 
 History is read in pages of 32, with up to 256 rows in a displayed window. MyGo’s variable-height list retains visible rows as earlier pages appear and follows the end while the reader remains there. Search indexes full message text using FTS5 trigrams. Queries shorter than three characters use substring matching.

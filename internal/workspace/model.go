@@ -70,6 +70,17 @@ type Draft struct {
 	Attachments []Attachment
 }
 
+type Pending struct {
+	// ID orders queued messages across restarts.
+	ID int64
+	// BranchID identifies the original conversation path.
+	BranchID int64
+	// Text is editable until delivery starts.
+	Text string
+	// Files lists attachments without retaining their contents in memory.
+	Files []string
+}
+
 type Role string
 
 const (

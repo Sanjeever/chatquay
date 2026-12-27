@@ -82,7 +82,7 @@ func TestProjectMemoryMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("ALTER TABLE projects DROP COLUMN memory"); err != nil {
+	if _, err := db.Exec("DROP TABLE queue_files; DROP TABLE pending_messages; ALTER TABLE projects DROP COLUMN memory"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("PRAGMA user_version=1"); err != nil {

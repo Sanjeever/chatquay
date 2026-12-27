@@ -138,12 +138,22 @@ func (a *app) maybeAutoSummary(current *conversation, reply workspace.Message) {
 	a.workers.Go(func() {
 		summary, err := a.summaryFor(a.ctx, chat, cfg, instruction, reply.Position)
 		post(func() {
-			current.summarizing.Set(false)
 			if err != nil {
+				current.summarizing.Set(false)
+				a.drainQueue(current)
 				return
 			}
-			a.write(current.notice, a.words("Could not save context summary", "无法保存上下文摘要"),
-				func(ctx context.Context) error { return a.store.SaveSummary(ctx, chat.BranchID, summary) }, nil)
+			runJob(a, current.notice, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, a.store.SaveSummary(ctx, chat.BranchID, summary)
+			}, func(_ struct{}, err error) {
+				current.summarizing.Set(false)
+				if err != nil {
+					current.paused.Set(true)
+					current.notice.Set(a.words("Could not save context summary", "无法保存上下文摘要"))
+					return
+				}
+				a.drainQueue(current)
+			})
 		})
 	})
 }

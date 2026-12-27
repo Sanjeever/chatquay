@@ -125,6 +125,12 @@ func (s *Store) UpdateChat(ctx context.Context, c workspace.Chat) error {
 
 func (s *Store) DeleteChat(ctx context.Context, id string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM queue_files WHERE pending_id IN (SELECT id FROM pending_messages WHERE chat_id=?)", id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM pending_messages WHERE chat_id=?", id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM chats WHERE id=?", id); err != nil {
 			return err
 		}

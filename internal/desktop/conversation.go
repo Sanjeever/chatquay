@@ -21,16 +21,19 @@ func (a *app) defaultModel() workspace.Model {
 }
 
 type conversationData struct {
-	chat   workspace.Chat
-	draft  workspace.Draft
-	page   []workspace.Message
-	anchor workspace.Anchor
-	newer  bool
+	chat    workspace.Chat
+	draft   workspace.Draft
+	page    []workspace.Message
+	anchor  workspace.Anchor
+	newer   bool
+	pending []workspace.Pending
 }
 
 func (d conversationData) mount() *conversation {
 	current := newConversation(d.chat, d.draft, d.page, d.anchor)
 	current.newer.Set(d.newer)
+	current.pending.Set(d.pending)
+	current.paused.Set(len(d.pending) > 0)
 	return current
 }
 
@@ -58,7 +61,11 @@ func (a *app) loadConversation(ctx context.Context, chat workspace.Chat, positio
 	if before > 0 && len(page) > 0 {
 		newer, err = a.store.HasLater(ctx, chat.BranchID, page[len(page)-1].Position)
 	}
-	return conversationData{chat, draft, page, anchor, newer}, err
+	if err != nil {
+		return conversationData{}, err
+	}
+	pending, err := a.store.Pending(ctx, chat.ID)
+	return conversationData{chat, draft, page, anchor, newer, pending}, err
 }
 
 func (a *app) selectChat(chat workspace.Chat, hit workspace.Anchor) {
@@ -68,7 +75,7 @@ func (a *app) selectChat(chat workspace.Chat, hit workspace.Anchor) {
 		a.activate(current)
 		return
 	}
-	if cached := a.sessions[chat.ID]; cached != nil && cached.busy.Peek() {
+	if cached := a.sessions[chat.ID]; cached != nil && (cached.busy.Peek() || cached.queueWrite.Peek()) {
 		a.activate(cached)
 		cached.jump.Set(hit)
 		return
@@ -111,7 +118,7 @@ func (a *app) activate(current *conversation) {
 	for len(a.sessions) > 12 {
 		var oldest *conversation
 		for _, entry := range a.sessions {
-			if entry != current && !entry.busy.Peek() && !entry.draftDirty && (oldest == nil || entry.visited < oldest.visited) {
+			if entry != current && !entry.busy.Peek() && !entry.queueWrite.Peek() && !entry.draftDirty && (oldest == nil || entry.visited < oldest.visited) {
 				oldest = entry
 			}
 		}
@@ -169,6 +176,10 @@ func (a *app) sortChats(chats []workspace.Chat) {
 }
 
 func (a *app) updateChat(current *conversation, chat workspace.Chat) {
+	before := current.chat.Peek()
+	if (before.Model != chat.Model || before.ProjectID != chat.ProjectID || before.Tools != chat.Tools || before.Assistant.ID != chat.Assistant.ID) && (len(current.pending.Peek()) > 0 || current.queueWrite.Peek()) {
+		current.paused.Set(true)
+	}
 	changedModel := current.chat.Peek().Model != chat.Model
 	if changedModel {
 		current.savingModel.Update(func(count int) int { return count + 1 })
@@ -271,10 +282,11 @@ func (a *app) newest(current *conversation) {
 
 func (a *app) send(current *conversation) {
 	if current.busy.Peek() {
+		current.paused.Set(true)
 		a.gen.Stop(current.id)
 		return
 	}
-	if current.savingModel.Peek() > 0 {
+	if current.savingModel.Peek() > 0 || current.queueWrite.Peek() {
 		return
 	}
 	text := strings.TrimSpace(current.draft.Peek())
@@ -290,12 +302,18 @@ func (a *app) send(current *conversation) {
 }
 
 func (a *app) generate(current *conversation, model workspace.Model, prompt *workspace.Message, cutoff *int64) {
-	if current.busy.Peek() {
+	current.paused.Set(len(current.pending.Peek()) > 0)
+	a.startTurn(current, model, prompt, cutoff, 0)
+}
+
+func (a *app) startTurn(current *conversation, model workspace.Model, prompt *workspace.Message, cutoff *int64, pending int64) {
+	if current.busy.Peek() || current.queueWrite.Peek() {
 		return
 	}
 	providers := a.providers.Peek()
 	p := slices.IndexFunc(providers, func(p workspace.Provider) bool { return p.ID == model.ProviderID })
 	if p < 0 || model.ID == "" {
+		current.paused.Set(true)
 		current.notice.Set(a.words("Choose a model before sending", "请先选择模型"))
 		return
 	}
@@ -304,7 +322,7 @@ func (a *app) generate(current *conversation, model workspace.Model, prompt *wor
 	chat.Model = model
 	current.busy.Set(true)
 	openTools := a.generationTools(chat)
-	current.preparing.Set(cutoff == nil)
+	current.preparing.Set(true)
 	current.notice.Set("")
 	post := a.mainContext.Post
 	run := func(ctx context.Context) (struct{}, error) {
@@ -312,15 +330,23 @@ func (a *app) generate(current *conversation, model workspace.Model, prompt *wor
 			return struct{}{}, err
 		}
 		a.workers.Go(func() {
-			err := a.gen.Run(generation.Request{Chat: chat, Provider: cfg, Prompt: prompt, Cutoff: cutoff, OpenTools: openTools}, func(u generation.Update) {
-				post(func() { a.receive(current, u, cutoff, chat.Model) })
+			var final workspace.Status
+			err := a.gen.Run(generation.Request{Chat: chat, Provider: cfg, Prompt: prompt, Cutoff: cutoff, OpenTools: openTools, PendingID: pending}, func(u generation.Update) {
+				final = u.Reply.Status
+				post(func() { a.receive(current, u, cutoff, chat.Model, pending) })
 			})
 			post(func() {
 				current.busy.Set(false)
-				current.preparing.Set(false)
+				if !current.queueWrite.Peek() {
+					current.preparing.Set(false)
+				}
+				if final != workspace.Complete || err != nil {
+					current.paused.Set(true)
+				}
 				if err != nil {
 					current.notice.Set(a.words("Generation failed. Check the provider settings or retry.", "生成失败。请检查服务商设置或重试。"))
 				}
+				a.drainQueue(current)
 			})
 		})
 		return struct{}{}, nil
@@ -329,12 +355,13 @@ func (a *app) generate(current *conversation, model workspace.Model, prompt *wor
 		if err != nil {
 			current.busy.Set(false)
 			current.preparing.Set(false)
+			current.paused.Set(true)
 			current.notice.Set(a.words("Could not start generation", "无法开始生成"))
 		}
 	})
 }
 
-func (a *app) receive(current *conversation, update generation.Update, cutoff *int64, model workspace.Model) {
+func (a *app) receive(current *conversation, update generation.Update, cutoff *int64, model workspace.Model, pending int64) {
 	chat := current.chat.Peek()
 	chat.Model = model
 	rows := current.rows.Peek()
@@ -359,7 +386,9 @@ func (a *app) receive(current *conversation, update generation.Update, cutoff *i
 	changed := slices.Clone(rows)
 	if update.Prompt != nil {
 		changed = append(changed, newRow(*update.Prompt))
-		if cutoff == nil {
+		if pending != 0 {
+			current.pending.Set(slices.DeleteFunc(slices.Clone(current.pending.Peek()), func(p workspace.Pending) bool { return p.ID == pending }))
+		} else if cutoff == nil {
 			current.draft.Set("")
 			current.attachments.Set(nil)
 			current.draftDirty = false

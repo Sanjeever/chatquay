@@ -6,6 +6,8 @@
 
 ### Added
 
+- Queue, review, edit and remove follow-ups during generation. Pending messages and attachments survive restarts and resume explicitly.
+
 - Set up Azure OpenAI, local models and common compatible providers from presets.
 
 - Test a model before saving its provider. Discovery now preserves manually entered IDs.

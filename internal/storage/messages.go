@@ -171,6 +171,17 @@ func insertMessage(ctx context.Context, tx *sql.Tx, branch int64, m *workspace.M
 // BeginTurn appends a prompt and a durable placeholder. A cutoff creates an
 // alternate branch before the position being replaced.
 func (s *Store) BeginTurn(ctx context.Context, chat workspace.Chat, cutoff *int64, prompt *workspace.Message, reply *workspace.Message) (int64, error) {
+	return s.beginTurn(ctx, chat, cutoff, prompt, reply, 0)
+}
+
+func (s *Store) BeginPending(ctx context.Context, chat workspace.Chat, id int64, prompt, reply *workspace.Message) (int64, error) {
+	if id <= 0 || prompt == nil {
+		return 0, errors.New("missing queue entry")
+	}
+	return s.beginTurn(ctx, chat, nil, prompt, reply, id)
+}
+
+func (s *Store) beginTurn(ctx context.Context, chat workspace.Chat, cutoff *int64, prompt *workspace.Message, reply *workspace.Message, pending int64) (int64, error) {
 	branch := chat.BranchID
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		var active int64
@@ -187,6 +198,12 @@ func (s *Store) BeginTurn(ctx context.Context, chat workspace.Chat, cutoff *int6
 		}
 		if generating {
 			return errors.New("conversation already generating")
+		}
+		if pending != 0 {
+			*prompt = workspace.Message{}
+			if err := takePending(ctx, tx, chat, pending, prompt); err != nil {
+				return err
+			}
 		}
 		if cutoff != nil {
 			var err error
@@ -210,7 +227,7 @@ func (s *Store) BeginTurn(ctx context.Context, chat workspace.Chat, cutoff *int6
 		if err := insertMessage(ctx, tx, branch, reply); err != nil {
 			return err
 		}
-		if cutoff == nil {
+		if cutoff == nil && pending == 0 {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM drafts WHERE chat_id=?", chat.ID); err != nil {
 				return err
 			}

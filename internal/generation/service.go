@@ -36,6 +36,8 @@ type Request struct {
 	Prompt    *workspace.Message
 	Cutoff    *int64
 	OpenTools ToolFactory
+	// PendingID consumes a queued prompt instead of clearing the current draft.
+	PendingID int64
 }
 
 type Update struct {
@@ -111,7 +113,13 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 		Provider: request.Provider.Name, Model: request.Chat.Model.ID,
 		Assistant: request.Chat.Assistant, Effort: request.Provider.Effort, ToolsEnabled: request.OpenTools != nil,
 	}
-	branch, err := s.store.BeginTurn(ctx, request.Chat, request.Cutoff, request.Prompt, &reply)
+	var branch int64
+	if request.PendingID != 0 {
+		request.Prompt = &workspace.Message{}
+		branch, err = s.store.BeginPending(ctx, request.Chat, request.PendingID, request.Prompt, &reply)
+	} else {
+		branch, err = s.store.BeginTurn(ctx, request.Chat, request.Cutoff, request.Prompt, &reply)
+	}
 	if err != nil {
 		return err
 	}
