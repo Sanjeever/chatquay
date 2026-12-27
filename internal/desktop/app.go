@@ -45,6 +45,7 @@ type app struct {
 	hotkeyError     *ui.Signal[bool]
 	language        *ui.Signal[string]
 	theme           *ui.Signal[string]
+	reading         *ui.Signal[readingOptions]
 	sendWithEnter   *ui.Signal[bool]
 	settings        *ui.Signal[bool]
 	configPage      *ui.Signal[string]
@@ -336,6 +337,15 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.defaults = ui.NewSignal(defaults)
+	readingRaw, err := s.Setting(ctx, "reading")
+	if err != nil {
+		return nil, err
+	}
+	reading, err := parseObject[readingOptions](readingRaw)
+	if err != nil {
+		return nil, err
+	}
+	a.reading = ui.NewSignal(reading)
 	a.images = newImageStudio()
 	a.recording = ui.NewSignal(false)
 	language, err := s.Setting(ctx, "language")

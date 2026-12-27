@@ -176,10 +176,10 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
 					a.messageActions(c, current, row, true)
 					ui.Column().Style(s.MaxWidth(s.Percent(80)), s.Background(surface),
-						s.Radius(14), s.Padding(12, 16), s.Gap(8)).Children(func() {
+						s.Radius(8), s.Padding(12, 16), s.Gap(8)).Children(func() {
 						ui.Show(func() bool { return row.message.Get().Text != "" }, func() {
 							ui.Column().Selectable().Children(func() {
-								ui.Text(func() string { return row.message.Get().Text }).Style(s.FontSize(16), s.LineHeight(1.6))
+								ui.Text(func() string { return row.message.Get().Text }).Style(s.FontSize(a.chatSize), s.LineHeight(1.6))
 							})
 						})
 						a.messageAttachments(row)
@@ -227,8 +227,18 @@ func (a *app) response(c *ui.Context, row *messageRow) {
 	}, func() {
 		ui.Text(a.replyStatus(workspace.Generating)).Style(s.TextColor(muted))
 	})
-	richMarkdown(c, func() string { return row.message.Get().Text }, func() bool {
-		return row.message.Get().Status != workspace.Generating
+	ui.Dynamic(func() {
+		options := a.reading.Get()
+		text := func() string { return row.message.Get().Text }
+		if options.Plain {
+			ui.Column().Selectable().Style(s.Width(s.Fill)).Children(func() {
+				ui.Text(text).Style(s.Width(s.Fill), s.FontSize(options.fontSize()), s.LineHeight(1.6))
+			})
+			return
+		}
+		a.richMarkdown(c, text, func() bool {
+			return row.message.Get().Status != workspace.Generating
+		}, options)
 	})
 	ui.Show(func() bool {
 		status := row.message.Get().Status

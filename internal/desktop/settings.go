@@ -26,6 +26,7 @@ var settingsPages = []preferencesPage{
 	{"knowledge", "Knowledge", "知识库"},
 	{"skills", "Skills", "技能"},
 	{"shortcuts", "Shortcuts", "快捷键"},
+	{"reading", "Reading", "阅读"},
 	{"usage", "Usage", "用量"},
 	{"tools", "Tools", "工具"},
 	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
@@ -93,6 +94,8 @@ func (a *app) settingsView() {
 								a.skillsPage()
 							case "shortcuts":
 								a.shortcutsPage()
+							case "reading":
+								a.readingPage()
 							case "usage":
 								a.usagePage()
 							case "tools":

@@ -318,7 +318,7 @@ func (a *app) composer(current *conversation, compact bool) {
 			input := ui.TextArea(current.draft).Lines(1, 8).Placeholder(a.words("Message ChatQuay", "给 ChatQuay 发消息")).
 				OnSubmit(send).ReadOnly(current.preparing)
 			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(38), s.Padding(8, 8, 4),
-				s.FontSize(16), s.BorderWidth(0), s.Background(s.Transparent), s.Radius(8))
+				s.FontSize(a.chatSize), s.BorderWidth(0), s.Background(s.Transparent), s.Radius(8))
 			input.OnKey(func(key ui.KeyEvent) bool {
 				if key.Mods == ui.Cmd && key.Key == ui.KeyV && !input.Composing() {
 					formats := c.Clipboard().Formats()

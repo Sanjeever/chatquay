@@ -11,14 +11,14 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
-func richMarkdown(c *ui.Context, text func() string, done func() bool) {
+func (a *app) richMarkdown(c *ui.Context, text func() string, done func() bool, options readingOptions) {
 	type inlineMarkdown struct {
 		original, source string
 		formulas         map[string]rich.Formula
 	}
 	prepared := ui.NewSignal[*inlineMarkdown](nil)
 	query := func() string {
-		if done() {
+		if done() && !options.NoMath {
 			value := text()
 			if strings.ContainsAny(value, "\\$") {
 				return value
@@ -43,17 +43,12 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 			})
 		}()
 	}
-	c.After(0, func() {
-		if mounted {
-			renderInline(ui.Untrack(query))
-		}
-	})
 	ui.Watch(query, func(value, _ string) { renderInline(value) })
 
 	render := func(source func() string, cache map[string]rich.Formula) {
 		opts := &markdown.Options{
 			Theme: &markdown.Theme{
-				Font: "Geist", FontSize: 16, LineHeight: 1.65, CodeFont: "Geist Mono", CodeSize: 0.8125,
+				Font: "Geist", FontSize: options.fontSize(), LineHeight: 1.65, CodeFont: "Geist Mono", CodeSize: 0.8125,
 				Text: ink, Muted: muted, Link: focus, Rule: line, QuoteBar: line,
 				Headings:            [6]markdown.HeadingStyle{{Size: 1.38, Weight: s.Semibold}, {Size: 1.2, Weight: s.Semibold}},
 				CodeBlockBackground: surface, CodeBlockBorder: line,
@@ -98,6 +93,16 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 				return markdown.InlineObject{Width: f.Width * scale, Height: f.Ascent * scale, Depth: f.Depth * scale,
 					Draw: func(p *ui.Painter, r ui.Rect) { p.Icon(f.SVG, r, ink) }}, true
 			},
+		}
+		opts.WrapCode = options.WrapCode
+		opts.PreserveLineBreaks = options.PreserveBreaks
+		if options.NoDiagrams {
+			opts.Code = nil
+		}
+		if options.NoMath {
+			opts.Extensions = parser.Default
+			opts.Math = nil
+			opts.InlineMath = nil
 		}
 		markdown.Stream(source, done, opts)
 	}

@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+**Settings → Reading** adjusts message size, Markdown, soft line breaks, code wrapping, formulas and Mermaid diagrams. Disable Markdown to read the original reply text.
+
 In long conversations, the arrows below the transcript jump between questions. **Earlier messages** and **Later messages** page through history. While you read, **Jump to latest** returns to the live reply.
 
 In **Settings → Shortcuts**, click a command’s shortcut and press a new combination. Clear unwanted bindings or restore defaults, then choose **Apply shortcuts**. Quick Chat’s system-wide shortcut is in Preferences.

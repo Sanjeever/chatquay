@@ -6,6 +6,8 @@
 
 ### Added
 
+- Adjust reading size and choose how to display Markdown, code, diagrams, line breaks and math.
+
 - Navigate between questions and load later messages while reading history. Jumping back to a streaming reply shows its latest text.
 
 - Attach web page text and review model requests to read public pages.

@@ -201,7 +201,7 @@ func TestTranscriptScrollSavesReadingPosition(t *testing.T) {
 	}
 	for _, method := range []string{"wheel", "scrollbar"} {
 		t.Run(method, func(t *testing.T) {
-			a := &app{language: ui.NewSignal("en")}
+			a := &app{language: ui.NewSignal("en"), reading: ui.NewSignal(readingOptions{})}
 			current := newConversation(workspace.Chat{}, workspace.Draft{}, messages, workspace.Anchor{})
 			tester := ui.NewTester(func() { a.transcript(current, true, func(*messageRow) {}) }, 580, 420)
 			defer tester.Close()
@@ -239,6 +239,42 @@ func TestTranscriptScrollSavesReadingPosition(t *testing.T) {
 				t.Fatalf("invalid bindings: %v, %v", tester.Untracked(), tester.StaticEffects())
 			}
 		})
+	}
+}
+
+func TestReadingPreferences(t *testing.T) {
+	a, err := loadNativeTestApp(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.settings.Set(true)
+	a.configPage.Set("reading")
+	c := a.active.Peek()
+	c.draft.Set("unsent")
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 970, 720)
+	defer tt.Close()
+	for _, label := range []string{"Wrap code", "Render math", "Render Markdown"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		for len(a.work) > 0 {
+			job := <-a.work
+			job()
+			tt.Frame()
+		}
+	}
+	reopened, err := loadApp(t.Context(), a.store, testSecrets{})
+	if err != nil || !reopened.reading.Peek().WrapCode || !reopened.reading.Peek().NoMath || !reopened.reading.Peek().Plain {
+		t.Fatal("lost reading settings", err)
+	}
+	c.rows.Set([]*messageRow{newRow(workspace.Message{ID: 1, Role: workspace.AssistantRole, Status: workspace.Complete, Text: "**raw**"})})
+	a.settings.Set(false)
+	tt.Frame()
+	if !tt.HasExactText("**raw**") || c.draft.Peek() != "unsent" {
+		t.Fatal("lost draft or plain text view")
+	}
+	if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+		t.Fatal(tt.Untracked(), tt.StaticEffects())
 	}
 }
 
@@ -469,7 +505,7 @@ func TestQuoteInDraft(t *testing.T) {
 }
 
 func TestTranscriptShowsToolCalls(t *testing.T) {
-	a := &app{language: ui.NewSignal("en")}
+	a := &app{language: ui.NewSignal("en"), reading: ui.NewSignal(readingOptions{})}
 	message := workspace.Message{
 		ID: 1, Position: 1, Role: workspace.AssistantRole, Status: workspace.Complete, Text: "done",
 		ToolCalls: []workspace.ToolCall{{
@@ -495,7 +531,7 @@ func TestTranscriptShowsToolCalls(t *testing.T) {
 }
 
 func BenchmarkTranscriptStream(b *testing.B) {
-	a := &app{language: ui.NewSignal("en")}
+	a := &app{language: ui.NewSignal("en"), reading: ui.NewSignal(readingOptions{})}
 	messages := make([]workspace.Message, storage.MaxPage)
 	for i := range messages {
 		messages[i] = workspace.Message{
