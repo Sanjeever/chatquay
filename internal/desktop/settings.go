@@ -562,6 +562,17 @@ func (a *app) preferencesPage() {
 			a.savePreference("send_key", value)
 		})
 	})
+	pasteLabel := a.words("Attach pastes over 16 KiB", "粘贴超过 16 KiB 时转为附件")
+	settingsRow(pasteLabel, func() {
+		ui.Switch(a.attachPastes, "").Label(pasteLabel)
+		watchEdits(a.attachPastes, func(attach bool) {
+			mode := "inline"
+			if attach {
+				mode = "attach"
+			}
+			a.savePreference("paste_mode", mode)
+		})
+	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		ui.Text(a.words("Quick Chat shortcut", "快捷聊天键"))
 		accelerator := a.hotkey.Peek()

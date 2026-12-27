@@ -47,13 +47,15 @@ func (a *app) promptLibrary(c *conversation, input *ui.TextAreaElement) {
 		if k.Key != ui.KeyTab || k.Mods != 0 || input.Composing() || c.preparing.Peek() {
 			return false
 		}
-		command, ok := strings.CutPrefix(k.Text(), "/")
-		if !ok {
+		text := k.Text()
+		pos := strings.LastIndexByte(text, '/')
+		if pos < 0 || (pos > 0 && !strings.ContainsRune(" \r\n\t", rune(text[pos-1]))) {
 			return false
 		}
+		command := text[pos+1:]
 		for _, p := range a.prompts.Peek() {
 			if strings.EqualFold(command, p.Command) {
-				k.SetText(expand(p.Body))
+				k.SetText(text[:pos] + expand(p.Body))
 				return true
 			}
 		}

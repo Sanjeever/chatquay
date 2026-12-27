@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sanjeever/chatquay/internal/rich"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -329,14 +330,25 @@ func (a *app) composer(current *conversation, compact bool) {
 				OnSubmit(send).ReadOnly(current.preparing)
 			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(38), s.Padding(8, 8, 4),
 				s.FontSize(a.chatSize), s.BorderWidth(0), s.Background(s.Transparent), s.Radius(8))
-			input.OnKey(func(key ui.KeyEvent) bool {
-				if key.Mods == ui.Cmd && key.Key == ui.KeyV && !input.Composing() {
-					formats := c.Clipboard().Formats()
-					if slices.Contains(formats, transfer.PNG) && !slices.Contains(formats, transfer.Text) {
-						a.pasteImage(current)
-						return true
-					}
+			input.OnPaste(func(text string) bool {
+				if input.Composing() || current.preparing.Peek() {
+					return false
 				}
+				if text == "" && slices.Contains(c.Clipboard().Formats(), transfer.PNG) {
+					a.pasteImage(current)
+					return true
+				}
+				if len(text) <= 16<<10 || !a.attachPastes.Peek() {
+					return false
+				}
+				if len(text) > rich.MaxAttachment {
+					current.notice.Set(a.words("Pasted text exceeds 16 MiB", "粘贴的文本超过 16 MiB"))
+					return true
+				}
+				a.receiveAttachments(current, []workspace.Attachment{{Name: a.words("Pasted text.txt", "粘贴文本.txt"), MIME: "text/plain", Data: []byte(text)}}, nil)
+				return true
+			})
+			input.OnKey(func(key ui.KeyEvent) bool {
 				if a.sendWithEnter.Peek() && key.Mods == 0 && key.Key == ui.KeyEnter && !input.Composing() {
 					send()
 					return true

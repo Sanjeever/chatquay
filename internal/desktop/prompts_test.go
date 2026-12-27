@@ -53,9 +53,9 @@ func TestPromptLibrary(t *testing.T) {
 	}
 	click("Message")
 	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("/review")
+	tt.Type("先检查 /review")
 	tt.Key(0, ui.KeyTab)
-	if draft.Peek() != "Review using Local / test" || a.active.Peek().busy.Peek() {
+	if draft.Peek() != "先检查 Review using Local / test" || a.active.Peek().busy.Peek() {
 		t.Fatal(draft.Peek())
 	}
 	if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {

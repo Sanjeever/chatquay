@@ -10,6 +10,37 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestLongPaste(t *testing.T) {
+	a, err := loadNativeTestApp(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 930, 700)
+	defer tt.Close()
+	if err := tt.Click("Message"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Existing draft")
+	value := strings.Repeat("很长的文本\n", 1200)
+	tt.SetClipboard(value)
+	tt.Key(ui.Cmd, ui.KeyV)
+	for len(a.work) > 0 {
+		job := <-a.work
+		job()
+		tt.Frame()
+	}
+	current := a.active.Peek()
+	d, err := a.store.Draft(t.Context(), current.id)
+	if err != nil || d.Text != "Existing draft" || len(d.Attachments) != 1 || string(d.Attachments[0].Data) != value {
+		t.Fatal("long paste did not preserve the draft", err)
+	}
+	a.attachPastes.Set(false)
+	tt.Key(ui.Cmd, ui.KeyV)
+	if current.draft.Peek() != "Existing draft"+value || len(current.attachments.Peek()) != 1 {
+		t.Fatal("inline paste option ignored")
+	}
+}
+
 func TestAttachmentPreview(t *testing.T) {
 	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "test.sqlite"), true)
 	if err != nil {

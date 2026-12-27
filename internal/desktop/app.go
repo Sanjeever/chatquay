@@ -47,6 +47,7 @@ type app struct {
 	theme           *ui.Signal[string]
 	reading         *ui.Signal[readingOptions]
 	sendWithEnter   *ui.Signal[bool]
+	attachPastes    *ui.Signal[bool]
 	settings        *ui.Signal[bool]
 	configPage      *ui.Signal[string]
 	edit            *ui.Signal[*textEdit]
@@ -390,6 +391,11 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.theme, a.language = ui.NewSignal(theme), ui.NewSignal(language)
 	a.hotkey, a.sendWithEnter = ui.NewSignal(hotkey), ui.NewSignal(sendKey == "enter")
+	pasteMode, err := s.Setting(ctx, "paste_mode")
+	if err != nil {
+		return nil, err
+	}
+	a.attachPastes = ui.NewSignal(pasteMode != "inline")
 	rawKeys, err := s.Setting(ctx, "shortcuts")
 	if err != nil {
 		return nil, err

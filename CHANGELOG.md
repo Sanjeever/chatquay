@@ -6,6 +6,8 @@
 
 ### Added
 
+- Paste text over 16 KiB as an attachment by default, or keep it inline in Preferences. Tab expands trailing slash commands without replacing prior draft text.
+
 - Star models to keep them at the top of model pickers across restarts.
 
 - Link knowledge libraries to a project. Project documents now enter the chat as reference attachments.
