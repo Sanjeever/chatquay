@@ -285,6 +285,64 @@ func TestSettingsPagesRender(t *testing.T) {
 	}
 }
 
+func TestTopicHistory(t *testing.T) {
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "topics.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	chats, err := store.ImportTranscripts(ctx, []storage.Transcript{{Title: "Topics", Messages: []workspace.Message{
+		{Role: workspace.User, Text: "question"}, {Role: workspace.AssistantRole, Text: "first answer"},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := chats[0]
+	if err := store.SaveSummary(ctx, old.BranchID, workspace.Summary{Through: 2, Text: "previous"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveDraftText(ctx, old.ID, "keep"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := loadApp(ctx, store, testSecrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 900, 720)
+	defer tt.Close()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		for len(a.work) > 0 {
+			job := <-a.work
+			job()
+			tt.Frame()
+		}
+	}
+	click("Conversation actions")
+	click("New topic")
+	c := a.active.Peek()
+	branch := c.chat.Peek().BranchID
+	if branch == old.BranchID || len(c.rows.Peek()) != 0 || c.draft.Peek() != "keep" {
+		t.Fatal("topic did not reset the transcript and preserve the draft")
+	}
+	if summary, err := store.Summary(ctx, branch); err != nil || summary.Through != 0 || summary.Text != "" {
+		t.Fatal(summary, err)
+	}
+	click("Conversation actions")
+	click("Topics and branches…")
+	click("first answer")
+	if c.chat.Peek().BranchID != old.BranchID || len(c.rows.Peek()) != 2 || c.draft.Peek() != "keep" {
+		t.Fatal("failed to restore previous topic")
+	}
+	if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+		t.Fatal(tt.Untracked(), tt.StaticEffects())
+	}
+}
+
 func TestConversationSettings(t *testing.T) {
 	ctx := t.Context()
 	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "options.sqlite"), true)

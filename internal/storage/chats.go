@@ -151,6 +151,54 @@ func (s *Store) SelectBranch(ctx context.Context, chatID string, branchID int64)
 	return err
 }
 
+// StartTopic keeps the previous path available but carries no messages or summary into the new path.
+func (s *Store) StartTopic(ctx context.Context, chat workspace.Chat) (int64, error) {
+	var id int64
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO branches(chat_id)
+			SELECT id FROM chats WHERE id=? AND branch_id=? AND EXISTS(
+				SELECT 1 FROM branch_messages WHERE branch_id=?)
+			AND NOT EXISTS (SELECT 1 FROM branch_messages bm JOIN messages m ON m.id=bm.message_id
+				WHERE bm.branch_id=? AND m.status='generating') RETURNING id`,
+			chat.ID, chat.BranchID, chat.BranchID, chat.BranchID).Scan(&id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE chats SET branch_id=? WHERE id=?", id, chat.ID)
+		return err
+	})
+	return id, err
+}
+
+type Topic struct {
+	// Branch identifies the selected history path.
+	Branch int64
+	// Preview shows a short excerpt of its final message.
+	Preview string
+	// Count is the last contiguous position in the branch.
+	Count int64
+}
+
+func (s *Store) Topics(ctx context.Context, chatID string, before int64) ([]Topic, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id,coalesce(substr(m.text,1,120),''),coalesce(bm.position,0)
+		FROM branches b LEFT JOIN branch_messages bm ON bm.branch_id=b.id
+			AND bm.position=(SELECT max(position) FROM branch_messages WHERE branch_id=b.id)
+		LEFT JOIN messages m ON m.id=bm.message_id
+		WHERE b.chat_id=? AND (?=0 OR b.id<?) ORDER BY b.id DESC LIMIT ?`, chatID, before, before, PageSize+1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var topics []Topic
+	for rows.Next() {
+		var topic Topic
+		if err := rows.Scan(&topic.Branch, &topic.Preview, &topic.Count); err != nil {
+			return nil, err
+		}
+		topics = append(topics, topic)
+	}
+	return topics, rows.Err()
+}
+
 func (s *Store) ForkChat(ctx context.Context, source workspace.Chat, through int64, title string) (workspace.Chat, error) {
 	c := source
 	c.ID, c.Title, c.Pinned, c.Updated = rand.Text(), title, false, time.Now()

@@ -6,6 +6,8 @@
 
 ### Added
 
+- Start a fresh topic and revisit earlier topics and reply branches in the same conversation.
+
 - Configure history length, memory, sampling, tools and automatic summaries for individual chats or reusable assistants.
 
 - Delete individual messages or a range on the active branch while keeping shared history in other branches.

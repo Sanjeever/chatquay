@@ -39,6 +39,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+**New topic** starts with an empty message history and summary while keeping the conversation’s settings, project and draft. Use **Topics and branches** to switch back to an earlier path. Check memory and project settings separately if you want to exclude shared context.
+
 Open **Conversation settings** from the conversation menu to override instructions, model, sampling, context limits and permitted tools for this chat. Recent turns include the current question. Disabling memory omits global and project memory from new requests. Existing messages, summaries and project documents are separate context sources. **Context summaries** controls automatic summarization (75% by default) and its instructions.
 
 The message menu can append a quote to your draft or delete one message, all earlier messages, or the selected message and everything after it. Deleting affects the current branch and clears summaries that cover deleted text. Other branches retain their copies.

@@ -49,6 +49,11 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 		label = a.words("Unpin conversation", "取消置顶")
 	}
 	menu.Item(label).OnClick(func() { chat.Pinned = !chat.Pinned; a.updateChat(current, chat) })
+	blocked := current.busy.Peek() || current.queueWrite.Peek() || current.summarizing.Peek()
+	menu.Item(a.words("New topic", "新话题")).Disabled(blocked || len(current.rows.Peek()) == 0).OnClick(func() { a.switchBranch(current, 0) })
+	menu.Item(a.words("Topics and branches…", "话题与分支…")).Disabled(blocked).OnClick(func() {
+		a.versions.Set(&branchSelection{current: current, history: true})
+	})
 	for _, assistant := range a.assistants.Peek() {
 		menu.Item(a.words("Use assistant ", "使用助手 ") + assistant.Name).OnClick(func() {
 			chat.Assistant = assistant
@@ -237,6 +242,7 @@ type modelSelection struct {
 type branchSelection struct {
 	current *conversation
 	items   []int64
+	history bool
 }
 
 func (a *app) textDialog(title, initial string, save func(string)) {
@@ -267,16 +273,89 @@ func (a *app) actionDialogs() {
 		}
 	})
 	ui.DialogFor(a.versions, func(v *branchSelection, panel ui.Element) {
-		panel.Label(a.words("Reply versions", "回复版本")).Style(s.Width(360))
+		if v.history {
+			a.topicHistory(v.current, panel)
+			return
+		}
+		panel.Label(a.words("Reply versions", "回复版本")).Style(s.Width(360), s.MaxHeight(s.Percent(90)))
 		title := a.words("Reply versions", "回复版本")
 		ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Semibold))
-		for i, branch := range v.items {
-			label := fmt.Sprintf(a.words("Version %d", "版本 %d"), i+1)
-			ui.Button(label).OnClick(func() {
-				a.versions.Set(nil)
-				a.switchBranch(v.current, branch)
-			})
-		}
+		ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1)).Children(func() {
+			for i, branch := range v.items {
+				label := fmt.Sprintf(a.words("Version %d", "版本 %d"), i+1)
+				ui.Button(label).Style(quiet, s.Width(s.Fill)).OnClick(func() {
+					a.versions.Set(nil)
+					a.switchBranch(v.current, branch)
+				})
+			}
+		})
+	})
+}
+
+func (a *app) topicHistory(current *conversation, panel ui.Element) {
+	title := a.words("Topics and branches", "话题与分支")
+	panel.Label(title).Style(s.Width(456), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(10))
+	ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(17))
+	items := ui.NewSignalFunc([]storage.Topic(nil), nil)
+	busy, more, previous := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	status := ui.NewSignal("")
+	cursors := []int64{0}
+	live := true
+	ui.OnCleanup(func() { live = false })
+	load := func(next []int64) {
+		busy.Set(true)
+		status.Set("")
+		runJob(a, status, func(ctx context.Context) ([]storage.Topic, error) {
+			return a.store.Topics(ctx, current.id, next[len(next)-1])
+		}, func(page []storage.Topic, err error) {
+			if !live {
+				return
+			}
+			busy.Set(false)
+			if err != nil {
+				status.Set(a.words("Could not load topics", "无法加载话题"))
+				return
+			}
+			cursors = next
+			previous.Set(len(next) > 1)
+			more.Set(len(page) > storage.PageSize)
+			items.Set(page[:min(len(page), storage.PageSize)])
+		})
+	}
+	load(cursors)
+	ui.Show(busy, func() { ui.Text(a.words("Loading…", "正在加载…")).Style(s.TextColor(muted)) })
+	ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
+	ui.Dynamic(func() {
+		page := items.Get()
+		ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MaxHeight(340)).Children(func() {
+			for _, topic := range page {
+				text := strings.Join(strings.Fields(topic.Preview), " ")
+				if text == "" {
+					text = a.words("Topic", "话题") + fmt.Sprintf(" #%d", topic.Branch)
+				}
+				isCurrent := func() bool { return current.chat.Get().BranchID == topic.Branch }
+				ui.ButtonBase().Label(text).AccessSelected(isCurrent).Style(quiet, s.Width(s.Fill), s.Padding(6, 10), s.Gap(8), s.When(isCurrent, s.Background(selected))).OnClick(func() {
+					a.versions.Set(nil)
+					if current.chat.Peek().BranchID != topic.Branch {
+						a.switchBranch(current, topic.Branch)
+					}
+				}).Children(func() {
+					ui.Text(text).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+					ui.Text(fmt.Sprintf(a.words("%d messages", "%d 条消息"), topic.Count)).Style(s.TextColor(muted), s.FontSize(12), s.NoShrink(true))
+					ui.Show(isCurrent, func() { ui.Icon(checkIcon).Style(s.Width(16), s.Height(16)) })
+				})
+			}
+		})
+	})
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Show(previous, func() {
+			ui.Button(a.words("Newer", "较新")).Disabled(busy).OnClick(func() { load(cursors[:len(cursors)-1]) })
+		})
+		ui.Show(more, func() {
+			ui.Button(a.words("Older", "较早")).Disabled(busy).OnClick(func() { page := items.Peek(); load(append(cursors, page[len(page)-1].Branch)) })
+		})
+		ui.Box().Style(s.Grow(1))
+		ui.Button(a.words("Close", "关闭")).OnClick(func() { a.versions.Set(nil) })
 	})
 }
 
@@ -290,40 +369,54 @@ func (a *app) replyVersions(current *conversation, message workspace.Message) {
 		return a.store.Versions(ctx, chat.ID, message.Position, prompt.ID)
 	}, func(branches []int64, err error) {
 		if err == nil && len(branches) > 0 {
-			a.versions.Set(&branchSelection{current, branches})
+			a.versions.Set(&branchSelection{current: current, items: branches})
 		}
 	})
 }
 
 func (a *app) switchBranch(current *conversation, branch int64) {
-	if current.busy.Peek() || current.queueWrite.Peek() {
+	if current.busy.Peek() || current.queueWrite.Peek() || current.summarizing.Peek() {
 		return
 	}
 	current.paused.Set(true)
 	current.queueWrite.Set(true)
-	runJob(a, current.notice, func(ctx context.Context) ([]workspace.Message, error) {
-		page, err := a.store.Page(ctx, branch, 0, storage.PageSize)
-		if err != nil {
-			return nil, err
+	selected := current.chat.Peek()
+	runJob(a, current.notice, func(ctx context.Context) (conversationData, error) {
+		if branch == 0 {
+			id, err := a.store.StartTopic(ctx, selected)
+			selected.BranchID = id
+			return conversationData{chat: selected}, err
 		}
-		return page, a.store.SelectBranch(ctx, current.id, branch)
-	}, func(page []workspace.Message, err error) {
+		selected.BranchID = branch
+		data, err := a.loadConversation(ctx, selected, 0)
+		if err != nil {
+			return conversationData{}, err
+		}
+		return data, a.store.SelectBranch(ctx, current.id, branch)
+	}, func(data conversationData, err error) {
 		current.queueWrite.Set(false)
 		if err != nil {
-			current.notice.Set(a.words("Could not switch reply version", "无法切换回复版本"))
+			current.notice.Set(a.words("Could not switch conversation history", "无法切换对话历史"))
 			return
 		}
 		chat := current.chat.Peek()
-		chat.BranchID = branch
+		chat.BranchID = data.chat.BranchID
 		current.chat.Set(chat)
 		a.upsertChat(chat)
+		page := data.page
 		rows := make([]*messageRow, 0, len(page))
 		for _, message := range page {
 			rows = append(rows, newRow(message))
 		}
 		current.rows.Set(rows)
 		current.more.Set(len(rows) > 0 && page[0].Position > 1)
-		current.newer.Set(false)
+		current.newer.Set(data.newer)
+		current.anchor, current.panelAnchor = data.anchor, data.anchor
+		jump := data.anchor
+		if jump.MessageID == 0 {
+			jump.MessageID = -chat.BranchID
+		}
+		current.jump.Set(jump)
 	})
 }
 
