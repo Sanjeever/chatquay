@@ -421,9 +421,8 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	if summary.Text != "" {
 		guidance = append(guidance, "Conversation summary\n"+summary.Text)
 	}
-	used := EstimateTokens(strings.Join(guidance, "\n\n"))
 	input.Instruction = strings.Join(guidance, "\n\n")
-	budget -= used
+	budget -= EstimateTokens(input.Instruction)
 	if budget < 0 {
 		budget = 0
 	}
@@ -449,14 +448,7 @@ history:
 					return input, err
 				}
 			}
-			cost := EstimateTokens(message.Text) + 16
-			for _, file := range message.Attachments {
-				if strings.HasPrefix(file.MIME, "image/") {
-					cost += 1024
-				} else {
-					cost += EstimateTokens(string(file.Data))
-				}
-			}
+			cost := EstimateMessage(message.Text, message.Attachments)
 			if len(input.History) > 0 && cost > budget {
 				break history
 			}

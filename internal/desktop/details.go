@@ -47,6 +47,7 @@ func (a *app) conversationDetails(current *conversation, reply *ui.Signal[*messa
 					detailLine(a.words("Loaded messages", "已加载消息"), func() string {
 						return fmt.Sprintf("%d", len(current.rows.Get()))
 					})
+					a.draftBudget(current)
 					detailLine(a.words("Context", "上下文"), func() string {
 						row := latest.Get()
 						if row == nil {
@@ -88,6 +89,67 @@ func detailLine(label string, value func() string) {
 			}
 			return "—"
 		}).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextAlign(s.End))
+	})
+}
+
+func (a *app) draftBudget(current *conversation) {
+	ctx := ui.Current()
+	cost := ui.NewSignal(-1)
+	var epoch uint64
+	var stop func()
+	ui.WatchFunc(func() workspace.Draft {
+		return workspace.Draft{Text: current.draft.Get(), Attachments: current.attachments.Get()}
+	}, func(d, _ workspace.Draft) {
+		epoch++
+		id := epoch
+		if stop != nil {
+			stop()
+		}
+		if d.Text == "" && len(d.Attachments) == 0 {
+			cost.Set(0)
+			return
+		}
+		cost.Set(-1)
+		stop = ctx.After(160*time.Millisecond, func() {
+			a.workers.Go(func() {
+				value := generation.EstimateMessage(d.Text, d.Attachments)
+				ctx.Post(func() {
+					if id == epoch {
+						cost.Set(value)
+					}
+				})
+			})
+		})
+	}, nil)
+	ui.OnCleanup(func() {
+		epoch++
+		if stop != nil {
+			stop()
+		}
+	})
+	budget := ui.NewMemo(func() int {
+		chat := current.chat.Get()
+		a.providers.Get()
+		cfg, ok := a.providerFor(chat.Model)
+		if !ok {
+			return 0
+		}
+		return generation.ContextBudget(cfg, chat.Model.ID, chat.Assistant)
+	})
+	detailLine(a.words("Input budget", "输入预算"), func() string {
+		if budget.Get() == 0 {
+			return ""
+		}
+		return fmt.Sprint(budget.Get())
+	})
+	detailLine(a.words("Estimated draft", "草稿估算"), func() string {
+		if cost.Get() < 0 {
+			return "…"
+		}
+		return fmt.Sprintf(a.words("%d tokens", "%d 个令牌"), cost.Get())
+	})
+	ui.Show(func() bool { return budget.Get() > 0 && cost.Get() > budget.Get() }, func() {
+		ui.Text(a.words("Draft exceeds the estimated budget. Shorten it or use a library.", "草稿可能超出输入预算，请缩短内容或使用知识库。")).Style(s.Width(s.Fill), s.TextColor(danger), s.FontSize(12))
 	})
 }
 

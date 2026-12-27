@@ -6,6 +6,8 @@
 
 ### Added
 
+- Check the input budget and estimated draft size, including attachments, in conversation details.
+
 - Choose to start in an empty chat without opening existing drafts or creating duplicates on every launch.
 
 - See generating chats, queued counts and pending approvals in the sidebar.

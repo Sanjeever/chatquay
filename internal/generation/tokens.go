@@ -1,12 +1,14 @@
 package generation
 
-import "github.com/Sanjeever/chatquay/internal/workspace"
+import (
+	"github.com/Sanjeever/chatquay/internal/workspace"
+	"strings"
+)
 
 const (
 	defaultContextWindow = 32_000
 	maxContextWindow     = 2_000_000
 	defaultOutputReserve = 4_096
-	minContextBudget     = 1_024
 )
 
 // EstimateTokens approximates a provider token count without a model-specific
@@ -44,5 +46,18 @@ func ContextBudget(p workspace.Provider, model string, assistant workspace.Assis
 		reserve = assistant.MaxOutput
 	}
 	reserve = min(reserve, window/2)
-	return max(minContextBudget, window-reserve)
+	return window - reserve
+}
+
+// EstimateMessage includes a fixed envelope and an allowance per image.
+func EstimateMessage(text string, files []workspace.Attachment) int {
+	n := EstimateTokens(text) + 16
+	for _, file := range files {
+		if strings.HasPrefix(file.MIME, "image/") {
+			n += 1024
+		} else {
+			n += EstimateTokens(string(file.Data))
+		}
+	}
+	return n
 }

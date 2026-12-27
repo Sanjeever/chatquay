@@ -21,6 +21,12 @@ func TestEstimateTokens(t *testing.T) {
 }
 
 func TestContextWindow(t *testing.T) {
+	if got := ContextBudget(workspace.Provider{}, "small", workspace.Assistant{Context: 512}); got != 256 {
+		t.Fatalf("small window budget = %d", got)
+	}
+	if got := EstimateMessage("灯塔", []workspace.Attachment{{MIME: "image/png"}, {MIME: "text/plain", Data: []byte("abcd")}}); got != 1043 {
+		t.Fatalf("draft estimate = %d", got)
+	}
 	p := workspace.Provider{Capabilities: map[string]workspace.ModelCapability{"model": {Context: 128_000}}}
 	if got := ContextWindow(p, "model", workspace.Assistant{}); got != 128_000 {
 		t.Fatalf("capability window = %d", got)
