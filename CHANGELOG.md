@@ -6,6 +6,8 @@
 
 ### Added
 
+- Reopen a running workspace, use native chat and tray menus, and opt into private background reply notifications.
+
 - Create reusable Markdown skills and grant access to their instructions per assistant or conversation.
 
 - Choose an Agent working folder and review individual file listings, reads and writes before they happen.

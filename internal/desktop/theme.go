@@ -81,6 +81,7 @@ func (a *app) applyAppearance() {
 		language = "en"
 	}
 	mygo.App.SetLocale(language)
+	a.updateNativeMenus()
 }
 
 func (a *app) setTheme(value string) {

@@ -356,6 +356,9 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 				} else if err != nil {
 					current.notice.Set(a.words("Generation failed. Check the provider settings or retry.", "生成失败。请检查服务商设置或重试。"))
 				}
+				if final == workspace.Complete || final == workspace.Failed {
+					a.notifyReply(current, final)
+				}
 				a.drainQueue(current)
 			})
 		})

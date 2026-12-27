@@ -31,6 +31,9 @@ type app struct {
 	cancel  context.CancelFunc
 
 	main, companion *mygo.Window
+	tray            *mygo.Tray
+	showTray        *ui.Signal[bool]
+	notifications   *ui.Signal[bool]
 	mainContext     *ui.Context
 	mainInput       *ui.TextAreaElement
 	panelInput      *ui.TextAreaElement
@@ -147,6 +150,12 @@ func Run(path string, smoke bool) error {
 	if create {
 		path = filepath.Join(profile, "chatquay-go.sqlite")
 	}
+	if !smoke {
+		primary, err := lockInstance(path)
+		if err != nil || !primary {
+			return err
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	store, err := storage.Open(ctx, path, create)
@@ -170,6 +179,11 @@ func Run(path string, smoke bool) error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
 	mygo.App.OnQuitCanceled(func() { a.quitting = false })
+	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+		if !a.quitting {
+			a.openMain()
+		}
+	})
 	mygo.App.OnActivate(func(visible bool) {
 		if !visible && !a.quitting {
 			a.openMain()
@@ -179,6 +193,7 @@ func Run(path string, smoke bool) error {
 	mygo.App.WhenReady(func() {
 		a.openMain()
 		a.applyAppearance()
+		a.setupTray()
 		if smoke {
 			smokeResult = checkNativeWindow(a.main)
 		} else {
@@ -243,6 +258,16 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		hotkeyError: ui.NewSignal(false), active: ui.NewSignal[*conversation](nil), sessions: make(map[string]*conversation),
 	}
 	a.gen = generation.New(s, secrets, a.client)
+	tray, err := s.Setting(ctx, "tray")
+	if err != nil {
+		return nil, err
+	}
+	notifications, err := s.Setting(ctx, "notifications")
+	if err != nil {
+		return nil, err
+	}
+	a.showTray = ui.NewSignal(tray != "off")
+	a.notifications = ui.NewSignal(notifications == "on")
 	a.chatOptions = ui.NewSignal[*workspace.Assistant](nil)
 	a.preview = ui.NewSignal[*workspace.Attachment](nil)
 	a.restored = ui.NewSignal("")
@@ -350,6 +375,9 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 
 func (a *app) openMain() {
 	if a.main != nil {
+		if a.main.IsMinimized() {
+			a.main.Restore()
+		}
 		a.main.Show()
 		a.main.Focus()
 		return
@@ -364,7 +392,7 @@ func (a *app) openMain() {
 		}),
 	})
 	a.main.OnClose(func(e *mygo.CloseEvent) {
-		if !a.quitting && a.registered != "" {
+		if !a.quitting && (a.registered != "" || a.tray != nil) {
 			e.PreventDefault()
 			a.main.Hide()
 		}

@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Launching the same workspace again brings its window forward. Closing the main window hides it while the tray or Quick Chat shortcut is active. Use **Quit ChatQuay** to exit. **Settings → Preferences** controls the tray and optional background reply notifications. Notifications omit message text and conversation titles.
+
 Use **Settings → Skills** to save a name, a short description of when to use the skill and up to 32 KiB of Markdown instructions. Enable it in an assistant or conversation. A tool-capable model receives the description and can request the instructions on demand. Skills grant no file or command permissions.
 
 Choose **Conversation tools → Agent working folder** to allow the model to propose directory listings, text reads and file writes. Review what will be shared or written each time. Escape denies the request. Reads support byte offsets for large UTF-8 files. Writes are limited to 32 KiB. Hidden paths and symbolic links are excluded. Turn off Agent above the composer to revoke access. The folder is kept in memory for this conversation, separate from MCP and search permissions. Approved content and proposed tool arguments are part of local chat history.

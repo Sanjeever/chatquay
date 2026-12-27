@@ -514,6 +514,7 @@ func watchEdits[T comparable](signal *ui.Signal[T], edited func(T)) {
 }
 
 func (a *app) preferencesPage() {
+	a.desktopPreferences()
 	settingsRow(a.words("Theme", "主题"), func() {
 		items := []string{a.words("System", "系统"), a.words("Light", "浅色"), a.words("Dark", "深色")}
 		values := []string{"system", "light", "dark"}
@@ -550,7 +551,11 @@ func (a *app) preferencesPage() {
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		ui.Text(a.words("Quick Chat shortcut", "快捷聊天键"))
-		record := ui.NewSignal(a.hotkey.Peek())
+		accelerator := a.hotkey.Peek()
+		if accelerator == "off" {
+			accelerator = ""
+		}
+		record := ui.NewSignal(accelerator)
 		apply := func(accelerator string) {
 			accelerator = strings.TrimSpace(accelerator)
 			if accelerator != "" && a.registerHotkey(accelerator) {
@@ -558,11 +563,11 @@ func (a *app) preferencesPage() {
 				a.savePreference("hotkey", accelerator)
 			}
 		}
-		ui.TextInput(record).Label(a.words("Quick Chat shortcut", "快捷聊天键")).Style(s.Width(s.Fill))
+		ui.TextInput(record).Placeholder(a.words("Disabled", "已停用")).Label(a.words("Quick Chat shortcut", "快捷聊天键")).Style(s.Width(s.Fill))
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Button(a.words("Apply", "应用")).OnClick(func() { apply(record.Peek()) })
 			ui.Button(a.words("Reset", "重置")).OnClick(func() { record.Set(defaultHotkey); apply(defaultHotkey) })
-			ui.Button(a.words("Disable", "停用")).OnClick(func() { apply("off"); record.Set("off") })
+			ui.Button(a.words("Disable", "停用")).OnClick(func() { apply("off"); record.Set("") })
 		})
 	})
 	ui.Show(a.hotkeyError, func() {
