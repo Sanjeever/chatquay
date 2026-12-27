@@ -6,6 +6,8 @@
 
 ### Added
 
+- See generating chats, queued counts and pending approvals in the sidebar.
+
 - Show message times and token totals in the transcript. Reply details include time to first output and total generation time.
 
 - Search indexed documents locally and preview a section without contacting a model. Hybrid search ranks sections found by both methods higher.

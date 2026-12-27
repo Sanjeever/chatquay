@@ -64,6 +64,7 @@ type app struct {
 	restored        *ui.Signal[string]
 	toolConfig      *ui.Signal[tools.Config]
 	chats           *ui.Signal[[]workspace.Chat]
+	running         *ui.Set[string]
 	manageChats     *ui.Signal[bool]
 	providers       *ui.Signal[[]workspace.Provider]
 	defaults        *ui.Signal[modelDefaults]
@@ -307,6 +308,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.toolConfig = ui.NewSignalFunc(cfg, nil)
 	a.manageChats = ui.NewSignal(false)
+	a.running = ui.NewSet[string]()
 	chats, err := s.ChatIndex(ctx)
 	if err != nil {
 		return nil, err

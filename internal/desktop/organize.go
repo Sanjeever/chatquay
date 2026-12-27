@@ -90,8 +90,25 @@ func (a *app) sidebarList(run func(func()) func()) {
 				icon = pinIcon
 			}
 			active := func() bool { return a.active.Get() != nil && a.active.Get().id == item.Chat }
-			navButton(item.Label, icon, "").AccessSelected(active).Style(s.When(active, s.Background(selected), s.TextColor(focus), s.Hover(s.Background(selected)))).
-				OnClick(run(func() { a.selectChat(workspace.Chat{ID: item.Chat}, workspace.Anchor{}) }))
+			ui.ButtonBase().Label(item.Label).AccessSelected(active).
+				Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.Padding(0, 8), s.Gap(8), s.TextColor(muted),
+					s.When(active, s.Background(selected), s.TextColor(focus), s.Hover(s.Background(selected)))).
+				OnClick(run(func() { a.selectChat(workspace.Chat{ID: item.Chat}, workspace.Anchor{}) })).Children(func() {
+				ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+				ui.Text(item.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.TextColor(ink)).TooltipTruncated()
+				ui.Show(func() bool { return a.running.Has(item.Chat) }, func() {
+					current := a.sessions[item.Chat]
+					ui.Text(func() string {
+						if current.approval.Get() != nil {
+							return a.words("Review", "待审批")
+						}
+						if n := len(current.pending.Get()); n > 0 {
+							return fmt.Sprintf(a.words("Queued %d", "排队 %d"), n)
+						}
+						return a.words("Running", "生成中")
+					}).Style(s.NoShrink(true), s.FontSize(11), s.TextColor(focus))
+				})
+			})
 		default:
 			ui.Text(item.Label).Style(s.TextColor(muted), s.FontSize(12), s.Padding(12, 8, 3), s.SingleLine(true)).TooltipTruncated()
 		}

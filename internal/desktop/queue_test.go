@@ -91,8 +91,14 @@ func TestQueueDrainsOnlyAfterCompletedTurn(t *testing.T) {
 	}
 	send("one")
 	first := wait("one")
+	if !tt.HasExactText("Running") {
+		t.Fatal("missing sidebar activity")
+	}
 	send("two")
 	send("three")
+	if !tt.HasExactText("Queued 2") {
+		t.Fatal("missing queue count")
+	}
 	if len(a.active.Peek().pending.Peek()) != 2 {
 		t.Fatal("follow-ups missing")
 	}
@@ -106,6 +112,9 @@ func TestQueueDrainsOnlyAfterCompletedTurn(t *testing.T) {
 	c := a.active.Peek()
 	if len(requests) != 0 || c.busy.Peek() || !c.paused.Peek() || len(c.pending.Peek()) != 1 {
 		t.Fatal("truncated response did not park remaining message")
+	}
+	if a.running.PeekLen() != 0 {
+		t.Fatal("stale activity")
 	}
 	click("Resume queue")
 	jobs()

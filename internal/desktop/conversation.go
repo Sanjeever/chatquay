@@ -340,6 +340,7 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 	chat := current.chat.Peek()
 	chat.Model = model
 	current.busy.Set(true)
+	a.running.Add(current.id)
 	openTools := a.generationTools(current, chat, cfg)
 	ask := a.approver(current, cfg)
 	recoverTool := func(ctx context.Context, name string) bool {
@@ -360,6 +361,7 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 			})
 			post(func() {
 				current.busy.Set(false)
+				a.running.Delete(current.id)
 				if !current.queueWrite.Peek() {
 					current.preparing.Set(false)
 				}
@@ -392,6 +394,7 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 	runJob(a, current.notice, run, func(_ struct{}, err error) {
 		if err != nil {
 			current.busy.Set(false)
+			a.running.Delete(current.id)
 			current.preparing.Set(false)
 			current.paused.Set(true)
 			current.notice.Set(a.words("Could not start generation", "无法开始生成"))
