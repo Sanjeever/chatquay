@@ -44,6 +44,16 @@ type Assistant struct {
 	Temperature, TopP     *float64
 	MaxOutput, Context    int
 	Tools                 []string
+	// HistoryTurns limits user turns including the pending question. Zero uses the token budget.
+	HistoryTurns int `json:"history_turns,omitempty"`
+	// ExcludeMemory omits global and project memories from chat requests.
+	ExcludeMemory bool `json:"exclude_memory,omitempty"`
+	// ManualSummary disables automatic compression for this configuration.
+	ManualSummary bool `json:"manual_summary,omitempty"`
+	// SummaryPercent is the window usage that triggers automatic compression.
+	SummaryPercent int `json:"summary_percent,omitempty"`
+	// SummaryPrompt replaces the default summary instructions.
+	SummaryPrompt string `json:"summary_prompt,omitempty"`
 }
 
 type Project struct {

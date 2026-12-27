@@ -115,6 +115,9 @@ func (a *app) generateSummary(current *conversation) {
 // room for history. Failures stay quiet; the manual action remains available.
 func (a *app) maybeAutoSummary(current *conversation, reply workspace.Message) {
 	chat := current.chat.Peek()
+	if chat.Assistant.ManualSummary {
+		return
+	}
 	cfg, ok := a.providerFor(chat.Model)
 	if !ok {
 		return
@@ -124,7 +127,11 @@ func (a *app) maybeAutoSummary(current *conversation, reply workspace.Message) {
 		used = reply.Usage.Input + reply.Usage.Output
 	}
 	window := int64(generation.ContextWindow(cfg, chat.Model.ID, chat.Assistant))
-	if window <= 0 || used <= 0 || used*100 < window*75 {
+	threshold := chat.Assistant.SummaryPercent
+	if threshold == 0 {
+		threshold = 75
+	}
+	if window <= 0 || used <= 0 || used*100 < window*int64(threshold) {
 		return
 	}
 	if current.summarizing.Peek() {
@@ -159,6 +166,9 @@ func (a *app) maybeAutoSummary(current *conversation, reply workspace.Message) {
 }
 
 func (a *app) summaryFor(ctx context.Context, chat workspace.Chat, cfg workspace.Provider, instruction string, upTo int64) (workspace.Summary, error) {
+	if chat.Assistant.SummaryPrompt != "" {
+		instruction = chat.Assistant.SummaryPrompt
+	}
 	before := int64(0)
 	if upTo > 0 {
 		before = upTo + 1

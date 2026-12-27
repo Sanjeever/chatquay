@@ -39,6 +39,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Open **Conversation settings** from the conversation menu to override instructions, model, sampling, context limits and permitted tools for this chat. Recent turns include the current question. Disabling memory omits global and project memory from new requests. Existing messages, summaries and project documents are separate context sources. **Context summaries** controls automatic summarization (75% by default) and its instructions.
+
 The message menu can append a quote to your draft or delete one message, all earlier messages, or the selected message and everything after it. Deleting affects the current branch and clears summaries that cover deleted text. Other branches retain their copies.
 
 While a reply streams, use the send shortcut or the arrow beside Stop to queue follow-ups with attachments. Open the queue above the composer to edit or remove messages. Messages run in order after a successful reply. Stopping, a failed turn, editing the queue, switching branches or restarting pauses delivery. Return to the original branch and choose **Resume queue** to send with the current conversation settings. Each conversation holds up to 16 queued messages with up to 128 KiB of text each.

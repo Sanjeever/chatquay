@@ -40,6 +40,11 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 		})
 	})
 	label := a.words("Pin conversation", "置顶对话")
+	menu.Item(a.words("Conversation settings…", "对话设置…")).OnClick(func() {
+		options := current.chat.Peek().Assistant
+		options.Model = current.chat.Peek().Model
+		a.chatOptions.Set(&options)
+	})
 	if chat.Pinned {
 		label = a.words("Unpin conversation", "取消置顶")
 	}
@@ -239,6 +244,7 @@ func (a *app) textDialog(title, initial string, save func(string)) {
 }
 
 func (a *app) actionDialogs() {
+	a.assistantEditor(a.chatOptions, true)
 	ui.DialogFor(a.edit, func(edit *textEdit, panel ui.Element) {
 		panel.Label(edit.title).Style(s.Width(490), s.Gap(8))
 		draft := ui.NewSignal(edit.text)

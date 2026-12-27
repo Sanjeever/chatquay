@@ -340,9 +340,14 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	if err != nil {
 		return input, err
 	}
-	globalMemory, err := s.store.Setting(ctx, "memory")
-	if err != nil {
-		return input, err
+	var globalMemory string
+	if a.ExcludeMemory {
+		projectMemory = ""
+	} else {
+		globalMemory, err = s.store.Setting(ctx, "memory")
+		if err != nil {
+			return input, err
+		}
 	}
 	summary, err := s.store.Summary(ctx, branch)
 	if err != nil {
@@ -381,6 +386,7 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	if budget < 0 {
 		budget = 0
 	}
+	turns := 0
 history:
 	for budget > 0 || len(input.History) == 0 {
 		page, err := s.store.HistoryPage(ctx, branch, before, storage.PageSize)
@@ -415,6 +421,12 @@ history:
 			}
 			budget -= cost
 			input.History = append(input.History, message)
+			if message.Role == workspace.User {
+				turns++
+				if a.HistoryTurns > 0 && turns >= a.HistoryTurns {
+					break history
+				}
+			}
 		}
 	}
 	slices.Reverse(input.History)

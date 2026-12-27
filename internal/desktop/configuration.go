@@ -29,9 +29,25 @@ func (a *app) assistantsPage() {
 			ui.Button(a.words("Edit", "编辑")).Style(quiet).OnClick(func() { editor.Set(&assistant) })
 		})
 	})
+	a.assistantEditor(editor, false)
+}
+
+func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat bool) {
 	ui.DialogFor(editor, func(original *workspace.Assistant, panel ui.Element) {
-		panel.Label(a.words("Assistant", "助手")).Style(s.Width(520), s.MaxHeight(s.Percent(94)))
+		current := a.active.Peek()
+		title := a.words("Assistant", "助手")
+		if perChat {
+			title = a.words("Conversation settings", "对话设置")
+		}
+		panel.Label(title).Style(s.Width(520), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)))
+		ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(18))
 		name, instruction := ui.NewSignal(original.Name), ui.NewSignal(original.Instruction)
+		turns := ui.NewSignal(number(original.HistoryTurns))
+		memory := ui.NewSignal(!original.ExcludeMemory)
+		auto := ui.NewSignal(!original.ManualSummary)
+		threshold := ui.NewSignal(number(original.SummaryPercent))
+		prompt := ui.NewSignal(original.SummaryPrompt)
+		advanced := ui.NewSignal(false)
 		model, status := ui.NewSignal(original.Model), ui.NewSignal("")
 		maxTokens, contextLimit := ui.NewSignal(number(original.MaxOutput)), ui.NewSignal(number(original.Context))
 		temp, topP := ui.NewSignal(decimal(original.Temperature)), ui.NewSignal(decimal(original.TopP))
@@ -50,9 +66,15 @@ func (a *app) assistantsPage() {
 		}
 		ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(7)).Children(func() {
-				inputField(a.words("Name", "名称"), "", name).Focus()
+				if !perChat {
+					inputField(a.words("Name", "名称"), "", name).Focus()
+				}
 				textField(a.words("Instructions", "指令"), instruction, 3, 6)
-				settingsRow(a.words("Default model", "默认模型"), func() {
+				modelLabel := a.words("Default model", "默认模型")
+				if perChat {
+					modelLabel = a.words("Model", "模型")
+				}
+				settingsRow(modelLabel, func() {
 					ui.Button(func() string {
 						if m := model.Get(); m.ID != "" {
 							return m.ID
@@ -60,10 +82,19 @@ func (a *app) assistantsPage() {
 						return a.words("Choose model", "选择模型")
 					}).OnClick(func() { a.modelChoice.Set(&modelSelection{initial: model.Peek(), choose: model.Set}) })
 				})
-				inputField(a.words("Temperature", "温度"), a.words("Default", "默认"), temp)
-				inputField("Top P", a.words("Default", "默认"), topP)
-				inputField(a.words("Maximum output tokens", "最大输出令牌数"), "", maxTokens)
-				inputField(a.words("Context tokens", "上下文令牌数"), "", contextLimit)
+				pairedInputs(a.words("Temperature", "温度"), temp, "Top P", topP, a.words("Default", "默认"))
+				pairedInputs(a.words("Maximum output tokens", "最大输出令牌数"), maxTokens, a.words("Context tokens", "上下文令牌数"), contextLimit, "")
+				inputField(a.words("Recent turns including the current prompt", "最近轮次（含当前提问）"), a.words("Fit to context window", "按上下文窗口自动选择"), turns)
+				ui.Checkbox(memory, a.words("Include global and project memory", "使用全局和项目记忆"))
+				ui.Collapsible(a.words("Context summaries", "上下文摘要"), advanced, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+						ui.Checkbox(auto, a.words("Summarize automatically", "自动生成摘要"))
+						ui.Show(auto, func() {
+							inputField(a.words("Window usage threshold (40–95%)", "窗口用量阈值（40–95%）"), "75", threshold)
+						})
+						textField(a.words("Custom summary instructions", "自定义摘要指令"), prompt, 2, 5)
+					})
+				})
 				if len(sources) > 0 {
 					ui.Text(a.words("Tools", "工具")).Style(s.TextColor(muted), s.Padding(4, 0, 0))
 					for _, source := range sources {
@@ -72,9 +103,9 @@ func (a *app) assistantsPage() {
 				}
 			})
 		})
-		ui.Text(status).Style(s.TextColor(danger))
+		ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
 		ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
-			if original.ID != "" {
+			if !perChat && original.ID != "" {
 				ui.Button(a.words("Delete", "删除")).OnClick(func() {
 					a.confirm(a.words("Delete assistant?", "删除助手？"), original.Name, func() {
 						a.write(status, a.words("Could not delete assistant", "无法删除助手"), func(ctx context.Context) error {
@@ -100,19 +131,56 @@ func (a *app) assistantsPage() {
 				if err == nil {
 					entry.TopP, err = optionalFloat(topP.Peek(), 1)
 				}
+				if err == nil {
+					entry.HistoryTurns, err = integer(turns.Peek())
+				}
+				entry.ExcludeMemory = !memory.Peek()
+				entry.ManualSummary = !auto.Peek()
+				entry.SummaryPrompt = strings.TrimSpace(prompt.Peek())
+				if err == nil && auto.Peek() {
+					entry.SummaryPercent, err = integer(threshold.Peek())
+					if entry.SummaryPercent != 0 && (entry.SummaryPercent < 40 || entry.SummaryPercent > 95) {
+						status.Set(a.words("Choose a threshold from 40 to 95", "请输入 40 到 95 之间的阈值"))
+						return
+					}
+				}
 				selected := make([]string, 0, len(sources))
 				for _, source := range sources {
 					if checks[source.id].Peek() {
 						selected = append(selected, source.id)
 					}
 				}
-				if len(selected) == len(sources) {
+				if !perChat && len(selected) == len(sources) {
 					entry.Tools = nil
 				} else {
 					entry.Tools = selected
 				}
-				if err != nil || entry.Name == "" {
-					status.Set(a.words("Enter a name and valid generation parameters", "请输入名称和有效的生成参数"))
+				if err != nil || (!perChat && entry.Name == "") {
+					status.Set(a.words("Check the required fields and generation parameters", "请检查必填项和生成参数"))
+					return
+				}
+				if perChat {
+					if current != a.active.Peek() || current.busy.Peek() || current.savingModel.Peek() > 0 {
+						status.Set(a.words("Wait for the current conversation to finish updating", "请等待当前对话更新完成"))
+						return
+					}
+					chat := current.chat.Peek()
+					chat.Assistant = entry
+					chat.Model = entry.Model
+					current.paused.Set(true)
+					current.savingModel.Set(1)
+					runJob(a, status, func(ctx context.Context) (struct{}, error) {
+						return struct{}{}, a.store.UpdateChat(ctx, chat)
+					}, func(_ struct{}, err error) {
+						current.savingModel.Set(0)
+						if err != nil {
+							status.Set(a.words("Could not save conversation settings", "无法保存对话设置"))
+							return
+						}
+						current.chat.Set(chat)
+						a.upsertChat(chat)
+						editor.Set(nil)
+					})
 					return
 				}
 				runJob(a, status, func(ctx context.Context) (workspace.Assistant, error) {
@@ -128,6 +196,14 @@ func (a *app) assistantsPage() {
 				})
 			})
 		})
+	})
+}
+
+func pairedInputs(firstLabel string, first *ui.Signal[string], secondLabel string, second *ui.Signal[string], placeholder string) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+		half := s.Of(s.Width(0), s.Grow(1), s.MinWidth(0))
+		ui.Column().Style(half).Children(func() { inputField(firstLabel, placeholder, first) })
+		ui.Column().Style(half).Children(func() { inputField(secondLabel, placeholder, second) })
 	})
 }
 

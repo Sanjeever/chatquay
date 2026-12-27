@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +31,39 @@ func (echoTools) Close() error                                             { ret
 func (noSecrets) Get(string) (string, error) { return "", credentials.ErrNotFound }
 func (noSecrets) Set(string, string) error   { return nil }
 func (noSecrets) Delete(string) error        { return nil }
+
+func TestHistoryScope(t *testing.T) {
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "scope.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.SetSetting(ctx, "memory", "private memory"); err != nil {
+		t.Fatal(err)
+	}
+	topics, err := store.ImportTranscripts(ctx, []storage.Transcript{{Title: "History", Messages: []workspace.Message{
+		{Role: workspace.User, Text: "old"}, {Role: workspace.AssistantRole, Text: "old answer"},
+		{Role: workspace.User, Text: "recent"}, {Role: workspace.AssistantRole, Text: "recent answer"},
+		{Role: workspace.User, Text: "current"},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := topics[0]
+	s := New(store, noSecrets{}, provider.New())
+	defer s.Close()
+	chat.Assistant = workspace.Assistant{Instruction: "role", HistoryTurns: 2, ExcludeMemory: true}
+	input, err := s.input(ctx, Request{Chat: chat}, chat.BranchID, 6)
+	if err != nil || input.Instruction != "role" || len(input.History) != 3 || input.History[0].Text != "recent" || input.History[2].Text != "current" {
+		t.Fatalf("%+v %v", input, err)
+	}
+	chat.Assistant = workspace.Assistant{}
+	input, err = s.input(ctx, Request{Chat: chat}, chat.BranchID, 6)
+	if err != nil || len(input.History) != 5 || !strings.Contains(input.Instruction, "private memory") {
+		t.Fatalf("%+v %v", input, err)
+	}
+}
 
 func BenchmarkTextHistory(b *testing.B) {
 	ctx := b.Context()

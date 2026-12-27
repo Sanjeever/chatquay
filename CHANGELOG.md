@@ -6,6 +6,8 @@
 
 ### Added
 
+- Configure history length, memory, sampling, tools and automatic summaries for individual chats or reusable assistants.
+
 - Delete individual messages or a range on the active branch while keeping shared history in other branches.
 
 - Quote a message in the active draft and undo the insertion as a single edit.

@@ -285,6 +285,45 @@ func TestSettingsPagesRender(t *testing.T) {
 	}
 }
 
+func TestConversationSettings(t *testing.T) {
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "options.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a, err := loadApp(ctx, store, testSecrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 900, 720)
+	defer tt.Close()
+	for _, label := range []string{"Conversation actions", "Conversation settings…", "Recent turns including the current prompt"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Type("2")
+	if err := tt.Click("Include global and project memory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	for len(a.work) > 0 {
+		job := <-a.work
+		job()
+		tt.Frame()
+	}
+	chat, err := store.Chat(ctx, a.active.Peek().id)
+	if err != nil || chat.Assistant.HistoryTurns != 2 || !chat.Assistant.ExcludeMemory || len(a.assistants.Peek()) != 0 {
+		t.Fatal(chat, err)
+	}
+	if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+		t.Fatal(tt.Untracked(), tt.StaticEffects())
+	}
+}
+
 func TestQuoteInDraft(t *testing.T) {
 	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "quote.sqlite"), true)
 	if err != nil {

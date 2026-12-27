@@ -45,6 +45,7 @@ type app struct {
 	configPage      *ui.Signal[string]
 	edit            *ui.Signal[*textEdit]
 	modelChoice     *ui.Signal[*modelSelection]
+	chatOptions     *ui.Signal[*workspace.Assistant]
 	versions        *ui.Signal[*branchSelection]
 	notice          *ui.Signal[string]
 	restored        *ui.Signal[string]
@@ -233,6 +234,7 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		hotkeyError: ui.NewSignal(false), active: ui.NewSignal[*conversation](nil), sessions: make(map[string]*conversation),
 	}
 	a.gen = generation.New(s, secrets, a.client)
+	a.chatOptions = ui.NewSignal[*workspace.Assistant](nil)
 	a.restored = ui.NewSignal("")
 	a.imported = ui.NewSignal("")
 	raw, err := s.Setting(ctx, "tools")
