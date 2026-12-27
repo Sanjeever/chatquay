@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+In **Settings → Shortcuts**, click a command’s shortcut and press a new combination. Clear unwanted bindings or restore defaults, then choose **Apply shortcuts**. Quick Chat’s system-wide shortcut is in Preferences.
+
 For voice input, select an OpenAI-compatible transcription model in **Settings → Default models**. Use the microphone button to record up to two minutes. **Transcribe** sends the recording to the displayed endpoint and inserts editable text into the draft. **Cancel** discards the recording. Audio stays in memory and is excluded from workspace backups.
 
 **Settings → Default models** selects separate models for new chats, titles and summaries. An assistant’s preferred model takes precedence for new chats. Title and summary requests send conversation excerpts to the selected providers. Turn off **Generate titles** to keep local titles.

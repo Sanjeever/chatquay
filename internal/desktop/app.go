@@ -41,6 +41,7 @@ type app struct {
 	quitting        bool
 	registered      string
 	hotkey          *ui.Signal[string]
+	shortcuts       *ui.Signal[shortcutMap]
 	hotkeyError     *ui.Signal[bool]
 	language        *ui.Signal[string]
 	theme           *ui.Signal[string]
@@ -356,6 +357,15 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 	}
 	a.theme, a.language = ui.NewSignal(theme), ui.NewSignal(language)
 	a.hotkey, a.sendWithEnter = ui.NewSignal(hotkey), ui.NewSignal(sendKey == "enter")
+	rawKeys, err := s.Setting(ctx, "shortcuts")
+	if err != nil {
+		return nil, err
+	}
+	keys, err := readShortcuts(rawKeys)
+	if err != nil {
+		return nil, err
+	}
+	a.shortcuts = ui.NewSignal(keys)
 	if len(chats) == 0 {
 		p, err := s.CreateChat(ctx, workspace.Chat{Model: a.defaultModel()})
 		if err != nil {

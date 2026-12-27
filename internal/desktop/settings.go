@@ -25,6 +25,7 @@ var settingsPages = []preferencesPage{
 	{"projects", "Projects", "项目"}, {"memory", "Memory", "记忆"},
 	{"knowledge", "Knowledge", "知识库"},
 	{"skills", "Skills", "技能"},
+	{"shortcuts", "Shortcuts", "快捷键"},
 	{"tools", "Tools", "工具"},
 	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
 }
@@ -89,6 +90,8 @@ func (a *app) settingsView() {
 								a.knowledgePage()
 							case "skills":
 								a.skillsPage()
+							case "shortcuts":
+								a.shortcutsPage()
 							case "tools":
 								a.toolsPage()
 							case "preferences":
@@ -558,6 +561,13 @@ func (a *app) preferencesPage() {
 		record := ui.NewSignal(accelerator)
 		apply := func(accelerator string) {
 			accelerator = strings.TrimSpace(accelerator)
+			if accelerator != "off" {
+				k, err := ui.ParseKeyShortcut(accelerator)
+				if err != nil || a.conflict(-1, k, a.shortcuts.Peek()) != nil {
+					a.hotkeyError.Set(true)
+					return
+				}
+			}
 			if accelerator != "" && a.registerHotkey(accelerator) {
 				a.hotkey.Set(accelerator)
 				a.savePreference("hotkey", accelerator)

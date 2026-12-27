@@ -34,14 +34,16 @@ func (a *app) layout(c *ui.Context, compact bool) {
 	railHidden := ui.NewSignal(false)
 	search := a.searchDialog(compact)
 	ui.Show(func() bool { return c.WindowActive().Get() }, a.actionDialogs)
-	ui.Shortcut(ui.Cmd, ui.KeyK, search)
-	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.newChat("", workspace.Assistant{}) })
+	a.bindShortcut(keySearch, search)
+	a.bindShortcut(keyNewChat, func() { a.newChat("", workspace.Assistant{}) })
 	if compact {
 		ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.companion.Hide() })
 		a.chatView(true, nil, nil, search)
 		return
 	}
-	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settings.Set(!a.settings.Peek()) })
+	a.bindShortcut(keySettings, func() { a.settings.Set(!a.settings.Peek()) })
+	a.bindShortcut(keyImages, func() { a.images.open.Set(true) })
+	a.bindShortcut(keyManage, func() { a.manageChats.Set(true) })
 	ui.Dialog(a.images.open, a.imageDialog)
 	ui.Dialog(a.manageChats, a.organizer)
 	ui.Show(a.settings, func() { a.settingsView() }, func() {
@@ -107,8 +109,13 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12, 16), s.Gap(2)).Children(func() {
 			navButton(a.words("New chat", "新对话"), editIcon, "").OnClick(run(func() { a.newChat("", workspace.Assistant{}) }))
-			navButton(a.words("Search", "搜索"), searchIcon, ui.ShortcutText(ui.Cmd, ui.KeyK)).
-				KeyShortcuts(ui.Cmd, ui.KeyK).OnClick(run(search))
+			ui.Dynamic(func() {
+				key := a.shortcuts.Get()[keySearch]
+				button := navButton(a.words("Search", "搜索"), searchIcon, key.String()).OnClick(run(search))
+				if !key.IsZero() {
+					button.KeyShortcuts(key.Mods, key.Key)
+				}
+			})
 			navButton(a.words("Images", "图片"), imageIcon, "").OnClick(run(func() { a.images.open.Set(true) }))
 		})
 		a.sidebarList(run)

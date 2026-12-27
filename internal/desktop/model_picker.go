@@ -58,7 +58,6 @@ func (a *app) composerModel(current *conversation) {
 	}
 	disabled := func() bool { return current.preparing.Get() || current.savingModel.Get() > 0 }
 	trigger := ui.ButtonBase().Label(label).Tooltip(a.words("Choose model", "选择模型")).
-		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyM).
 		Style(quiet, s.MaxWidth(200), s.MinWidth(0), s.Padding(0, 8), s.Gap(6), s.NoShrink(false),
 			s.When(open, s.Background(hover))).
 		Disabled(disabled).OnClick(func() { open.Set(!open.Peek()) }).
@@ -67,7 +66,7 @@ func (a *app) composerModel(current *conversation) {
 			ui.Text(label).Style(s.MinWidth(0), s.NoWrap(true)).TooltipTruncated()
 			ui.Icon(chevronIcon).Style(s.Width(13), s.Height(13), s.TextColor(muted), s.NoShrink(true))
 		})
-	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyM, func() {
+	a.bindShortcut(keyModel, func() {
 		if !ui.Untrack(disabled) {
 			open.Set(true)
 		}

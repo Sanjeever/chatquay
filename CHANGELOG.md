@@ -6,6 +6,8 @@
 
 ### Added
 
+- Record or clear app shortcuts, check for conflicts and restore default bindings.
+
 - Record voice drafts locally and send audio to a selected transcription model after confirmation.
 
 - Group chats in folders, filter and organize multiple conversations, and restore archived chats from a virtualized list.
