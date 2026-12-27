@@ -6,6 +6,8 @@
 
 ### Added
 
+- Test a model before saving its provider. Discovery now preserves manually entered IDs.
+
 - Use Google Gemini with paginated model discovery, image input, thought summaries, signed tool calls and usage totals.
 
 - Connect to Ollama’s native chat and model list APIs, including image input, thinking, tools and token counts.
@@ -19,5 +21,7 @@
 - Add the first provider directly from an empty chat. The neutral light and dark themes use tighter controls, and narrow windows give the Quick Chat shortcut its own line with a reset action.
 
 ### Fixed
+
+- Changing a provider URL requires a new key or explicit removal of the old key before reuse.
 
 - Opening Preferences or restoring a draft no longer schedules unnecessary writes.

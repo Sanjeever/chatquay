@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -193,8 +195,15 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	advanced := ui.NewSignal(false)
 	busy := ui.NewSignal(false)
 	status := ui.NewSignal("")
+	resultText := ui.NewSignal("")
+	var stop context.CancelFunc
 	mounted := true
-	ui.OnCleanup(func() { mounted = false })
+	ui.OnCleanup(func() {
+		mounted = false
+		if stop != nil {
+			stop()
+		}
+	})
 	read := func() (workspace.Provider, error) {
 		result := original
 		result.Name = strings.TrimSpace(name.Peek())
@@ -215,6 +224,67 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			return result, err
 		}
 		return result, provider.ValidateCustomization(result)
+	}
+	probe := func(test bool) {
+		cfg, err := read()
+		status.Set("")
+		resultText.Set("")
+		if err != nil {
+			status.Set(a.words("Check the advanced request options", "请检查高级请求选项"))
+			return
+		}
+		if _, err := provider.Endpoint(cfg.Endpoint, cfg.API, false); err != nil {
+			status.Set(a.words("Enter a valid HTTP(S) URL", "请输入有效的 HTTP(S) 地址"))
+			return
+		}
+		if test && len(cfg.Models) == 0 {
+			status.Set(a.words("Enter or discover a model first", "请先输入或发现模型"))
+			return
+		}
+		entered := strings.TrimSpace(key.Peek())
+		busy.Set(true)
+		if test {
+			resultText.Set(a.words("Testing ", "正在测试 ") + cfg.Models[0] + "…")
+		} else {
+			resultText.Set(a.words("Discovering models…", "正在发现模型…"))
+		}
+		ctx, cancel := context.WithTimeout(a.ctx, 25*time.Second)
+		stop = cancel
+		post := a.mainContext.Post
+		a.workers.Go(func() {
+			defer cancel()
+			ids, err := a.probeProvider(ctx, original, cfg, entered, test)
+			post(func() {
+				if !mounted {
+					return
+				}
+				stop = nil
+				busy.Set(false)
+				resultText.Set("")
+				latest, parseErr := read()
+				if parseErr != nil || !reflect.DeepEqual(latest, cfg) || entered != strings.TrimSpace(key.Peek()) {
+					status.Set(a.words("Settings changed. Run the check again.", "配置已更改，请重新检查。"))
+					return
+				}
+				switch {
+				case errors.Is(err, errKeyDestination):
+					status.Set(a.words("Enter a key for the new endpoint or remove the saved key.", "请为新地址输入密钥或移除已保存的密钥。"))
+				case errors.Is(err, context.DeadlineExceeded):
+					status.Set(a.words("Provider timed out", "服务商响应超时"))
+				case err != nil && test:
+					status.Set(a.words("Model test failed. Check the URL, key and model ID.", "模型测试失败，请检查地址、密钥和模型 ID。"))
+				case err != nil:
+					status.Set(a.words("Could not discover models", "无法发现模型"))
+				case test:
+					resultText.Set(cfg.Models[0] + a.words(" responded", " 已响应"))
+				case len(ids) == 0:
+					status.Set(a.words("No models found", "未发现模型"))
+				default:
+					models.Set(strings.Join(splitModels(strings.Join(slices.Concat(cfg.Models, ids), "\n")), "\n"))
+					resultText.Set(fmt.Sprintf(a.words("Models found: %d", "发现 %d 个模型"), len(ids)))
+				}
+			})
+		})
 	}
 	ui.Text(a.words("Provider", "服务商")).Style(s.FontSize(18), s.FontWeight(s.Semibold))
 	ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
@@ -240,45 +310,12 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 		})
 	})
 	ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
+	ui.Show(func() bool { return resultText.Get() != "" }, func() { ui.Text(resultText).Style(s.TextColor(muted), s.SingleLine(true)).TooltipTruncated() })
 	ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Width(s.Fill)).Children(func() {
-		ui.Button(a.words("Discover models", "发现模型")).Disabled(busy).OnClick(func() {
-			cfg, parseErr := read()
-			if parseErr != nil {
-				status.Set(a.words("Enter valid advanced JSON", "请输入有效的高级 JSON"))
-				return
-			}
-			entered := strings.TrimSpace(key.Peek())
-			busy.Set(true)
-			status.Set("")
-			post := a.mainContext.Post
-			a.workers.Go(func() {
-				ctx, cancel := context.WithTimeout(a.ctx, 25*time.Second)
-				defer cancel()
-				secret := entered
-				var err error
-				if cfg.ID != "" && secret == "" {
-					secret, err = a.secrets.Get(cfg.ID)
-					if errors.Is(err, credentials.ErrNotFound) {
-						err = nil
-					}
-				}
-				var ids []string
-				if err == nil {
-					ids, err = a.client.Models(ctx, cfg, secret)
-				}
-				post(func() {
-					if !mounted {
-						return
-					}
-					busy.Set(false)
-					if err != nil {
-						status.Set(a.words("Could not discover models", "无法发现模型"))
-						return
-					}
-					models.Set(strings.Join(ids, "\n"))
-				})
-			})
-		})
+		ui.Button(a.words("Discover models", "发现模型")).Disabled(busy).OnClick(func() { probe(false) })
+		ui.Button(a.words("Test model", "测试模型")).Disabled(busy).
+			Tooltip(a.words("Send a short test to the first model. Usage charges may apply.", "向首个模型发送简短测试，可能产生费用。")).
+			OnClick(func() { probe(true) })
 		if original.ID != "" {
 			ui.MenuButton("⋯", func(menu *ui.Menu) {
 				menu.Item(a.words("Remove API key", "移除 API 密钥")).OnClick(func() {
@@ -303,7 +340,7 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 						})
 					})
 				})
-			}).Label(a.words("Provider actions", "服务商操作"))
+			}).Label(a.words("Provider actions", "服务商操作")).Disabled(busy)
 		}
 		ui.Box().Style(s.Grow(1))
 		ui.Button(a.words("Cancel", "取消")).OnClick(close)
@@ -327,6 +364,17 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			busy.Set(true)
 			status.Set("")
 			runJob(a, status, func(ctx context.Context) (workspace.Provider, error) {
+				var previous string
+				if cfg.ID != "" && (cfg.Endpoint != original.Endpoint || secret != "") {
+					var err error
+					previous, err = a.providerSecret(original, original, "")
+					if err != nil {
+						return cfg, err
+					}
+					if previous != "" && secret == "" {
+						return cfg, errKeyDestination
+					}
+				}
 				if cfg.ID == "" {
 					cfg.ID = rand.Text()
 				}
@@ -336,8 +384,12 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 					}
 				}
 				out, err := a.store.SaveProvider(ctx, cfg)
-				if err != nil && original.ID == "" && secret != "" {
-					err = errors.Join(err, a.secrets.Delete(cfg.ID))
+				if err != nil && secret != "" {
+					if previous != "" {
+						err = errors.Join(err, a.secrets.Set(cfg.ID, previous))
+					} else {
+						err = errors.Join(err, a.secrets.Delete(cfg.ID))
+					}
 				}
 				return out, err
 			}, func(out workspace.Provider, err error) {
@@ -345,6 +397,9 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 					if mounted {
 						busy.Set(false)
 						status.Set(a.words("Could not save provider or credential", "无法保存服务商或密钥"))
+						if errors.Is(err, errKeyDestination) {
+							status.Set(a.words("Enter a key for the new endpoint or remove the saved key.", "请为新地址输入密钥或移除已保存的密钥。"))
+						}
 					}
 					return
 				}
@@ -363,10 +418,52 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	})
 }
 
+var errKeyDestination = errors.New("stored key belongs to a different endpoint")
+
+func (a *app) providerSecret(original, cfg workspace.Provider, entered string) (string, error) {
+	if entered != "" || original.ID == "" {
+		return entered, nil
+	}
+	key, err := a.secrets.Get(original.ID)
+	if errors.Is(err, credentials.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if key != "" && original.Endpoint != cfg.Endpoint {
+		return "", errKeyDestination
+	}
+	return key, nil
+}
+
+func (a *app) probeProvider(ctx context.Context, original, cfg workspace.Provider, entered string, test bool) ([]string, error) {
+	secret, err := a.providerSecret(original, cfg, entered)
+	if err != nil {
+		return nil, err
+	}
+	if !test {
+		return a.client.Models(ctx, cfg, secret)
+	}
+	input := provider.Input{Model: cfg.Models[0], Assistant: workspace.Assistant{MaxOutput: 64}}
+	history := provider.History(cfg.API, []workspace.Message{{Role: workspace.User, Text: "Reply with OK."}})
+	received := false
+	_, err = a.client.Stream(ctx, cfg, secret, input, history, func(delta provider.Delta) error {
+		received = received || strings.TrimSpace(delta.Text) != ""
+		return nil
+	})
+	if err == nil && !received {
+		return nil, errors.New("model returned no text")
+	}
+	return nil, err
+}
+
 func splitModels(value string) []string {
 	var result []string
+	seen := make(map[string]bool)
 	for _, line := range strings.Split(value, "\n") {
-		if model := strings.TrimSpace(line); model != "" && !slices.Contains(result, model) {
+		if model := strings.TrimSpace(line); model != "" && !seen[model] {
+			seen[model] = true
 			result = append(result, model)
 		}
 	}

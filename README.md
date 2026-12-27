@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+**Test model** sends a short sample to the first model ID in the form. The provider may charge for it. Discovery adds new IDs to the list. After changing the base URL, enter a key for the new destination or remove the saved key.
+
 For **Google Gemini**, use the Gemini API base URL (the default is `https://generativelanguage.googleapis.com/v1beta`) and your API key. Discover chat models or enter a model ID. Leave reasoning effort empty for the model default. Set a level such as `low` on models with thinking levels.
 
 For a local Ollama server, choose **Ollama** in the provider form. The default URL is `http://127.0.0.1:11434`. **Discover models** lists installed models without downloading weights. For a model that supports thinking, set reasoning effort to `true`, `false` or a level supported by the model.
