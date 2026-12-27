@@ -35,6 +35,8 @@ type document struct {
 }
 
 type Topic struct {
+	// Active marks the branch selected at export.
+	Active bool `json:"active"`
 	// Name identifies a Chatbox session or historical thread.
 	Name string `json:"name"`
 	// Messages excludes unselected forks.
@@ -69,23 +71,33 @@ func Import(ctx context.Context, store *storage.Store, path string) ([]workspace
 		return nil, ErrSize
 	}
 	var doc document
-	if !utf8.Valid(raw) || json.Unmarshal(raw, &doc) != nil || len(doc.Messages) == 0 {
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &doc) != nil {
 		return nil, ErrFormat
 	}
-	native := doc.Format == "chatquay-transcript"
+	native := doc.Format == "chatquay-transcript" || doc.Format == "chatquay-history"
+	paths := append([]Topic{doc.Topic}, doc.Threads...)
 	switch {
-	case native && doc.Version == 1 && len(doc.Threads) == 0:
+	case doc.Format == "chatquay-history" && doc.Version == 1 && len(doc.Threads) > 0:
+		doc.Name = doc.Title
+		paths = doc.Threads
+		for i, path := range paths {
+			if path.Active {
+				paths[0], paths[i] = path, paths[0]
+				break
+			}
+		}
+	case doc.Format == "chatquay-transcript" && doc.Version == 1 && len(doc.Threads) == 0:
 		doc.Name = doc.Title
 	case doc.Format == "" && doc.Name != "":
 	default:
 		return nil, ErrFormat
 	}
-	if len(doc.Threads) >= 256 {
+	if len(paths) > 256 {
 		return nil, ErrSize
 	}
 	var topics []storage.Transcript
 	remaining := 50000
-	for i, source := range append([]Topic{doc.Topic}, doc.Threads...) {
+	for i, source := range paths {
 		title := doc.Name
 		if i > 0 && source.Name != "" {
 			title += " / " + source.Name

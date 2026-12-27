@@ -57,6 +57,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+**Export conversation → All topics and branches (JSON)** saves the text of each path including its shared history. Importing that file creates separate conversations. Cancel a running export above the composer.
+
 Select libraries in a project to use them in every conversation in that project. Project reference files travel as user attachments within the context budget. Review the selected models and documents before sending.
 
 Agent command execution is off until you choose a specific executable from the working folder bar. Review the executable and each argument before approving a run. Programs run with your account permissions and can access files outside the chosen directory and the network. Each run has a 30-second deadline and 32 KiB output limit. Sharing command output needs a second approval. Select the program name to remove it. Completed text writes can be previewed from the tool details.

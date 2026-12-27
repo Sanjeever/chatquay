@@ -13,6 +13,52 @@ import (
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
+func TestExportAllPaths(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	s, err := storage.Open(ctx, filepath.Join(dir, "all.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	chats, err := s.ImportTranscripts(ctx, []storage.Transcript{
+		{Title: "Test", Messages: []workspace.Message{{Role: workspace.User, Text: "prompt"}, {Role: workspace.AssistantRole, Text: "first"}}},
+		{Title: "Unrelated", Messages: []workspace.Message{{Role: workspace.User, Text: "private"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := chats[0]
+	cutoff := int64(1)
+	var reply workspace.Message
+	branch, err := s.BeginTurn(ctx, chat, &cutoff, nil, &reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply.Text, reply.Status = "second", workspace.Complete
+	if err := s.SaveReply(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "export.json")
+	if err := Export(ctx, s, branch, "Test", "history", path); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || !json.Valid(raw) || strings.Contains(string(raw), "private") {
+		t.Fatal("invalid or unscoped export", err)
+	}
+	copies, err := Import(ctx, s, path)
+	if err != nil || len(copies) != 2 {
+		t.Fatal(copies, err)
+	}
+	for i, want := range []string{"second", "first"} {
+		page, err := s.Page(ctx, copies[i].BranchID, 0, 4)
+		if err != nil || len(page) != 2 || page[1].Text != want || page[0].Text != "prompt" {
+			t.Fatal(page, err)
+		}
+	}
+}
+
 func TestExport(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()

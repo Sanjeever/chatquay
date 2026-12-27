@@ -18,13 +18,17 @@ const messageColumns = historyColumns + ",m.status,m.detail"
 
 // ReadTranscript streams one SQLite snapshot without reading attachment payloads
 // or private model instructions. A missing branch is distinct from an empty one.
-func (s *Store) ReadTranscript(ctx context.Context, branch int64, emit func(workspace.Role, string, []string) error) error {
+func (s *Store) ReadTranscript(ctx context.Context, branch int64, all bool, emit func(int64, workspace.Role, string, []string) error) error {
+	filter := "b.id=?"
+	if all {
+		filter = "b.chat_id=(SELECT chat_id FROM branches WHERE id=?)"
+	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT coalesce(m.role,''), coalesce(m.text,''),
+		SELECT b.id,coalesce(m.role,''), coalesce(m.text,''),
 		       (SELECT json_group_array(name ORDER BY id) FROM attachments WHERE message_id=m.id)
 		FROM branches b LEFT JOIN branch_messages bm ON bm.branch_id=b.id
 		LEFT JOIN messages m ON m.id=bm.message_id
-		WHERE b.id=? ORDER BY bm.position`, branch)
+		WHERE `+filter+` ORDER BY b.id,bm.position`, branch)
 	if err != nil {
 		return err
 	}
@@ -34,17 +38,15 @@ func (s *Store) ReadTranscript(ctx context.Context, branch int64, emit func(work
 		found = true
 		var role workspace.Role
 		var text, names string
-		if err := rows.Scan(&role, &text, &names); err != nil {
+		var path int64
+		if err := rows.Scan(&path, &role, &text, &names); err != nil {
 			return err
-		}
-		if role == "" {
-			continue
 		}
 		var files []string
 		if err := json.Unmarshal([]byte(names), &files); err != nil {
 			return err
 		}
-		if err := emit(role, text, files); err != nil {
+		if err := emit(path, role, text, files); err != nil {
 			return err
 		}
 	}

@@ -97,16 +97,13 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 	menu.Submenu(a.words("Export conversation", "导出对话"), func(formats *ui.Menu) {
 		for _, format := range []struct{ label, extension string }{
 			{"Markdown", "md"}, {a.words("Plain text", "纯文本"), "txt"}, {"HTML", "html"}, {"JSON", "json"},
+			{a.words("All topics and branches (JSON)", "全部话题和分支（JSON）"), "history"},
 		} {
 			formats.Item(format.label + "…").OnClick(func() {
-				title := a.chatTitle(chat.Title)
-				a.saveFile(a.window(compact), a.words("Export conversation", "导出对话"), "conversation."+format.extension,
-					format.extension, current.notice, func(ctx context.Context, path string) error {
-						return transcript.Export(ctx, a.store, chat.BranchID, title, format.extension, path)
-					})
+				a.exportTranscript(current, compact, format.extension)
 			})
 		}
-	})
+	}).Disabled(current.exporting.Peek())
 	menu.Item(a.words("Context summary…", "上下文摘要…")).Disabled(blocked).OnClick(func() { a.editSummary(current) })
 	menu.Item(a.words("Generate context summary…", "生成上下文摘要…")).Disabled(blocked).OnClick(func() { a.generateSummary(current) })
 	menu.Item(a.words("Delete conversation…", "删除对话…")).OnClick(func() {
@@ -467,6 +464,36 @@ func (a *app) editSummary(current *conversation) {
 		if current.chat.Peek().BranchID == branch && current == a.active.Peek() {
 			a.reviewSummary(current, workspace.Summary{Text: out.previous.Text, Through: out.through})
 		}
+	})
+}
+
+func (a *app) exportTranscript(current *conversation, compact bool, format string) {
+	chat := current.chat.Peek()
+	title := a.chatTitle(chat.Title)
+	extension := format
+	if extension == "history" {
+		extension = "json"
+	}
+	parent, post := a.window(compact), a.mainContext.Post
+	label := a.words("Export conversation", "导出对话")
+	ctx, cancel := context.WithCancel(a.ctx)
+	current.stopExport = cancel
+	current.exporting.Set(true)
+	a.workers.Go(func() {
+		defer cancel()
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: parent, Title: label, DefaultPath: "conversation." + extension,
+			Filters: []mygo.FileFilter{{Name: extension, Extensions: []string{extension}}}})
+		if err == nil && path != "" && ctx.Err() == nil {
+			err = transcript.Export(ctx, a.store, chat.BranchID, title, format, path)
+		}
+		stopped := ctx.Err() != nil
+		post(func() {
+			current.stopExport = nil
+			current.exporting.Set(false)
+			if !stopped && err != nil {
+				current.notice.Set(a.words("Could not export conversation", "无法导出对话"))
+			}
+		})
 	})
 }
 

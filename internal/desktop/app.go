@@ -98,6 +98,8 @@ type conversation struct {
 	paging       *ui.Signal[bool]
 	summarizing  *ui.Signal[bool]
 	stopSummary  context.CancelFunc
+	exporting    *ui.Signal[bool]
+	stopExport   context.CancelFunc
 	summaryDraft *ui.Signal[*workspace.Summary]
 	more         *ui.Signal[bool]
 	newer        *ui.Signal[bool]
@@ -128,7 +130,8 @@ func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.M
 		rows = append(rows, newRow(m))
 	}
 	return &conversation{
-		id: c.ID, chat: ui.NewSignalFunc(c, nil), draft: ui.NewSignal(d.Text), attachments: ui.NewSignalFunc(d.Attachments, nil),
+		exporting: ui.NewSignal(false),
+		id:        c.ID, chat: ui.NewSignalFunc(c, nil), draft: ui.NewSignal(d.Text), attachments: ui.NewSignalFunc(d.Attachments, nil),
 		rows: ui.NewSignalFunc(rows, nil), busy: ui.NewSignal(false), preparing: ui.NewSignal(false),
 		pending: ui.NewSignalFunc([]workspace.Pending(nil), nil), paused: ui.NewSignal(false), queueWrite: ui.NewSignal(false),
 		directory: ui.NewSignal(""), program: ui.NewSignal(""), approval: ui.NewSignal[*agentApproval](nil),

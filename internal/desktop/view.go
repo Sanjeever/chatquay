@@ -304,6 +304,13 @@ func (a *app) composer(current *conversation, compact bool) {
 			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger))
 		})
 		a.queueBar(current)
+		ui.Show(current.exporting, func() {
+			ui.Button(a.words("Exporting · Cancel", "正在导出 · 取消")).Style(quiet).OnClick(func() {
+				if current.stopExport != nil {
+					current.stopExport()
+				}
+			})
+		})
 		ui.Show(current.summarizing, func() {
 			ui.Button(a.words("Summarizing · Cancel", "正在生成摘要 · 取消")).Style(quiet).OnClick(func() {
 				if current.stopSummary != nil {

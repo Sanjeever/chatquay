@@ -49,24 +49,40 @@ func write(ctx context.Context, store *storage.Store, branch int64, title, forma
 <title>%[1]s</title><style>body{color-scheme:light dark;background:Canvas;color:CanvasText;font:16px/1.6 system-ui;max-width:46rem;margin:3rem auto;padding:0 1rem;overflow-wrap:anywhere}h1{font-size:1.4rem}h2{font-size:1rem;border-top:1px solid #8886;padding-top:1rem}p{white-space:pre-wrap}</style>
 <main><h1>%[1]s</h1>`, html.EscapeString(title))
 		end = "</main>\n"
-	case "json":
+	case "json", "history":
 		encoded, err := json.Marshal(title)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, `{"format":"chatquay-transcript","version":1,"title":%s,"messages":[`, encoded)
+		if format == "history" {
+			fmt.Fprintf(w, `{"format":"chatquay-history","version":1,"title":%s,"threads":[`, encoded)
+		} else {
+			fmt.Fprintf(w, `{"format":"chatquay-transcript","version":1,"title":%s,"messages":[`, encoded)
+		}
 		end = "]}\n"
 	default:
 		return errors.New("unsupported transcript format")
 	}
 	separator := ""
-	err := store.ReadTranscript(ctx, branch, func(role workspace.Role, text string, files []string) error {
+	var previous int64
+	err := store.ReadTranscript(ctx, branch, format == "history", func(path int64, role workspace.Role, text string, files []string) error {
+		if format == "history" && path != previous {
+			if previous != 0 {
+				w.WriteString("]},")
+			}
+			fmt.Fprintf(w, `{"name":"#%d","active":%t,"messages":[`, path, path == branch)
+			previous = path
+			separator = ""
+		}
+		if role == "" {
+			return nil
+		}
 		label := "User"
 		if role == workspace.AssistantRole {
 			label = "Assistant"
 		}
 		switch format {
-		case "json":
+		case "json", "history":
 			w.WriteString(separator)
 			separator = ","
 			return json.NewEncoder(w).Encode(entry{role, text, files})
@@ -90,6 +106,9 @@ func write(ctx context.Context, store *storage.Store, branch int64, title, forma
 	})
 	if err != nil {
 		return err
+	}
+	if format == "history" {
+		w.WriteString("]}")
 	}
 	_, err = w.WriteString(end)
 	return err
