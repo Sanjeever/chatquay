@@ -13,7 +13,7 @@ import (
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
-func ollamaHistory(messages []workspace.Message) []any {
+func ollamaHistory(messages []workspace.HistoryMessage) []any {
 	history := make([]any, 0, len(messages))
 	for _, m := range messages {
 		var text strings.Builder

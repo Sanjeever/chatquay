@@ -11,7 +11,7 @@ import (
 )
 
 func (c *Client) Text(ctx context.Context, cfg workspace.Provider, secret, model, instruction, text string, tokens int) (string, error) {
-	history := History(cfg.API, []workspace.Message{{Role: workspace.User, Text: text}})
+	history := History(cfg.API, []workspace.HistoryMessage{{Role: workspace.User, Text: text}})
 	body := bodyFor(cfg.API, Input{Model: model, Instruction: instruction, Assistant: workspace.Assistant{MaxOutput: tokens}}, history)
 	body["stream"] = false
 	delete(body, "stream_options")

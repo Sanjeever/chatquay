@@ -162,6 +162,22 @@ type ToolCall struct {
 	Status                      ToolStatus
 }
 
+// HistoryMessage carries the minimal history needed for a provider request.
+type HistoryMessage struct {
+	// ID locates the stored attachment bytes.
+	ID int64
+	// Position is the message cursor in the selected branch.
+	Position int64
+	// Role identifies the speaker.
+	Role Role
+	// Text is the conversational content.
+	Text string
+	// HasAttachments avoids an extra storage lookup for text-only turns.
+	HasAttachments bool
+	// Attachments is populated for messages inside the context budget.
+	Attachments []Attachment
+}
+
 type Message struct {
 	// Created is the local submission time in Unix milliseconds, absent for imported text.
 	Created int64

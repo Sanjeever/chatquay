@@ -57,7 +57,7 @@ data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","id":"c
 		t.Fatal(models, err)
 	}
 	input := Input{Model: "models/a", Instruction: "be brief", Effort: "low", Tools: []Tool{{Name: "read", Schema: json.RawMessage(`{"type":"object"}`)}}}
-	history := History(cfg.API, []workspace.Message{{Role: workspace.User, Text: "ask", Attachments: []workspace.Attachment{{MIME: "image/png", Data: []byte("image")}}}})
+	history := History(cfg.API, []workspace.HistoryMessage{{Role: workspace.User, Text: "ask", Attachments: []workspace.Attachment{{MIME: "image/png", Data: []byte("image")}}}})
 	var reply Delta
 	round, err := c.Stream(ctx, cfg, "fixture", input, history, func(d Delta) error { reply.Text += d.Text; reply.Reasoning += d.Reasoning; return nil })
 	if err != nil || reply.Text != "hello" || reply.Reasoning != "why" || round.Usage.Output != 6 || round.Usage.Total != 9 || len(round.Calls) != 1 {

@@ -48,11 +48,13 @@ func TestWorkspaceHistoryAndSnapshot(t *testing.T) {
 		t.Fatal("accepted concurrent turn")
 	}
 	reply.Status, reply.Text = workspace.Stopped, "介绍灯塔的部分回答"
-	for _, read := range []func(context.Context, int64, int64, int) ([]workspace.Message, error){s.Page, s.HistoryPage} {
-		page, err := read(ctx, chat.BranchID, 0, 2)
-		if err != nil || len(page) != 2 || !page[0].HasAttachments || page[1].HasAttachments || len(page[0].Attachments) != 0 {
-			t.Fatalf("unexpected attachment metadata: %+v %v", page, err)
-		}
+	page, err := s.Page(ctx, chat.BranchID, 0, 2)
+	if err != nil || len(page) != 2 || !page[0].HasAttachments || page[1].HasAttachments || len(page[0].Attachments) != 0 {
+		t.Fatalf("unexpected attachment metadata: %+v %v", page, err)
+	}
+	history, err := s.HistoryPage(ctx, chat.BranchID, 0, 2)
+	if err != nil || len(history) != 2 || !history[0].HasAttachments || history[1].HasAttachments || len(history[0].Attachments) != 0 {
+		t.Fatalf("unexpected history metadata: %+v %v", history, err)
 	}
 	if err := s.SaveReply(ctx, reply); err != nil {
 		t.Fatal(err)
@@ -87,7 +89,7 @@ func TestWorkspaceHistoryAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer copy.Close()
-	page, err := copy.Page(ctx, branch, 0, PageSize)
+	page, err = copy.Page(ctx, branch, 0, PageSize)
 	if err != nil || len(page) != 2 || page[0].ID != prompt.ID || page[1].Status != workspace.Interrupted {
 		t.Fatalf("restored page: %+v, %v", page, err)
 	}

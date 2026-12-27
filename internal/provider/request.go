@@ -19,7 +19,7 @@ type Input struct {
 	Sources                    []workspace.Source
 	Model, Instruction, Effort string
 	Assistant                  workspace.Assistant
-	History                    []workspace.Message
+	History                    []workspace.HistoryMessage
 	Tools                      []Tool
 }
 
@@ -93,7 +93,7 @@ func bodyFor(api workspace.API, input Input, history []any) object {
 	return body
 }
 
-func History(api workspace.API, messages []workspace.Message) []any {
+func History(api workspace.API, messages []workspace.HistoryMessage) []any {
 	if api == workspace.Gemini {
 		return geminiHistory(messages)
 	}

@@ -51,7 +51,7 @@ func TestOllamaChat(t *testing.T) {
 	}
 	input := Input{Model: models[0], Instruction: "system text", Effort: "true", Assistant: workspace.Assistant{MaxOutput: 24},
 		Tools: []Tool{{Name: "lookup", Schema: json.RawMessage(`{"type":"object"}`)}}}
-	history := History(cfg.API, []workspace.Message{{Role: workspace.User, Text: "ask", Attachments: []workspace.Attachment{{MIME: "image/png", Data: []byte("abc")}}}})
+	history := History(cfg.API, []workspace.HistoryMessage{{Role: workspace.User, Text: "ask", Attachments: []workspace.Attachment{{MIME: "image/png", Data: []byte("abc")}}}})
 	var reply Delta
 	round, err := client.Stream(ctx, cfg, "", input, history, func(d Delta) error { reply.Text += d.Text; reply.Reasoning += d.Reasoning; return nil })
 	if err != nil || reply.Text != "see" || reply.Reasoning != "thinking" || round.Usage.Total != 17 || len(round.Calls) != 1 || round.Calls[0].Arguments != `{"n":1}` {

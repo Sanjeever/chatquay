@@ -106,44 +106,42 @@ func scanMessage(row scanner) (workspace.Message, error) {
 }
 
 func (s *Store) Page(ctx context.Context, branch, before int64, limit int) ([]workspace.Message, error) {
-	return s.page(ctx, branch, before, limit, false)
+	return readPage(ctx, s.db, branch, before, limit, messageColumns, func(row scanner, m *workspace.Message) error {
+		var err error
+		*m, err = scanMessage(row)
+		return err
+	})
 }
 
 // HistoryPage omits reasoning, tool results and assistant snapshots that
 // never enter a subsequent model request.
-func (s *Store) HistoryPage(ctx context.Context, branch, before int64, limit int) ([]workspace.Message, error) {
-	return s.page(ctx, branch, before, limit, true)
+func (s *Store) HistoryPage(ctx context.Context, branch, before int64, limit int) ([]workspace.HistoryMessage, error) {
+	return readPage(ctx, s.db, branch, before, limit, historyColumns, func(row scanner, m *workspace.HistoryMessage) error {
+		return row.Scan(&m.ID, &m.Position, &m.Role, &m.Text, &m.HasAttachments)
+	})
 }
 
-func (s *Store) page(ctx context.Context, branch, before int64, limit int, history bool) ([]workspace.Message, error) {
+func readPage[T any](ctx context.Context, db *sql.DB, branch, before int64, limit int, columns string, scan func(scanner, *T) error) ([]T, error) {
 	if before == 0 {
 		before = math.MaxInt64
 	}
-	columns := messageColumns
-	if history {
-		columns = historyColumns
-	}
 	limit = max(1, min(limit, MaxPage))
-	rows, err := s.db.QueryContext(ctx, "SELECT "+columns+`
+	rows, err := db.QueryContext(ctx, "SELECT "+columns+`
 		FROM branch_messages bm JOIN messages m ON m.id=bm.message_id
 		WHERE bm.branch_id=? AND bm.position<? ORDER BY bm.position DESC LIMIT ?`, branch, before, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	messages := make([]workspace.Message, 0, limit)
+	messages := make([]T, limit)
+	n := 0
 	for rows.Next() {
-		var m workspace.Message
-		if history {
-			err = rows.Scan(&m.ID, &m.Position, &m.Role, &m.Text, &m.HasAttachments)
-		} else {
-			m, err = scanMessage(rows)
-		}
-		if err != nil {
+		if err := scan(rows, &messages[n]); err != nil {
 			return nil, err
 		}
-		messages = append(messages, m)
+		n++
 	}
+	messages = messages[:n]
 	slices.Reverse(messages)
 	return messages, rows.Err()
 }

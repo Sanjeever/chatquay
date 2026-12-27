@@ -56,7 +56,7 @@ func (c *Client) geminiModels(ctx context.Context, cfg workspace.Provider, key s
 	return nil, errors.New("too many Gemini model pages")
 }
 
-func geminiHistory(messages []workspace.Message) []any {
+func geminiHistory(messages []workspace.HistoryMessage) []any {
 	history := make([]any, 0, len(messages))
 	for _, msg := range messages {
 		role := "user"

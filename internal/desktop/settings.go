@@ -520,7 +520,7 @@ func (a *app) probeProvider(ctx context.Context, original, cfg workspace.Provide
 		return a.client.Models(ctx, cfg, secret)
 	}
 	input := provider.Input{Model: cfg.Models[0], Assistant: workspace.Assistant{MaxOutput: 64}}
-	history := provider.History(cfg.API, []workspace.Message{{Role: workspace.User, Text: "Reply with OK."}})
+	history := provider.History(cfg.API, []workspace.HistoryMessage{{Role: workspace.User, Text: "Reply with OK."}})
 	received := false
 	_, err = a.client.Stream(ctx, cfg, secret, input, history, func(delta provider.Delta) error {
 		received = received || strings.TrimSpace(delta.Text) != ""

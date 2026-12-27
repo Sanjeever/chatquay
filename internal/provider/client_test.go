@@ -69,7 +69,7 @@ func TestProtocolStreams(t *testing.T) {
 			if err != nil || strings.Join(models, ",") != "a,z" {
 				t.Fatalf("models = %v, %v", models, err)
 			}
-			history := History(tc.api, []workspace.Message{{Role: workspace.User, Text: "ask", Attachments: []workspace.Attachment{{MIME: "image/png", Data: []byte("fixture")}}}})
+			history := History(tc.api, []workspace.HistoryMessage{{Role: workspace.User, Text: "ask", Attachments: []workspace.Attachment{{MIME: "image/png", Data: []byte("fixture")}}}})
 			var text, reasoning string
 			reply, err := client.Stream(t.Context(), cfg, "fixture", Input{Model: "temporary-id"}, history, func(d Delta) error {
 				text += d.Text
