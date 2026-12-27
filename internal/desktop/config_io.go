@@ -189,7 +189,7 @@ func (a *app) mergeTools(imported json.RawMessage) (string, map[string]string, e
 	for _, server := range next.Servers {
 		var existingID string
 		for _, current := range merged.Servers {
-			if current.Program == server.Program && slices.Equal(current.Args, server.Args) {
+			if current.Endpoint == server.Endpoint && current.Program == server.Program && slices.Equal(current.Args, server.Args) {
 				existingID = current.ID
 				break
 			}

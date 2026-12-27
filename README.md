@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+For a remote MCP service, choose **Settings → Tools → Add MCP server → Streamable HTTP** and enter an HTTP(S) endpoint without credentials or query parameters. Save the server and the Tools page. Select permitted services in **Conversation settings**. Tool discovery runs when you start generation with tools enabled.
+
 **New topic** starts with an empty message history and summary while keeping the conversation’s settings, project and draft. Use **Topics and branches** to switch back to an earlier path. Check memory and project settings separately if you want to exclude shared context.
 
 Open **Conversation settings** from the conversation menu to override instructions, model, sampling, context limits and permitted tools for this chat. Recent turns include the current question. Disabling memory omits global and project memory from new requests. Existing messages, summaries and project documents are separate context sources. **Context summaries** controls automatic summarization (75% by default) and its instructions.

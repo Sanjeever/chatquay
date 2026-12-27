@@ -383,7 +383,11 @@ func (a *app) toolsPage() {
 	ui.Text(a.words("MCP servers", "MCP 服务")).Style(s.FontWeight(s.Semibold), s.Padding(8, 0, 0))
 	ui.For(servers, func(server tools.Server) string { return server.ID }, func(server tools.Server) {
 		settingsRow(server.Name, func() {
-			ui.Text(server.Program).Style(s.TextColor(muted), s.MaxWidth(240), s.NoWrap(true)).TooltipTruncated()
+			address := server.Program
+			if server.Endpoint != "" {
+				address = server.Endpoint
+			}
+			ui.Text(address).Style(s.TextColor(muted), s.MaxWidth(240), s.NoWrap(true)).TooltipTruncated()
 			ui.Button(a.words("Edit", "编辑")).Style(quiet).OnClick(func() { editor.Set(&server) })
 			ui.Button(a.words("Remove", "移除")).Style(quiet).OnClick(func() {
 				servers.Set(slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == server.ID }))
@@ -394,6 +398,12 @@ func (a *app) toolsPage() {
 	ui.DialogFor(editor, func(original *tools.Server, panel ui.Element) {
 		panel.Label(a.words("MCP server", "MCP 服务")).Style(s.Width(500), s.Gap(8))
 		name, program, status := ui.NewSignal(original.Name), ui.NewSignal(original.Program), ui.NewSignal("")
+		mode := "stdio"
+		if original.Endpoint != "" {
+			mode = "Streamable HTTP"
+		}
+		transport := ui.NewSignal(mode)
+		remote := ui.NewSignal(original.Endpoint)
 		initialArgs := "[]"
 		if len(original.Args) > 0 {
 			if raw, err := json.MarshalIndent(original.Args, "", "  "); err == nil {
@@ -402,25 +412,39 @@ func (a *app) toolsPage() {
 		}
 		args := ui.NewSignal(initialArgs)
 		inputField(a.words("Name", "名称"), "", name).Focus()
-		inputField(a.words("Program", "程序"), "/path/to/mcp-server", program)
-		textField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), args, 2, 6)
+		settingsRow(a.words("Transport", "传输方式"), func() {
+			ui.Select(transport, []string{"stdio", "Streamable HTTP"}).Label(a.words("Transport", "传输方式"))
+		})
+		ui.Show(func() bool { return transport.Get() == "stdio" }, func() {
+			inputField(a.words("Program", "程序"), "/path/to/mcp-server", program)
+			textField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), args, 2, 6)
+		}, func() {
+			inputField(a.words("MCP endpoint", "MCP 地址"), "https://example.com/mcp", remote)
+		})
 		ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Width(s.Fill)).Children(func() {
 			ui.Button(a.words("Cancel", "取消")).OnClick(func() { editor.Set(nil) })
 			ui.PrimaryButton(a.words("Save", "保存")).OnClick(func() {
 				entry := *original
-				entry.Name, entry.Program = strings.TrimSpace(name.Peek()), strings.TrimSpace(program.Peek())
-				var values []string
-				if json.Unmarshal([]byte(args.Peek()), &values) != nil || len(values) > 64 {
-					status.Set(a.words("Enter a JSON array of arguments", "请输入程序参数的 JSON 数组"))
-					return
+				entry.Name = strings.TrimSpace(name.Peek())
+				if transport.Peek() == "stdio" {
+					entry.Endpoint = ""
+					entry.Program = strings.TrimSpace(program.Peek())
+					var values []string
+					if json.Unmarshal([]byte(args.Peek()), &values) != nil || len(values) > 64 {
+						status.Set(a.words("Enter a JSON array of arguments", "请输入程序参数的 JSON 数组"))
+						return
+					}
+					entry.Args = values
+				} else {
+					entry.Program, entry.Args = "", nil
+					entry.Endpoint = strings.TrimSpace(remote.Peek())
 				}
-				entry.Args = values
 				if entry.ID == "" {
 					entry.ID = rand.Text()
 				}
 				if err := (tools.Config{Servers: []tools.Server{entry}}).Validate(); err != nil {
-					status.Set(a.words("Enter a name and program", "请输入名称和程序"))
+					status.Set(a.words("Check the name and program or HTTP(S) endpoint", "请检查名称和程序或 HTTP(S) 地址"))
 					return
 				}
 				entries := slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == entry.ID })

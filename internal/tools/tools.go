@@ -21,6 +21,8 @@ const (
 type Server struct {
 	ID, Name, Program string
 	Args              []string
+	// Endpoint selects Streamable HTTP instead of launching a local program.
+	Endpoint string `json:"endpoint,omitempty"`
 }
 
 type Config struct {
@@ -70,15 +72,25 @@ func (c Config) Validate() error {
 	}
 	seen := make(map[string]bool)
 	for _, server := range c.Servers {
-		if server.ID == "" || len(server.ID) > 128 {
+		if server.ID == "" || server.ID == "search" || len(server.ID) > 128 {
 			return errors.New("MCP server id is required")
 		}
 		if seen[server.ID] {
 			return fmt.Errorf("duplicate MCP server id %q", server.ID)
 		}
 		seen[server.ID] = true
-		if strings.TrimSpace(server.Name) == "" || strings.TrimSpace(server.Program) == "" {
-			return errors.New("MCP server name and program are required")
+		if strings.TrimSpace(server.Name) == "" {
+			return errors.New("MCP server name is required")
+		}
+		if server.Endpoint != "" {
+			u, err := url.Parse(server.Endpoint)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(server.Endpoint, "#") || server.Program != "" || len(server.Args) != 0 {
+				return errors.New("invalid MCP HTTP endpoint or mixed transports")
+			}
+			continue
+		}
+		if strings.TrimSpace(server.Program) == "" {
+			return errors.New("MCP program is required")
 		}
 		if len(server.Args) > 64 {
 			return fmt.Errorf("MCP server %q has too many arguments", server.Name)
@@ -138,8 +150,9 @@ func Open(ctx context.Context, cfg Config, key string, selected []string) (*Sess
 			chosen[id] = true
 		}
 	}
-	session := &Session{search: cfg.Search, endpoint: cfg.SearchEndpoint, key: key, targets: make(map[string]toolTarget)}
+	session := &Session{targets: make(map[string]toolTarget)}
 	if chosen["search"] && cfg.SearchEnabled() && (cfg.Search == "searxng" || key != "") {
+		session.search, session.endpoint, session.key = cfg.Search, cfg.SearchEndpoint, key
 		session.definitions = append(session.definitions, provider.Tool{Name: "web_search",
 			Description: "Search the web for current information.",
 			Schema:      json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}`)})
@@ -174,6 +187,9 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 		return "", errors.New("invalid tool arguments")
 	}
 	if call.Name == "web_search" {
+		if s.search == "" {
+			return "", errors.New("web search is disabled")
+		}
 		var args struct{ Query string }
 		if json.Unmarshal([]byte(call.Arguments), &args) != nil || args.Query == "" || len(args.Query) > 2048 {
 			return "", errors.New("invalid web search query")
@@ -186,10 +202,17 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 	}
 	var output struct {
 		Content []struct{ Type, Text string }
+		// IsError indicates an application-level failure in the tool.
+		IsError bool
+		// StructuredContent holds a machine-readable response when text is absent.
+		StructuredContent json.RawMessage
 	}
 	err := target.client.request(ctx, "tools/call", map[string]any{"name": target.name, "arguments": json.RawMessage(call.Arguments)}, &output)
 	if err != nil {
 		return "", err
+	}
+	if output.IsError {
+		return "", errors.New("MCP tool reported a failure")
 	}
 	var text strings.Builder
 	for _, item := range output.Content {
@@ -200,6 +223,12 @@ func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, er
 			text.WriteString(item.Text)
 			text.WriteByte('\n')
 		}
+	}
+	if text.Len() == 0 && len(output.StructuredContent) > 0 {
+		if len(output.StructuredContent) > maxResult {
+			return "", errors.New("tool response exceeds 48 KiB")
+		}
+		return string(output.StructuredContent), nil
 	}
 	return strings.TrimSpace(text.String()), nil
 }

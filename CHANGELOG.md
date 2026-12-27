@@ -6,6 +6,8 @@
 
 ### Added
 
+- Connect to MCP services over Streamable HTTP with JSON and event stream responses.
+
 - Choose separate default models for new chats, titles and summaries, or turn off automatic title requests.
 
 - Save local prompts, insert them at the cursor and expand slash commands with Tab.
@@ -39,6 +41,8 @@
 - Add the first provider directly from an empty chat. The neutral light and dark themes use tighter controls, and narrow windows give the Quick Chat shortcut its own line with a reset action.
 
 ### Fixed
+
+- Web search now rejects tool calls when excluded from the conversation’s permitted sources.
 
 - Changing a provider URL requires a new key or explicit removal of the old key before reuse.
 

@@ -25,9 +25,19 @@ type mcpClient struct {
 	stdout io.ReadCloser
 	cancel context.CancelFunc
 	id     int
+	remote *httpSession
 }
 
 func openMCP(ctx context.Context, server Server) (*mcpClient, []provider.Tool, error) {
+	if server.Endpoint != "" {
+		client := &mcpClient{remote: &httpSession{endpoint: server.Endpoint, remaining: maxMCPBytes}}
+		defs, err := client.initialize(ctx)
+		if err != nil {
+			client.close()
+			return nil, nil, err
+		}
+		return client, defs, nil
+	}
 	procCtx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(procCtx, server.Program, server.Args...)
 	configureProcess(cmd)
@@ -77,6 +87,12 @@ func (m *mcpClient) initialize(ctx context.Context) ([]provider.Tool, error) {
 	case "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25":
 	default:
 		return nil, errors.New("unsupported MCP protocol version")
+	}
+	if m.remote != nil {
+		if server.ProtocolVersion == "2024-11-05" {
+			return nil, errors.New("MCP server does not support Streamable HTTP")
+		}
+		m.remote.version = server.ProtocolVersion
 	}
 	if err := m.write(ctx, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
 		return nil, err
@@ -130,6 +146,9 @@ func safeName(value string) string {
 }
 
 func (m *mcpClient) write(ctx context.Context, value any) error {
+	if m.remote != nil {
+		return m.remote.post(ctx, value, 0, nil)
+	}
 	data, err := json.Marshal(value)
 	if err != nil || len(data) >= maxMCPFrame {
 		return errors.New("invalid MCP request")
@@ -147,6 +166,9 @@ func (m *mcpClient) write(ctx context.Context, value any) error {
 
 func (m *mcpClient) request(ctx context.Context, method string, params any, result any) error {
 	m.id++
+	if m.remote != nil {
+		return m.remote.post(ctx, map[string]any{"jsonrpc": "2.0", "id": m.id, "method": method, "params": params}, m.id, result)
+	}
 	timeout := time.AfterFunc(10*time.Second, m.cancel)
 	defer timeout.Stop()
 	if err := m.write(ctx, map[string]any{"jsonrpc": "2.0", "id": m.id, "method": method, "params": params}); err != nil {
@@ -188,6 +210,10 @@ func (m *mcpClient) request(ctx context.Context, method string, params any, resu
 }
 
 func (m *mcpClient) close() {
+	if m.remote != nil {
+		m.remote.close()
+		return
+	}
 	m.input.Close()
 	m.stdout.Close()
 	m.cancel()
