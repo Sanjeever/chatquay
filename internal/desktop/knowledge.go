@@ -124,6 +124,7 @@ func (a *app) libraryDocuments(l storage.Library) {
 		})
 	}
 	refresh()
+	a.searchLibrary(l, docs)
 	if target.Model != "" {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
@@ -269,4 +270,72 @@ func (a *app) libraryDocuments(l storage.Library) {
 			})
 		})
 	}).EstimatedRowHeight(40).Style(s.Width(s.Fill), s.Height(func() float32 { return float32(min(6, len(docs.Get())) * 40) }))
+}
+
+func (a *app) searchLibrary(l storage.Library, docs *ui.Signal[[]storage.Document]) {
+	query := ui.NewSignal("")
+	busy := ui.NewSignal(false)
+	status := ui.NewSignal("")
+	matches := ui.NewSignalFunc([]workspace.Source(nil), nil)
+	ctx, stop := context.WithCancel(a.ctx)
+	ui.OnCleanup(stop)
+	var request uint64
+	reset := func() {
+		request++
+		matches.Set(nil)
+		status.Set("")
+	}
+	watchEdits(query, func(string) { reset() })
+	ui.WatchFunc(docs.Get, func(_, _ []storage.Document) { reset() }, nil)
+	search := func() {
+		term := strings.TrimSpace(query.Peek())
+		if term == "" || busy.Peek() {
+			return
+		}
+		busy.Set(true)
+		reset()
+		id := request
+		post := a.mainContext.Post
+		a.workers.Go(func() {
+			hits, err := a.store.Retrieve(ctx, []string{l.ID}, term)
+			post(func() {
+				if ctx.Err() != nil {
+					return
+				}
+				busy.Set(false)
+				if id != request {
+					return
+				}
+				if err != nil {
+					status.Set(a.words("Library search failed", "知识库检索失败"))
+					return
+				}
+				if len(hits) == 0 {
+					status.Set(a.words("No matching sections", "没有匹配片段"))
+				}
+				matches.Set(hits)
+			})
+		})
+	}
+	ui.Show(func() bool { return len(docs.Get()) > 0 }, func() {
+		label := a.words("Search locally", "本地检索")
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.TextInput(query).Placeholder(label).OnSubmit(search).Label(label).Style(s.Grow(1), s.MinWidth(0))
+			ui.Button(a.words("Search", "检索")).Disabled(func() bool { return busy.Get() || strings.TrimSpace(query.Get()) == "" }).OnClick(search)
+		})
+		ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(muted)) })
+		ui.Dynamic(func() {
+			for _, hit := range matches.Get() {
+				title := fmt.Sprintf("%s §%d", hit.File, hit.Section)
+				ui.ButtonBase().Label(title).Style(quiet, s.Width(s.Fill), s.Padding(6, 8), s.Justify(s.Start)).OnClick(func() {
+					a.preview.Set(&workspace.Attachment{Name: title, MIME: "text/plain", Data: []byte(hit.Text)})
+				}).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+						ui.Text(title).Style(s.SingleLine(true))
+						ui.Text(strings.Join(strings.Fields(hit.Text), " ")).Style(s.TextColor(muted), s.FontSize(12), s.SingleLine(true))
+					})
+				})
+			}
+		})
+	})
 }

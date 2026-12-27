@@ -18,6 +18,16 @@ import (
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
+func TestSourceAgreement(t *testing.T) {
+	one := workspace.Source{File: "one"}
+	two := workspace.Source{File: "two"}
+	both := workspace.Source{File: "both"}
+	order := fuseSources([]workspace.Source{one, both}, []workspace.Source{two, both})
+	if len(order) != 3 || order[0] != both || order[1] != one || order[2] != two {
+		t.Fatal(order)
+	}
+}
+
 func TestSemanticRetrieval(t *testing.T) {
 	ctx := t.Context()
 	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "vectors.sqlite"), true)

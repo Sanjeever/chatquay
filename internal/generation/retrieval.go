@@ -1,6 +1,7 @@
 package generation
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -89,16 +90,22 @@ func (s *Service) retrieve(ctx context.Context, a workspace.Assistant, question 
 	if err != nil {
 		return nil, err
 	}
-	var out []workspace.Source
-	for i := 0; i < max(len(lexical), len(semantic)); i++ {
-		for _, list := range [][]workspace.Source{lexical, semantic} {
-			if i < len(list) && !slices.Contains(out, list[i]) {
-				out = append(out, list[i])
+	return fuseSources(lexical, semantic), nil
+}
+
+// Reciprocal rank fusion rewards agreement without comparing the numeric
+// scales of FTS ranking and cosine similarity. Stable ties favor text matches.
+func fuseSources(lists ...[]workspace.Source) []workspace.Source {
+	scores := make(map[workspace.Source]float64)
+	var ranked []workspace.Source
+	for _, list := range lists {
+		for i, source := range list {
+			if _, seen := scores[source]; !seen {
+				ranked = append(ranked, source)
 			}
-			if len(out) == 5 {
-				return out, nil
-			}
+			scores[source] += 1 / float64(61+i)
 		}
 	}
-	return out, nil
+	slices.SortStableFunc(ranked, func(x, y workspace.Source) int { return cmp.Compare(scores[y], scores[x]) })
+	return ranked[:min(5, len(ranked))]
 }
