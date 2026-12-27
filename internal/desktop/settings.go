@@ -352,13 +352,25 @@ func splitModels(value string) []string {
 	return result
 }
 
+// Watch applies the initial value synchronously. Mounting a form must not
+// change system preferences or schedule a write for an existing value.
+func watchEdits[T comparable](signal *ui.Signal[T], edited func(T)) {
+	initial := true
+	ui.Watch(signal.Get, func(value, _ T) {
+		if !initial {
+			edited(value)
+		}
+	})
+	initial = false
+}
+
 func (a *app) preferencesPage() {
 	settingsRow(a.words("Theme", "主题"), func() {
 		items := []string{a.words("System", "系统"), a.words("Light", "浅色"), a.words("Dark", "深色")}
 		values := []string{"system", "light", "dark"}
 		signal := ui.NewSignal(items[max(0, slices.Index(values, a.theme.Peek()))])
 		ui.Select(signal, items).Label(a.words("Theme", "主题"))
-		ui.Watch(signal.Get, func(value, _ string) {
+		watchEdits(signal, func(value string) {
 			if i := slices.Index(items, value); i >= 0 {
 				a.setTheme(values[i])
 			}
@@ -369,7 +381,7 @@ func (a *app) preferencesPage() {
 		choices := []string{"en", "zh-Hans"}
 		signal := ui.NewSignal(values[max(0, slices.Index(choices, a.language.Peek()))])
 		ui.Select(signal, values).Label(a.words("Language", "语言"))
-		ui.Watch(signal.Get, func(value, _ string) {
+		watchEdits(signal, func(value string) {
 			if i := slices.Index(values, value); i >= 0 {
 				a.savePreference("language", choices[i])
 				a.language.Set(choices[i])
@@ -379,7 +391,7 @@ func (a *app) preferencesPage() {
 	})
 	settingsRow(a.words("Send with Enter", "按 Enter 发送"), func() {
 		ui.Checkbox(a.sendWithEnter, a.words("Send with Enter", "按 Enter 发送"))
-		ui.Watch(a.sendWithEnter.Get, func(current, _ bool) {
+		watchEdits(a.sendWithEnter, func(current bool) {
 			value := "shortcut"
 			if current {
 				value = "enter"

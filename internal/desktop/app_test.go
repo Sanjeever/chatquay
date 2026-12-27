@@ -261,12 +261,15 @@ func TestSettingsPagesRender(t *testing.T) {
 	a.settings.Set(true)
 	for page, want := range map[string]string{
 		"providers": "Add provider", "assistants": "Add assistant", "projects": "Add project",
-		"memory": "Memory", "tools": "Add MCP server", "data": "Export configuration",
+		"memory": "Memory", "tools": "Add MCP server", "data": "Import JSON…", "preferences": "Quick Chat shortcut",
 	} {
 		a.configPage.Set(page)
 		tester.Frame()
 		if _, ok := tester.Find(want); !ok {
 			t.Fatalf("%s page is missing %q", page, want)
+		}
+		if len(a.work) != 0 {
+			t.Fatalf("opening %s queued unexpected workspace changes", page)
 		}
 	}
 	if len(tester.Untracked())+len(tester.StaticEffects()) != 0 {

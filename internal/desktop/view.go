@@ -300,8 +300,8 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 func (a *app) composer(current *conversation, compact bool) {
 	c := ui.Current()
 	var cancelDraft func()
-	ui.Watch(current.draft.Get, func(after, before string) {
-		if after == before || current.preparing.Peek() {
+	watchEdits(current.draft, func(_ string) {
+		if current.preparing.Peek() {
 			return
 		}
 		current.draftDirty = true
