@@ -56,6 +56,8 @@ type Assistant struct {
 	SummaryPrompt string `json:"summary_prompt,omitempty"`
 	// Libraries are local collections explicitly selected for retrieval.
 	Libraries []string `json:"libraries,omitempty"`
+	// Skills identifies the local instructions made available on demand.
+	Skills []string `json:"skills,omitempty"`
 	// Embedding pins the explicitly authorized question embedding destination.
 	Embedding *EmbeddingTarget `json:"embedding,omitempty"`
 }
@@ -71,6 +73,15 @@ type EmbeddingTarget struct {
 
 type Project struct {
 	ID, Name, Instruction, Memory string
+}
+
+type Skill struct {
+	// ID ties an authorization to one saved skill.
+	ID string
+	// Name is the unique human-readable command.
+	Name string
+	// Description tells the model when this skill is useful.
+	Description string
 }
 
 type Attachment struct {

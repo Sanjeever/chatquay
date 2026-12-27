@@ -125,6 +125,8 @@ type toolTarget struct {
 }
 
 type Session struct {
+	skills      map[string]string
+	loadSkill   func(context.Context, string) (string, error)
 	agent       *agentSession
 	definitions []provider.Tool
 	search      string
@@ -185,12 +187,34 @@ func Open(ctx context.Context, cfg Config, key string, selected []string) (*Sess
 
 func (s *Session) Definitions() []provider.Tool { return s.definitions }
 
+func (s *Session) EnableSkills(selected []workspace.Skill, load func(context.Context, string) (string, error)) error {
+	if len(s.definitions)+len(selected) > maxTools {
+		return errors.New("too many selected skills")
+	}
+	s.skills = make(map[string]string, len(selected))
+	s.loadSkill = load
+	for i, item := range selected {
+		name := fmt.Sprintf("skill_%d_%s", i+1, safeName(item.Name))
+		s.skills[name] = item.ID
+		s.definitions = append(s.definitions, provider.Tool{Name: name, Description: "Load the selected instructions for " + item.Name + ". " + item.Description,
+			Schema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)})
+	}
+	return nil
+}
+
 func (s *Session) Call(ctx context.Context, call workspace.ToolCall) (string, error) {
 	if !json.Valid([]byte(call.Arguments)) || len(call.Arguments) > maxResult {
 		return "", errors.New("invalid tool arguments")
 	}
 	if s.agent != nil && strings.HasPrefix(call.Name, "workspace_") {
 		return s.agent.call(ctx, call)
+	}
+	if id, ok := s.skills[call.Name]; ok {
+		body, err := s.loadSkill(ctx, id)
+		if err != nil || len(body) > maxResult {
+			return "", errors.New("cannot load selected skill")
+		}
+		return body, nil
 	}
 	if call.Name == "web_search" {
 		if s.search == "" {

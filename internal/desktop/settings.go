@@ -24,6 +24,7 @@ var settingsPages = []preferencesPage{
 	{"providers", "Providers", "服务商"}, {"models", "Default models", "默认模型"}, {"assistants", "Assistants", "助手"},
 	{"projects", "Projects", "项目"}, {"memory", "Memory", "记忆"},
 	{"knowledge", "Knowledge", "知识库"},
+	{"skills", "Skills", "技能"},
 	{"tools", "Tools", "工具"},
 	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
 }
@@ -86,6 +87,8 @@ func (a *app) settingsView() {
 								a.memoryPage()
 							case "knowledge":
 								a.knowledgePage()
+							case "skills":
+								a.skillsPage()
 							case "tools":
 								a.toolsPage()
 							case "preferences":

@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Use **Settings → Skills** to save a name, a short description of when to use the skill and up to 32 KiB of Markdown instructions. Enable it in an assistant or conversation. A tool-capable model receives the description and can request the instructions on demand. Skills grant no file or command permissions.
+
 Choose **Conversation tools → Agent working folder** to allow the model to propose directory listings, text reads and file writes. Review what will be shared or written each time. Escape denies the request. Reads support byte offsets for large UTF-8 files. Writes are limited to 32 KiB. Hidden paths and symbolic links are excluded. Turn off Agent above the composer to revoke access. The folder is kept in memory for this conversation, separate from MCP and search permissions. Approved content and proposed tool arguments are part of local chat history.
 
 For optional semantic search, choose an OpenAI-compatible or Ollama embedding model in **Default models**. In **Knowledge → Documents**, choose **Build embeddings** and check the destination before sending document sections. Run it again after updates to process changed sections. Batches of up to 16 are saved locally and can be resumed. Switching models replaces vectors. Enable semantic search in the chat or assistant to send questions to that embedding model as well. Without this option, searches use local text matching.

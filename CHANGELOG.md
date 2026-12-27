@@ -6,6 +6,8 @@
 
 ### Added
 
+- Create reusable Markdown skills and grant access to their instructions per assistant or conversation.
+
 - Choose an Agent working folder and review individual file listings, reads and writes before they happen.
 
 - Build optional local vector indexes with OpenAI-compatible or Ollama embeddings and combine semantic and text search.

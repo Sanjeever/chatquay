@@ -63,6 +63,11 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 		}
 		checks := make(map[string]*ui.Signal[bool], len(sources))
 		libraries := a.libraries.Peek()
+		skills := a.skills.Peek()
+		skillChecks := make(map[string]*ui.Signal[bool])
+		for _, skill := range skills {
+			skillChecks[skill.ID] = ui.NewSignal(slices.Contains(original.Skills, skill.ID))
+		}
 		target, providerName := a.embeddingTarget()
 		semantic := ui.NewSignal(original.Embedding != nil && *original.Embedding == target)
 		libraryChecks := make(map[string]*ui.Signal[bool])
@@ -112,6 +117,12 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 						textField(a.words("Custom summary instructions", "自定义摘要指令"), prompt, 2, 5)
 					})
 				})
+				if len(skills) > 0 {
+					ui.Text(a.words("Skills available on request", "可按需加载的技能")).Style(s.TextColor(muted))
+					for _, skill := range skills {
+						ui.Checkbox(skillChecks[skill.ID], skill.Name).Tooltip(skill.Description)
+					}
+				}
 				if len(sources) > 0 {
 					ui.Text(a.words("Tools", "工具")).Style(s.TextColor(muted), s.Padding(4, 0, 0))
 					for _, source := range sources {
@@ -163,6 +174,12 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 				}
 				selected := make([]string, 0, len(sources))
 				entry.Libraries = nil
+				entry.Skills = nil
+				for _, skill := range skills {
+					if skillChecks[skill.ID].Peek() {
+						entry.Skills = append(entry.Skills, skill.ID)
+					}
+				}
 				entry.Embedding = nil
 				for _, l := range libraries {
 					if libraryChecks[l.ID].Peek() {
@@ -571,7 +588,13 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 	if chat.Tools {
 		sources = selectedToolSources(cfg, chat.Assistant.Tools)
 	}
-	if len(sources) == 0 && directory == "" {
+	var skills []workspace.Skill
+	for _, skill := range a.skills.Peek() {
+		if slices.Contains(chat.Assistant.Skills, skill.ID) {
+			skills = append(skills, skill)
+		}
+	}
+	if len(sources) == 0 && directory == "" && len(skills) == 0 {
 		return nil
 	}
 	if !chat.Tools {
@@ -604,6 +627,10 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 		}
 		session, err := tools.Open(ctx, sessionConfig, key, sources)
 		if err != nil {
+			return nil, err
+		}
+		if err := session.EnableSkills(skills, a.store.SkillBody); err != nil {
+			session.Close()
 			return nil, err
 		}
 		if directory != "" {
