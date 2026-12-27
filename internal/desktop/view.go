@@ -332,7 +332,7 @@ func (a *app) composer(current *conversation, compact bool) {
 		})
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
 			Style(contentWidth, s.Gap(4), s.Padding(4, 8), s.Background(canvas),
-				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(18)).Children(func() {
+				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(10)).Children(func() {
 			a.draftAttachments(current)
 			send := func() {
 				if !current.busy.Peek() {

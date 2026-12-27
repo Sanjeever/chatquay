@@ -10,6 +10,10 @@
 
 - Export the active conversation branch as plain text, offline HTML or JSON alongside Markdown.
 
+### Changed
+
+- Add the first provider directly from an empty chat. The neutral light and dark themes use tighter controls, and narrow windows give the Quick Chat shortcut its own line with a reset action.
+
 ### Fixed
 
 - Opening Preferences or restoring a draft no longer schedules unnecessary writes.

@@ -19,9 +19,19 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 		empty := func() bool { return len(current.rows.Get()) == 0 }
 		ui.Show(empty, func() {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center),
-				s.Gap(16)).Children(func() {
-				brandMark(40, filled, onFilled)
-				ui.Text(a.words("What’s on your mind?", "想聊点什么？")).Style(s.FontSize(26), s.FontWeight(s.Semibold))
+				s.Gap(12)).Children(func() {
+				brandMark(36, filled, onFilled)
+				if !compact {
+					ui.Show(func() bool { return len(a.providers.Get()) == 0 }, func() {
+						editor := ui.NewSignal[*workspace.Provider](nil)
+						ui.Button(a.words("Add your first provider", "添加首个服务商")).OnClick(func() {
+							editor.Set(&workspace.Provider{API: workspace.ChatCompletions})
+						})
+						ui.DialogFor(editor, func(p *workspace.Provider, panel ui.Element) {
+							a.providerForm(panel, *p, func() { editor.Set(nil) })
+						})
+					})
+				}
 			})
 		})
 		list = ui.List(current.rows, func(row *messageRow) int64 { return row.id }, func(row *messageRow, r ui.ListRow) {

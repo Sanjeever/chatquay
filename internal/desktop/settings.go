@@ -26,15 +26,21 @@ var settingsPages = []preferencesPage{
 }
 
 func (a *app) settingsView() {
+	c := ui.Current()
+	width := func() float32 {
+		if c.Size().Get().Width < wideWindow {
+			return 184 + c.TitleBar().Get().Left/2
+		}
+		return sidebarWidth
+	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(sidebarWidth), s.Height(s.Fill), s.Background(sidebar),
+		ui.Column().Style(s.Width(width), s.Height(s.Fill), s.Background(sidebar),
 			s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
 			ui.Row().DragWindow().Style(windowBar(func() bool { return true }, false, 14)).Children(func() {
 				navButton(a.words("Back to chats", "返回对话"), backIcon, "").Style(s.Width(s.Auto), s.Grow(1)).
 					OnClick(func() { a.settings.Set(false) })
 			})
-			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Gap(4)).Children(func() {
-				a.navLabel("Settings", "设置")
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12), s.Gap(4)).Children(func() {
 				for _, page := range settingsPages {
 					active := func() bool { return a.configPage.Get() == page.key }
 					ui.Button(a.words(page.en, page.zh)).AccessSelected(active).
@@ -390,7 +396,7 @@ func (a *app) preferencesPage() {
 		})
 	})
 	settingsRow(a.words("Send with Enter", "按 Enter 发送"), func() {
-		ui.Checkbox(a.sendWithEnter, a.words("Send with Enter", "按 Enter 发送"))
+		ui.Switch(a.sendWithEnter, "").Label(a.words("Send with Enter", "按 Enter 发送"))
 		watchEdits(a.sendWithEnter, func(current bool) {
 			value := "shortcut"
 			if current {
@@ -399,9 +405,9 @@ func (a *app) preferencesPage() {
 			a.savePreference("send_key", value)
 		})
 	})
-	settingsRow(a.words("Quick Chat shortcut", "快捷聊天键"), func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text(a.words("Quick Chat shortcut", "快捷聊天键"))
 		record := ui.NewSignal(a.hotkey.Peek())
-		ui.TextInput(record).Label(a.words("Quick Chat shortcut", "快捷聊天键")).Style(s.Width(190))
 		apply := func(accelerator string) {
 			accelerator = strings.TrimSpace(accelerator)
 			if accelerator != "" && a.registerHotkey(accelerator) {
@@ -409,8 +415,12 @@ func (a *app) preferencesPage() {
 				a.savePreference("hotkey", accelerator)
 			}
 		}
-		ui.Button(a.words("Apply", "应用")).OnClick(func() { apply(record.Peek()) })
-		ui.Button(a.words("Disable", "停用")).OnClick(func() { apply("off"); record.Set("off") })
+		ui.TextInput(record).Label(a.words("Quick Chat shortcut", "快捷聊天键")).Style(s.Width(s.Fill))
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Button(a.words("Apply", "应用")).OnClick(func() { apply(record.Peek()) })
+			ui.Button(a.words("Reset", "重置")).OnClick(func() { record.Set(defaultHotkey); apply(defaultHotkey) })
+			ui.Button(a.words("Disable", "停用")).OnClick(func() { apply("off"); record.Set("off") })
+		})
 	})
 	ui.Show(a.hotkeyError, func() {
 		ui.Text(a.words("Shortcut unavailable. Choose a different combination.", "快捷键不可用。请选择其他组合。")).Style(s.TextColor(danger))

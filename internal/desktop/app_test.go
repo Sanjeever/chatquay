@@ -258,6 +258,14 @@ func TestSettingsPagesRender(t *testing.T) {
 		a.view(false)
 	}, 1160, 790)
 	defer tester.Close()
+	if err := tester.Click("Add your first provider"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tester.Find("Base URL"); !ok {
+		t.Fatal("empty workspace action did not open the provider form")
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Resize(620, 480)
 	a.settings.Set(true)
 	for page, want := range map[string]string{
 		"providers": "Add provider", "assistants": "Add assistant", "projects": "Add project",
