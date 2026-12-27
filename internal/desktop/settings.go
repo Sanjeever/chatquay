@@ -197,6 +197,7 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	name := ui.NewSignal(original.Name)
 	endpoint := ui.NewSignal(original.Endpoint)
 	effort := ui.NewSignal(original.Effort)
+	stream := ui.NewSignal(!original.Buffered)
 	protocols := []string{"Chat Completions", "Responses", "Anthropic Messages", "Ollama", "Google Gemini"}
 	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages, workspace.Ollama, workspace.Gemini}
 	protocol := ui.NewSignal(protocols[max(0, slices.Index(apis, original.API))])
@@ -223,6 +224,7 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 		result.Endpoint = strings.TrimSpace(endpoint.Peek())
 		result.API = apis[max(0, slices.Index(protocols, protocol.Peek()))]
 		result.Effort = strings.TrimSpace(effort.Peek())
+		result.Buffered = !stream.Peek()
 		result.Models = splitModels(models.Peek())
 		result.KeyHeader = strings.TrimSpace(keyHeader.Peek())
 		result.KeyPrefix = keyPrefix.Peek()
@@ -315,6 +317,7 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 						body.Set("")
 						models.Set("")
 						effort.Set("")
+						stream.Set(true)
 						capabilities.Set("")
 						status.Set("")
 						resultText.Set("")
@@ -335,6 +338,7 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			inputField(a.words("API key", "API 密钥"), a.words("Optional", "可选"), key).Password(true)
 			inputField(a.words("Reasoning effort", "推理强度"), a.words("Default", "默认"), effort)
 			textField(a.words("Model IDs, one per line", "模型 ID，每行一个"), models, 3, 6)
+			ui.Checkbox(stream, a.words("Stream replies", "流式回复"))
 			ui.Collapsible(a.words("Advanced request options", "高级请求选项"), advanced, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					textField(a.words("Model capabilities (JSON)", "模型能力（JSON）"), capabilities, 3, 7)

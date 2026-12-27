@@ -27,11 +27,24 @@ type Round struct {
 }
 
 type tokenUsage struct {
-	Input      int64 `json:"input_tokens"`
-	Output     int64 `json:"output_tokens"`
-	Total      int64 `json:"total_tokens"`
-	Prompt     int64 `json:"prompt_tokens"`
-	Completion int64 `json:"completion_tokens"`
+	// CacheRead and CacheWrite are counted separately from uncached Anthropic input.
+	CacheRead int64 `json:"cache_read_input_tokens"`
+	// CacheWrite counts input used to populate Anthropic's cache.
+	CacheWrite int64 `json:"cache_creation_input_tokens"`
+	// PromptDetails reports cache hits already included in Chat Completions input.
+	PromptDetails cacheDetails `json:"prompt_tokens_details"`
+	// InputDetails reports cache hits already included in Responses input.
+	InputDetails cacheDetails `json:"input_tokens_details"`
+	Input        int64        `json:"input_tokens"`
+	Output       int64        `json:"output_tokens"`
+	Total        int64        `json:"total_tokens"`
+	Prompt       int64        `json:"prompt_tokens"`
+	Completion   int64        `json:"completion_tokens"`
+}
+
+type cacheDetails struct {
+	// Cached is the number of tokens read from the prompt cache.
+	Cached int64 `json:"cached_tokens"`
 }
 
 type callPart struct {
@@ -69,13 +82,21 @@ type contentBlock struct {
 }
 
 func (c *Client) Stream(ctx context.Context, cfg workspace.Provider, secret string, input Input, history []any, receive func(Delta) error) (Round, error) {
-	resp, err := c.request(ctx, cfg, secret, bodyFor(cfg.API, input, history))
+	body := bodyFor(cfg.API, input, history)
+	if cfg.Buffered {
+		body["stream"] = false
+		delete(body, "stream_options")
+	}
+	resp, err := c.request(ctx, cfg, secret, body)
 	if err != nil {
 		return Round{}, err
 	}
 	defer resp.Body.Close()
 	if cfg.API == workspace.Ollama {
 		return readOllama(ctx, resp.Body, receive)
+	}
+	if cfg.Buffered {
+		return readComplete(resp.Body, cfg.API, receive, maxPayload)
 	}
 	return readStream(ctx, resp.Body, cfg.API, receive)
 }
@@ -304,7 +325,9 @@ func sortedKeys[T any](m map[int]T) []int {
 }
 
 func (r *Round) updateUsage(u tokenUsage) {
-	if input := max(u.Input, u.Prompt); input > 0 {
+	r.Usage.CacheRead = max(r.Usage.CacheRead, u.CacheRead, u.PromptDetails.Cached, u.InputDetails.Cached)
+	r.Usage.CacheWrite = max(r.Usage.CacheWrite, u.CacheWrite)
+	if input := max(u.Input+u.CacheRead+u.CacheWrite, u.Prompt); input > 0 {
 		r.Usage.Input = input
 	}
 	if output := max(u.Output, u.Completion); output > 0 {

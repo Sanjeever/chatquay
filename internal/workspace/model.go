@@ -23,6 +23,8 @@ type ModelCapability struct {
 }
 
 type Provider struct {
+	// Buffered requests complete JSON responses instead of streaming events.
+	Buffered                   bool `json:"buffered,omitempty"`
 	ID, Name, Endpoint, Effort string
 	API                        API
 	Models                     []string
@@ -137,6 +139,10 @@ const (
 )
 
 type Usage struct {
+	// CacheRead is the subset of prompt tokens served from a provider cache.
+	CacheRead int64 `json:"cache_read,omitempty"`
+	// CacheWrite is the subset of prompt tokens written to cache.
+	CacheWrite           int64 `json:"cache_write,omitempty"`
 	Input, Output, Total int64
 	Context              int64
 }

@@ -134,6 +134,8 @@ func (r *Round) geminiChunk(raw []byte, receive func(Delta) error) (bool, error)
 		UsageMetadata struct {
 			// PromptTokenCount includes the prompt and history.
 			PromptTokenCount int64
+			// CachedContentTokenCount is included in prompt usage.
+			CachedContentTokenCount int64
 			// CandidatesTokenCount counts generated output.
 			CandidatesTokenCount int64
 			// ThoughtsTokenCount counts reasoning tokens separately.
@@ -146,6 +148,7 @@ func (r *Round) geminiChunk(raw []byte, receive func(Delta) error) (bool, error)
 		return false, errors.New("invalid Gemini response or model error")
 	}
 	u := chunk.UsageMetadata
+	r.Usage.CacheRead = max(r.Usage.CacheRead, u.CachedContentTokenCount)
 	r.updateUsage(tokenUsage{Input: u.PromptTokenCount, Output: u.CandidatesTokenCount + u.ThoughtsTokenCount, Total: u.TotalTokenCount})
 	if len(chunk.Candidates) == 0 {
 		return false, nil

@@ -100,6 +100,12 @@ func (a *app) replyDetails(row *messageRow) {
 	ui.Show(func() bool { return row.message.Get().Usage != (workspace.Usage{}) }, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(line))
 		detailLine(a.words("Input tokens", "输入令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Input) })
+		ui.Show(func() bool { return row.message.Get().Usage.CacheRead > 0 }, func() {
+			detailLine(a.words("Cache reads", "缓存读取"), func() string { return fmt.Sprint(row.message.Get().Usage.CacheRead) })
+		})
+		ui.Show(func() bool { return row.message.Get().Usage.CacheWrite > 0 }, func() {
+			detailLine(a.words("Cache writes", "缓存写入"), func() string { return fmt.Sprint(row.message.Get().Usage.CacheWrite) })
+		})
 		detailLine(a.words("Output tokens", "输出令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Output) })
 		detailLine(a.words("Total tokens", "总令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Total) })
 	})

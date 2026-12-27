@@ -276,6 +276,8 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 		result.usage.Input += round.Usage.Input
 		result.usage.Output += round.Usage.Output
 		result.usage.Total += round.Usage.Total
+		result.usage.CacheRead += round.Usage.CacheRead
+		result.usage.CacheWrite += round.Usage.CacheWrite
 		// Context is the final round's prompt and reply, not the sum across
 		// tool rounds, so it tracks the next request's window usage.
 		result.usage.Context = round.Usage.Input + round.Usage.Output
