@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -62,6 +63,8 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 		}
 		checks := make(map[string]*ui.Signal[bool], len(sources))
 		libraries := a.libraries.Peek()
+		target, providerName := a.embeddingTarget()
+		semantic := ui.NewSignal(original.Embedding != nil && *original.Embedding == target)
 		libraryChecks := make(map[string]*ui.Signal[bool])
 		for _, l := range libraries {
 			libraryChecks[l.ID] = ui.NewSignal(slices.Contains(original.Libraries, l.ID))
@@ -95,6 +98,9 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 					ui.Text(a.words("Share matching excerpts with the chat model", "向对话模型发送匹配的知识库片段")).Style(s.TextColor(muted))
 					for _, l := range libraries {
 						ui.Checkbox(libraryChecks[l.ID], l.Name)
+					}
+					if target.Model != "" {
+						ui.Checkbox(semantic, fmt.Sprintf(a.words("Send questions to %s / %s for semantic search", "将问题发送到 %s / %s 做语义检索"), providerName, target.Model))
 					}
 				}
 				ui.Collapsible(a.words("Context summaries", "上下文摘要"), advanced, func() {
@@ -157,10 +163,14 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 				}
 				selected := make([]string, 0, len(sources))
 				entry.Libraries = nil
+				entry.Embedding = nil
 				for _, l := range libraries {
 					if libraryChecks[l.ID].Peek() {
 						entry.Libraries = append(entry.Libraries, l.ID)
 					}
+				}
+				if semantic.Peek() && len(entry.Libraries) > 0 {
+					entry.Embedding = &target
 				}
 				for _, source := range sources {
 					if checks[source.id].Peek() {

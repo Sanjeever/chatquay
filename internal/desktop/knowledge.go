@@ -2,14 +2,17 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Sanjeever/chatquay/internal/rich"
 	"github.com/Sanjeever/chatquay/internal/storage"
+	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -67,12 +70,23 @@ func (a *app) knowledgePage() {
 	})
 }
 
+func (a *app) embeddingTarget() (workspace.EmbeddingTarget, string) {
+	m := a.defaults.Peek().Embedding
+	cfg, ok := a.providerFor(m.model())
+	if !ok || (cfg.API != workspace.ChatCompletions && cfg.API != workspace.Responses && cfg.API != workspace.Ollama) {
+		return workspace.EmbeddingTarget{}, ""
+	}
+	return workspace.EmbeddingTarget{Provider: cfg.ID, Endpoint: cfg.Endpoint, Model: m.ID}, cfg.Name
+}
+
 func (a *app) libraryDocuments(l storage.Library) {
 	docs := ui.NewSignalFunc([]storage.Document(nil), nil)
 	status := ui.NewSignal("")
 	loading := ui.NewSignal(false)
 	busy := ui.NewSignal(false)
 	retry := ui.NewSignal("")
+	target, providerName := a.embeddingTarget()
+	indexed := ui.NewSignal(0)
 	var cancel context.CancelFunc
 	live := true
 	ui.OnCleanup(func() {
@@ -83,7 +97,20 @@ func (a *app) libraryDocuments(l storage.Library) {
 	})
 	refresh := func() {
 		loading.Set(true)
-		runJob(a, status, func(ctx context.Context) ([]storage.Document, error) { return a.store.Documents(ctx, l.ID) }, func(items []storage.Document, err error) {
+		var count int
+		runJob(a, status, func(ctx context.Context) ([]storage.Document, error) {
+			if target.Model != "" {
+				raw, err := json.Marshal(target)
+				if err != nil {
+					return nil, err
+				}
+				count, err = a.store.VectorCount(ctx, []string{l.ID}, string(raw))
+				if err != nil {
+					return nil, err
+				}
+			}
+			return a.store.Documents(ctx, l.ID)
+		}, func(items []storage.Document, err error) {
 			if !live {
 				return
 			}
@@ -93,9 +120,64 @@ func (a *app) libraryDocuments(l storage.Library) {
 				return
 			}
 			docs.Set(items)
+			indexed.Set(count)
 		})
 	}
 	refresh()
+	if target.Model != "" {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Text(func() string {
+				total := 0
+				for _, d := range docs.Get() {
+					total += d.Sections
+				}
+				return fmt.Sprintf("%s · %d / %d", target.Model, indexed.Get(), total)
+			}).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+			ui.Button(a.words("Build embeddings…", "建立向量索引…")).Disabled(func() bool { return busy.Get() || loading.Get() || len(docs.Get()) == 0 }).OnClick(func() {
+				a.confirmAction(a.words("Send sections for embedding?", "发送文档片段以生成向量？"),
+					fmt.Sprintf(a.words("New or changed sections in %s will be sent to %s (%s). Charges may apply. Changing models replaces old vectors.",
+						"将把 %s 中新增或变化的片段发送到 %s（%s），可能产生费用。更换模型会替换旧向量。"), l.Name, providerName, target.Endpoint),
+					a.words("Send", "发送"), func() {
+						if !live || busy.Peek() {
+							return
+						}
+						ctx, stop := context.WithTimeout(a.ctx, 15*time.Minute)
+						cancel = stop
+						busy.Set(true)
+						status.Set(a.words("Building embeddings…", "正在生成向量…"))
+						post := a.mainContext.Post
+						a.workers.Go(func() {
+							defer stop()
+							err := a.gen.EmbedLibrary(ctx, l.ID, target, func(n int) {
+								post(func() {
+									if live {
+										status.Set(fmt.Sprintf(a.words("Embedded %d sections", "已生成 %d 个片段的向量"), n))
+									}
+								})
+							})
+							post(func() {
+								if !live {
+									return
+								}
+								busy.Set(false)
+								cancel = nil
+								switch {
+								case err == nil:
+									status.Set("")
+								case errors.Is(err, context.Canceled):
+									status.Set(a.words("Indexing canceled", "索引已取消"))
+								default:
+									status.Set(a.words("Embedding failed. Build again to continue.", "生成向量失败，再次建立索引可继续。"))
+								}
+								refresh()
+							})
+						})
+					})
+			})
+		})
+	} else {
+		ui.Button(a.words("Choose an OpenAI or Ollama embedding model…", "选择 OpenAI 或 Ollama 向量模型…")).Style(quiet, s.AlignSelf(s.Start)).OnClick(func() { a.configPage.Set("models") })
+	}
 	index := func(path string) {
 		if busy.Peek() {
 			return

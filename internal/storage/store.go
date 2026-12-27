@@ -18,7 +18,7 @@ import (
 
 const (
 	applicationID = 0x4351474f
-	schemaVersion = 5
+	schemaVersion = 6
 	PageSize      = 32
 	MaxPage       = 256
 )
@@ -107,7 +107,7 @@ func (s *Store) initialize(ctx context.Context, create bool) error {
 				return err
 			}
 			if tables == 0 {
-				_, err := tx.ExecContext(ctx, fmt.Sprintf("%s\nPRAGMA application_id=%d; PRAGMA user_version=%d;", schema+queueSchema+imageSchema+knowledgeSchema, applicationID, schemaVersion))
+				_, err := tx.ExecContext(ctx, fmt.Sprintf("%s\nPRAGMA application_id=%d; PRAGMA user_version=%d;", schema+queueSchema+imageSchema+knowledgeSchema+embeddingSchema, applicationID, schemaVersion))
 				return err
 			}
 		}
@@ -156,6 +156,11 @@ func migrate(ctx context.Context, tx *sql.Tx, version *int) error {
 				return err
 			}
 			*version = 5
+		case 5:
+			if _, err := tx.ExecContext(ctx, embeddingSchema); err != nil {
+				return err
+			}
+			*version = 6
 		default:
 			return fmt.Errorf("unsupported ChatQuay workspace version %d", *version)
 		}

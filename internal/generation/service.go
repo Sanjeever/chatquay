@@ -425,9 +425,9 @@ history:
 			}
 			budget -= cost
 			if len(input.History) == 0 && len(a.Libraries) > 0 && message.Role == workspace.User && budget > 128 {
-				sources, err := s.store.Retrieve(ctx, a.Libraries, message.Text)
+				sources, err := s.retrieve(ctx, a, message.Text)
 				if err != nil {
-					return input, err
+					return input, errors.Join(ErrRetrieval, err)
 				}
 				for _, source := range sources {
 					raw, err := json.Marshal(source)

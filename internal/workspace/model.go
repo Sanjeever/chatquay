@@ -56,6 +56,17 @@ type Assistant struct {
 	SummaryPrompt string `json:"summary_prompt,omitempty"`
 	// Libraries are local collections explicitly selected for retrieval.
 	Libraries []string `json:"libraries,omitempty"`
+	// Embedding pins the explicitly authorized question embedding destination.
+	Embedding *EmbeddingTarget `json:"embedding,omitempty"`
+}
+
+type EmbeddingTarget struct {
+	// Provider is the local provider account.
+	Provider string `json:"provider_id"`
+	// Endpoint prevents silently sending questions to a changed URL.
+	Endpoint string `json:"endpoint"`
+	// Model identifies the vector space.
+	Model string `json:"model"`
 }
 
 type Project struct {

@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -350,7 +351,9 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 				if final != workspace.Complete || err != nil {
 					current.paused.Set(true)
 				}
-				if err != nil {
+				if errors.Is(err, generation.ErrRetrieval) {
+					current.notice.Set(a.words("Check your library index and embedding model, or turn off semantic search.", "请检查知识库索引和向量模型，或关闭语义检索。"))
+				} else if err != nil {
 					current.notice.Set(a.words("Generation failed. Check the provider settings or retry.", "生成失败。请检查服务商设置或重试。"))
 				}
 				a.drainQueue(current)

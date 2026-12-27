@@ -151,7 +151,7 @@ func (s *Store) IndexDocument(ctx context.Context, library, file string, parts [
 				if _, err := tx.ExecContext(ctx, "INSERT INTO knowledge_search(knowledge_search,rowid,body) VALUES('delete',?,?)", id, old); err != nil {
 					return err
 				}
-				_, err = tx.ExecContext(ctx, "UPDATE knowledge_chunks SET body=? WHERE id=?", body, id)
+				_, err = tx.ExecContext(ctx, "UPDATE knowledge_chunks SET body=?,embedding=NULL,embedding_model='' WHERE id=?", body, id)
 			}
 			if err != nil {
 				return err

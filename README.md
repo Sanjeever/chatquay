@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+For optional semantic search, choose an OpenAI-compatible or Ollama embedding model in **Default models**. In **Knowledge → Documents**, choose **Build embeddings** and check the destination before sending document sections. Run it again after updates to process changed sections. Batches of up to 16 are saved locally and can be resumed. Switching models replaces vectors. Enable semantic search in the chat or assistant to send questions to that embedding model as well. Without this option, searches use local text matching.
+
 In **Settings → Knowledge**, create a library and open **Documents** to index a local file. Adding the same filename again asks before updating its sections. Select libraries in **Conversation settings** or an assistant. Each question can include up to five matching excerpts within the chat budget. Click a numbered source below the reply to read the exact excerpt. Removing a library deletes its index. Previously shared excerpts stay in the conversation history.
 
 Open **Images** in the sidebar. Choose an OpenAI-compatible image model or select one under **Settings → Default models**. Set the size and quality, then enter a prompt. Adding a PNG, JPEG or WebP reference switches to editing and sends that image when you choose **Edit image**. The provider must return inline raster data. Open a gallery thumbnail to copy or save the image, or use its menu to reuse a prompt or reference. Generated images are part of workspace backups.

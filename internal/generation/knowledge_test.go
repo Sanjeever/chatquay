@@ -2,11 +2,13 @@ package generation
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 
@@ -15,6 +17,72 @@ import (
 	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
+
+func TestSemanticRetrieval(t *testing.T) {
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "vectors.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	lib, err := store.CreateLibrary(ctx, "Manuals")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inputs atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model string
+			Input []string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "vectors" || r.URL.Path != "/v1/embeddings" {
+			t.Error("bad embedding request")
+			return
+		}
+		inputs.Add(int32(len(req.Input)))
+		var rows []map[string]any
+		for i := len(req.Input) - 1; i >= 0; i-- {
+			vector := []float32{1, 0}
+			if req.Input[i] == "sea" || req.Input[i] == "ocean" {
+				vector = []float32{0, 2}
+			}
+			rows = append(rows, map[string]any{"index": i, "embedding": vector})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": rows})
+	}))
+	defer server.Close()
+	cfg, err := store.SaveProvider(ctx, workspace.Provider{Name: "Embedding", API: workspace.ChatCompletions, Endpoint: server.URL + "/v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := workspace.EmbeddingTarget{Provider: cfg.ID, Endpoint: cfg.Endpoint, Model: "vectors"}
+	assistant := workspace.Assistant{Libraries: []string{lib.ID}, Embedding: &target}
+	s := New(store, noSecrets{}, provider.New())
+	defer s.Close()
+	index := func(parts []string) {
+		t.Helper()
+		if err := store.IndexDocument(ctx, lib.ID, "notes", parts); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.EmbedLibrary(ctx, lib.ID, target, func(int) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	index([]string{"sand", "sea"})
+	index([]string{"sand", "sea"})
+	index([]string{"stone", "sea"})
+	if inputs.Load() != 3 {
+		t.Fatalf("re-embedded unchanged sections: %d", inputs.Load())
+	}
+	hits, err := s.retrieve(ctx, assistant, "ocean")
+	if err != nil || len(hits) != 1 || hits[0].Text != "sea" {
+		t.Fatal(hits, err)
+	}
+	target.Endpoint += "/other"
+	if _, err := s.retrieve(ctx, assistant, "private"); err == nil || inputs.Load() != 4 {
+		t.Fatal("changed provider received question")
+	}
+}
 
 func TestKnowledgeRetrieval(t *testing.T) {
 	ctx := t.Context()

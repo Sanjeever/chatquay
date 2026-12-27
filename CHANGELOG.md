@@ -6,6 +6,8 @@
 
 ### Added
 
+- Build optional local vector indexes with OpenAI-compatible or Ollama embeddings and combine semantic and text search.
+
 - Index private document libraries locally, select them per chat or assistant and inspect the source excerpts attached to replies.
 
 - Generate and edit images with compatible providers. Browse the local gallery, reuse prompts and references, and copy or save originals.
