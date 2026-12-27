@@ -7,12 +7,12 @@ tool github.com/egoist/mygo/cmd/mygo
 require (
 	github.com/danieljoos/wincred v1.2.3
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.6
+	github.com/egoist/mygo v1.0.0-beta.17
 	github.com/go-tex/math v0.67.0
 	github.com/gofrs/flock v0.13.0
 	github.com/zkrebbekx/go-mermaid v0.1.6
 	golang.org/x/image v0.46.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.56.0
 )
 
@@ -31,7 +31,6 @@ require (
 	github.com/ulikunitz/xz v0.5.15 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	modernc.org/libc v1.74.4 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

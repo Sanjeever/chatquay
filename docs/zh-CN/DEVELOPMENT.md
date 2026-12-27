@@ -1,6 +1,6 @@
 # 开发
 
-使用 Go 1.27.3，以及 Node 22 或更高版本和 pnpm。`go tool mygo` 按 go.mod 选择 MyGo v1.0.0-beta.6。macOS 构建使用命令行开发工具，目标为 macOS 13 或更高版本。Windows 构建启用 `mygo_nowebview` 标签，目标为 x64。
+使用 Go 1.27.3，以及 Node 22 或更高版本和 pnpm。`go tool mygo` 按 go.mod 选择 MyGo v1.0.0-beta.17。macOS 构建使用命令行开发工具，目标为 macOS 13 或更高版本。Windows 构建启用 `mygo_nowebview` 标签，目标为 x64。
 
 脚本在运行 Go 命令时设置 `CGO_ENABLED`，Windows 上追加该标签，两个系统使用相同命令。
 

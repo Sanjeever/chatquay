@@ -4,7 +4,7 @@ Keep this guide and AGENTS.zh-CN.md in sync. ChatQuay is an independent MIT-lice
 
 ## Boundaries
 
-- Use Go 1.27.3 and MyGo v1.0.0-beta.6 as pinned in go.mod. Commit go.mod and go.sum. Keep MyGo UI and window adapters in `internal/desktop`. Keep storage, provider protocols, generation, tool sessions and rendering in their own packages.
+- Use Go 1.27.3 and MyGo v1.0.0-beta.17 as pinned in go.mod. Commit go.mod and go.sum. Keep MyGo UI and window adapters in `internal/desktop`. Keep storage, provider protocols, generation, tool sessions and rendering in their own packages.
 - Keep SQLite, filesystem, network and typesetting work off the GUI thread. Read history in bounded pages. Preserve variable row heights, the visible scroll anchor, tail following, cancellation and partially received replies.
 - Version the Go workspace schema and keep writes transactional. Use a fresh database and the `com.chatquay.desktop.go` credential namespace.
 - Store credentials in macOS Keychain or Windows Credential Manager. Keep credentials, request bodies, conversations and tool results out of diagnostics.

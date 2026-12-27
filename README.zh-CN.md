@@ -6,7 +6,7 @@ ChatQuay 是面向 Windows 和 macOS 的原生 LLM 聊天客户端，使用 Go �
 
 ## 构建和运行
 
-仓库固定 Go 1.27.3 和 MyGo v1.0.0-beta.6。开发脚本需要 Node 22 或更高版本和 pnpm。Windows 与 macOS 使用相同命令。
+仓库固定 Go 1.27.3 和 MyGo v1.0.0-beta.17。开发脚本需要 Node 22 或更高版本和 pnpm。Windows 与 macOS 使用相同命令。
 
 ```sh
 pnpm dev     # 启动带热重载的应用

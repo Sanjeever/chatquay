@@ -1,6 +1,6 @@
 # Development
 
-Use Go 1.27.3 and Node 22 or later with pnpm. `go tool mygo` selects MyGo v1.0.0-beta.6 from go.mod. The macOS build uses the Command Line Tools and targets macOS 13 or later. Windows builds use the `mygo_nowebview` tag and target x64.
+Use Go 1.27.3 and Node 22 or later with pnpm. `go tool mygo` selects MyGo v1.0.0-beta.17 from go.mod. The macOS build uses the Command Line Tools and targets macOS 13 or later. Windows builds use the `mygo_nowebview` tag and target x64.
 
 The scripts set `CGO_ENABLED` and apply the Windows tag for the Go commands they run, so the same commands work on both systems.
 

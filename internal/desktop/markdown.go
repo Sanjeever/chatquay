@@ -60,11 +60,13 @@ func richMarkdown(c *ui.Context, text func() string, done func() bool) {
 				TableHeader: canvas, TableBorder: line, TableCellPadding: [2]float32{0.75, 0.5},
 			},
 			Extensions: parser.Default | parser.ExtDollarMath,
-			OnLink: func(raw string) {
+			OnLink: func(raw string) bool {
 				dest, err := url.Parse(raw)
 				if err == nil && dest.Hostname() != "" && (dest.Scheme == "https" || dest.Scheme == "http") && ui.SafeToOpen(raw) {
 					c.OpenURL(raw)
 				}
+				// Consume rejected links too, so MyGo cannot open them by default.
+				return true
 			},
 			Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
 			Math: func(tex string) {
