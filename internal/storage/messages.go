@@ -12,7 +12,9 @@ import (
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
-const messageColumns = "m.id,bm.position,m.role,m.text,m.status,m.detail"
+const historyColumns = `m.id,bm.position,m.role,m.text,
+	EXISTS(SELECT 1 FROM attachments WHERE message_id=m.id)`
+const messageColumns = historyColumns + ",m.status,m.detail"
 
 // ReadTranscript streams one SQLite snapshot without reading attachment payloads
 // or private model instructions. A missing branch is distinct from an empty one.
@@ -73,7 +75,7 @@ func detailFor(m workspace.Message) (string, error) {
 func scanMessage(row scanner) (workspace.Message, error) {
 	var m workspace.Message
 	var raw []byte
-	if err := row.Scan(&m.ID, &m.Position, &m.Role, &m.Text, &m.Status, &raw); err != nil {
+	if err := row.Scan(&m.ID, &m.Position, &m.Role, &m.Text, &m.HasAttachments, &m.Status, &raw); err != nil {
 		return m, err
 	}
 	var detail messageDetail
@@ -86,19 +88,39 @@ func scanMessage(row scanner) (workspace.Message, error) {
 }
 
 func (s *Store) Page(ctx context.Context, branch, before int64, limit int) ([]workspace.Message, error) {
+	return s.page(ctx, branch, before, limit, false)
+}
+
+// HistoryPage omits reasoning, tool results and assistant snapshots that
+// never enter a subsequent model request.
+func (s *Store) HistoryPage(ctx context.Context, branch, before int64, limit int) ([]workspace.Message, error) {
+	return s.page(ctx, branch, before, limit, true)
+}
+
+func (s *Store) page(ctx context.Context, branch, before int64, limit int, history bool) ([]workspace.Message, error) {
 	if before == 0 {
 		before = math.MaxInt64
 	}
-	rows, err := s.db.QueryContext(ctx, "SELECT "+messageColumns+`
+	columns := messageColumns
+	if history {
+		columns = historyColumns
+	}
+	limit = max(1, min(limit, MaxPage))
+	rows, err := s.db.QueryContext(ctx, "SELECT "+columns+`
 		FROM branch_messages bm JOIN messages m ON m.id=bm.message_id
-		WHERE bm.branch_id=? AND bm.position<? ORDER BY bm.position DESC LIMIT ?`, branch, before, max(1, min(limit, MaxPage)))
+		WHERE bm.branch_id=? AND bm.position<? ORDER BY bm.position DESC LIMIT ?`, branch, before, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var messages []workspace.Message
+	messages := make([]workspace.Message, 0, limit)
 	for rows.Next() {
-		m, err := scanMessage(rows)
+		var m workspace.Message
+		if history {
+			err = rows.Scan(&m.ID, &m.Position, &m.Role, &m.Text, &m.HasAttachments)
+		} else {
+			m, err = scanMessage(rows)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -118,7 +140,7 @@ func (s *Store) HasLater(ctx context.Context, branch, position int64) (bool, err
 func (s *Store) Message(ctx context.Context, branch, position int64) (workspace.Message, error) {
 	m, err := scanMessage(s.db.QueryRowContext(ctx, "SELECT "+messageColumns+`
 		FROM branch_messages bm JOIN messages m ON m.id=bm.message_id WHERE bm.branch_id=? AND bm.position=?`, branch, position))
-	if err == nil {
+	if err == nil && m.HasAttachments {
 		m.Attachments, err = s.Attachments(ctx, m.ID)
 	}
 	return m, err

@@ -127,8 +127,10 @@ type Message struct {
 	Effort          string
 	ToolsEnabled    bool
 	Usage           Usage
-	Attachments     []Attachment
-	ToolCalls       []ToolCall
+	// HasAttachments lets history readers defer loading file data until needed.
+	HasAttachments bool
+	Attachments    []Attachment
+	ToolCalls      []ToolCall
 }
 
 type SearchHit struct {

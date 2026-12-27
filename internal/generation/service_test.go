@@ -31,6 +31,35 @@ func (noSecrets) Get(string) (string, error) { return "", credentials.ErrNotFoun
 func (noSecrets) Set(string, string) error   { return nil }
 func (noSecrets) Delete(string) error        { return nil }
 
+func BenchmarkTextHistory(b *testing.B) {
+	ctx := b.Context()
+	store, err := storage.Open(ctx, filepath.Join(b.TempDir(), "history.sqlite"), true)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer store.Close()
+	topic := storage.Transcript{Title: "History"}
+	for range 512 {
+		topic.Messages = append(topic.Messages, workspace.Message{Role: workspace.User, Text: "Show me an example. 举个例子。"},
+			workspace.Message{Role: workspace.AssistantRole, Text: "Here is some **Markdown** with 中文 and a code block.\n\n```go\nvar n int\n```"})
+	}
+	chats, err := store.ImportTranscripts(ctx, []storage.Transcript{topic})
+	if err != nil {
+		b.Fatal(err)
+	}
+	chat := chats[0]
+	chat.Assistant.Context = 128000
+	s := New(store, noSecrets{}, provider.New())
+	defer s.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		in, err := s.input(ctx, Request{Chat: chat}, chat.BranchID, 1025)
+		if err != nil || len(in.History) != 1024 {
+			b.Fatal(len(in.History), err)
+		}
+	}
+}
+
 func TestToolCallProgress(t *testing.T) {
 	var mu sync.Mutex
 	requests := 0

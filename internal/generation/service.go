@@ -383,7 +383,7 @@ func (s *Service) input(ctx context.Context, request Request, branch, before int
 	}
 history:
 	for budget > 0 || len(input.History) == 0 {
-		page, err := s.store.Page(ctx, branch, before, 16)
+		page, err := s.store.HistoryPage(ctx, branch, before, storage.PageSize)
 		if err != nil {
 			return input, err
 		}
@@ -396,9 +396,11 @@ history:
 				break history
 			}
 			before = message.Position
-			message.Attachments, err = s.store.Attachments(ctx, message.ID)
-			if err != nil {
-				return input, err
+			if message.HasAttachments {
+				message.Attachments, err = s.store.Attachments(ctx, message.ID)
+				if err != nil {
+					return input, err
+				}
 			}
 			cost := EstimateTokens(message.Text) + 16
 			for _, file := range message.Attachments {

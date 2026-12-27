@@ -22,6 +22,8 @@
 
 ### Changed
 
+- Long text conversations prepare subsequent requests faster and skip file lookups for messages without attachments.
+
 - Add the first provider directly from an empty chat. The neutral light and dark themes use tighter controls, and narrow windows give the Quick Chat shortcut its own line with a reset action.
 
 ### Fixed

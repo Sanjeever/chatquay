@@ -46,6 +46,12 @@ func TestWorkspaceHistoryAndSnapshot(t *testing.T) {
 		t.Fatal("accepted concurrent turn")
 	}
 	reply.Status, reply.Text = workspace.Stopped, "介绍灯塔的部分回答"
+	for _, read := range []func(context.Context, int64, int64, int) ([]workspace.Message, error){s.Page, s.HistoryPage} {
+		page, err := read(ctx, chat.BranchID, 0, 2)
+		if err != nil || len(page) != 2 || !page[0].HasAttachments || page[1].HasAttachments || len(page[0].Attachments) != 0 {
+			t.Fatalf("unexpected attachment metadata: %+v %v", page, err)
+		}
+	}
 	if err := s.SaveReply(ctx, reply); err != nil {
 		t.Fatal(err)
 	}

@@ -272,13 +272,20 @@ func (a *app) messageAttachments(row *messageRow) {
 		return
 	}
 	message := row.message.Peek()
+	if !message.HasAttachments {
+		return
+	}
 	loaded := ui.NewSignalFunc[[]workspace.Attachment](nil, nil)
 	live := true
 	ui.OnCleanup(func() { live = false })
 	runJob(a, a.notice, func(ctx context.Context) ([]workspace.Attachment, error) {
 		return a.store.Attachments(ctx, message.ID)
 	}, func(files []workspace.Attachment, err error) {
-		if live && err == nil {
+		if live {
+			if err != nil {
+				a.notice.Set(a.words("Could not load attachments", "无法加载附件"))
+				return
+			}
 			loaded.Set(files)
 		}
 	})
