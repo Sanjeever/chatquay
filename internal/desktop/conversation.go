@@ -116,7 +116,7 @@ func (a *app) activate(current *conversation) {
 	for len(a.sessions) > 12 {
 		var oldest *conversation
 		for _, entry := range a.sessions {
-			if entry != current && !entry.busy.Peek() && !entry.queueWrite.Peek() && !entry.draftDirty && (oldest == nil || entry.visited < oldest.visited) {
+			if entry != current && !entry.busy.Peek() && !entry.summarizing.Peek() && entry.summaryDraft.Peek() == nil && !entry.queueWrite.Peek() && !entry.draftDirty && (oldest == nil || entry.visited < oldest.visited) {
 				oldest = entry
 			}
 		}
@@ -325,7 +325,7 @@ func (a *app) generate(current *conversation, model workspace.Model, prompt *wor
 }
 
 func (a *app) startTurn(current *conversation, model workspace.Model, prompt *workspace.Message, cutoff *int64, pending int64) {
-	if current.busy.Peek() || current.queueWrite.Peek() {
+	if current.busy.Peek() || current.queueWrite.Peek() || current.summarizing.Peek() {
 		return
 	}
 	providers := a.providers.Peek()
@@ -400,6 +400,7 @@ func (a *app) receive(current *conversation, update generation.Update, cutoff *i
 	chat.Model = model
 	rows := current.rows.Peek()
 	if chat.BranchID != update.Branch {
+		current.summaryDraft.Set(nil)
 		current.newer.Set(false)
 		chat.BranchID = update.Branch
 		rows = slices.DeleteFunc(slices.Clone(rows), func(row *messageRow) bool {

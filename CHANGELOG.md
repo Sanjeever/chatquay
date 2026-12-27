@@ -82,6 +82,8 @@
 
 ### Fixed
 
+- Summaries progress from the previous cutoff without skipping older turns. Automatic summaries keep two recent exchanges intact.
+
 - Incomplete or empty replies pause queued messages and keep any text already received.
 
 - Web search now rejects tool calls when excluded from the conversation’s permitted sources.

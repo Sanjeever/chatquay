@@ -303,6 +303,16 @@ func (a *app) composer(current *conversation, compact bool) {
 			ui.Text(current.notice).Style(contentWidth, s.TextColor(danger))
 		})
 		a.queueBar(current)
+		ui.Show(current.summarizing, func() {
+			ui.Button(a.words("Summarizing · Cancel", "正在生成摘要 · 取消")).Style(quiet).OnClick(func() {
+				if current.stopSummary != nil {
+					current.stopSummary()
+				}
+			})
+		})
+		ui.Show(func() bool { return current.summaryDraft.Get() != nil }, func() {
+			ui.Button(a.words("Review summary…", "查看待确认摘要…")).OnClick(func() { a.reviewSummary(current, *current.summaryDraft.Peek()) })
+		})
 		a.agentBar(current)
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
 			Style(contentWidth, s.Gap(4), s.Padding(4, 8), s.Background(canvas),
@@ -365,7 +375,7 @@ func (a *app) composer(current *conversation, compact bool) {
 						if current.busy.Get() {
 							return current.preparing.Get()
 						}
-						return current.savingModel.Get() > 0 || (strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
+						return current.summarizing.Get() || current.savingModel.Get() > 0 || (strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
 					}).OnClick(func() { a.send(current) }).Children(func() {
 					ui.Icon(func() *ui.SVG {
 						if current.busy.Get() {

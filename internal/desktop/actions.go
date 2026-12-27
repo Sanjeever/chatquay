@@ -107,8 +107,8 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 			})
 		}
 	})
-	menu.Item(a.words("Context summary…", "上下文摘要…")).OnClick(func() { a.editSummary(current) })
-	menu.Item(a.words("Generate context summary…", "生成上下文摘要…")).OnClick(func() { a.generateSummary(current) })
+	menu.Item(a.words("Context summary…", "上下文摘要…")).Disabled(blocked).OnClick(func() { a.editSummary(current) })
+	menu.Item(a.words("Generate context summary…", "生成上下文摘要…")).Disabled(blocked).OnClick(func() { a.generateSummary(current) })
 	menu.Item(a.words("Delete conversation…", "删除对话…")).OnClick(func() {
 		if current.busy.Peek() {
 			return
@@ -231,6 +231,7 @@ func (a *app) deleteMessages(current *conversation, chat workspace.Chat, message
 			return
 		}
 		current.anchor, current.panelAnchor = workspace.Anchor{}, workspace.Anchor{}
+		current.summaryDraft.Set(nil)
 		current.liveReply = nil
 		current.rows.Set(nil)
 		current.more.Set(false)
@@ -420,6 +421,7 @@ func (a *app) switchBranch(current *conversation, branch int64) {
 		}
 		chat := current.chat.Peek()
 		chat.BranchID = data.chat.BranchID
+		current.summaryDraft.Set(nil)
 		current.liveReply = nil
 		current.chat.Set(chat)
 		a.upsertChat(chat)
@@ -453,20 +455,17 @@ func (a *app) editSummary(current *conversation) {
 		}
 		page, err := a.store.Page(ctx, branch, 0, 1)
 		through := summary.Through
-		if len(page) > 0 && page[0].Role == workspace.AssistantRole && page[0].Status != workspace.Generating {
+		if through == 0 && len(page) > 0 && page[0].Role == workspace.AssistantRole && page[0].Status != workspace.Generating {
 			through = page[0].Position
 		}
 		return payload{summary, through}, err
 	}, func(out payload, err error) {
-		if err == nil {
-			a.textDialog(a.words("Context summary", "上下文摘要"), out.previous.Text, func(text string) {
-				value := workspace.Summary{Text: strings.TrimSpace(text), Through: out.through}
-				if value.Text == "" {
-					value.Through = 0
-				}
-				a.write(current.notice, a.words("Could not save summary", "无法保存摘要"),
-					func(ctx context.Context) error { return a.store.SaveSummary(ctx, branch, value) }, nil)
-			})
+		if err != nil {
+			current.notice.Set(a.words("Could not read summary", "无法读取摘要"))
+			return
+		}
+		if current.chat.Peek().BranchID == branch && current == a.active.Peek() {
+			a.reviewSummary(current, workspace.Summary{Text: out.previous.Text, Through: out.through})
 		}
 	})
 }

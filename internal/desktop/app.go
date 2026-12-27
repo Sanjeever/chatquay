@@ -78,33 +78,35 @@ type app struct {
 }
 
 type conversation struct {
-	id          string
-	chat        *ui.Signal[workspace.Chat]
-	draft       *ui.Signal[string]
-	attachments *ui.Signal[[]workspace.Attachment]
-	rows        *ui.Signal[[]*messageRow]
-	busy        *ui.Signal[bool]
-	preparing   *ui.Signal[bool]
-	pending     *ui.Signal[[]workspace.Pending]
-	paused      *ui.Signal[bool]
-	queueWrite  *ui.Signal[bool]
-	directory   *ui.Signal[string]
-	program     *ui.Signal[string]
-	approval    *ui.Signal[*agentApproval]
-	savingModel *ui.Signal[int]
-	paging      *ui.Signal[bool]
-	summarizing *ui.Signal[bool]
-	more        *ui.Signal[bool]
-	newer       *ui.Signal[bool]
-	notice      *ui.Signal[string]
-	jump        *ui.Signal[workspace.Anchor]
-	draftDirty  bool
-	draftEpoch  uint64
-	anchor      workspace.Anchor
-	panelAnchor workspace.Anchor
-	visited     uint64
-	liveReply   *messageRow
-	pageRequest uint64
+	id           string
+	chat         *ui.Signal[workspace.Chat]
+	draft        *ui.Signal[string]
+	attachments  *ui.Signal[[]workspace.Attachment]
+	rows         *ui.Signal[[]*messageRow]
+	busy         *ui.Signal[bool]
+	preparing    *ui.Signal[bool]
+	pending      *ui.Signal[[]workspace.Pending]
+	paused       *ui.Signal[bool]
+	queueWrite   *ui.Signal[bool]
+	directory    *ui.Signal[string]
+	program      *ui.Signal[string]
+	approval     *ui.Signal[*agentApproval]
+	savingModel  *ui.Signal[int]
+	paging       *ui.Signal[bool]
+	summarizing  *ui.Signal[bool]
+	stopSummary  context.CancelFunc
+	summaryDraft *ui.Signal[*workspace.Summary]
+	more         *ui.Signal[bool]
+	newer        *ui.Signal[bool]
+	notice       *ui.Signal[string]
+	jump         *ui.Signal[workspace.Anchor]
+	draftDirty   bool
+	draftEpoch   uint64
+	anchor       workspace.Anchor
+	panelAnchor  workspace.Anchor
+	visited      uint64
+	liveReply    *messageRow
+	pageRequest  uint64
 }
 
 type messageRow struct {
@@ -129,8 +131,9 @@ func newConversation(c workspace.Chat, d workspace.Draft, messages []workspace.M
 		directory: ui.NewSignal(""), program: ui.NewSignal(""), approval: ui.NewSignal[*agentApproval](nil),
 		savingModel: ui.NewSignal(0),
 		paging:      ui.NewSignal(false), more: ui.NewSignal(len(rows) > 0 && messages[0].Position > 1), newer: ui.NewSignal(false),
-		summarizing: ui.NewSignal(false),
-		notice:      ui.NewSignal(""), jump: ui.NewSignal(workspace.Anchor{}), anchor: anchor,
+		summarizing:  ui.NewSignal(false),
+		summaryDraft: ui.NewSignal[*workspace.Summary](nil),
+		notice:       ui.NewSignal(""), jump: ui.NewSignal(workspace.Anchor{}), anchor: anchor,
 	}
 }
 

@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+Summaries advance by up to 64 messages and 64 KiB of message text per request. The editor shows which messages the summary covers. Automatic summaries retain the newest two exchanges. Cancel an in-progress summary above the composer.
+
 Turn off **Stream replies** in a provider form to receive complete JSON responses. Reply details show prompt cache reads and writes when reported. Cached tokens are included in input totals.
 
 Choose **Open artifact** on a completed code block to read, copy or save its source. Markdown, Mermaid and HTML blocks up to 128 KiB also provide a native preview. HTML preview extracts readable text. Generated code never runs in the viewer.
