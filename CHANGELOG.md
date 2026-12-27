@@ -82,6 +82,8 @@
 
 ### Fixed
 
+- Authorize search and individual MCP services from the composer. Newly configured services no longer inherit blanket access. Reply details list tools offered to the model.
+
 - Summaries progress from the previous cutoff without skipping older turns. Automatic summaries keep two recent exchanges intact.
 
 - Incomplete or empty replies pause queued messages and keep any text already received.

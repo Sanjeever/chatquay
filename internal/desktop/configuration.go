@@ -75,7 +75,7 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 			libraryChecks[l.ID] = ui.NewSignal(slices.Contains(original.Libraries, l.ID))
 		}
 		for _, source := range sources {
-			checks[source.id] = ui.NewSignal(original.Tools == nil || slices.Contains(original.Tools, source.id))
+			checks[source.id] = ui.NewSignal(slices.Contains(original.Tools, source.id))
 		}
 		ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(7)).Children(func() {
@@ -194,11 +194,7 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 						selected = append(selected, source.id)
 					}
 				}
-				if !perChat && len(selected) == len(sources) {
-					entry.Tools = nil
-				} else {
-					entry.Tools = selected
-				}
+				entry.Tools = selected
 				if err != nil || (!perChat && entry.Name == "") {
 					status.Set(a.words("Check the required fields and generation parameters", "请检查必填项和生成参数"))
 					return
@@ -210,6 +206,7 @@ func (a *app) assistantEditor(editor *ui.Signal[*workspace.Assistant], perChat b
 					}
 					chat := current.chat.Peek()
 					chat.Assistant = entry
+					chat.Tools = len(entry.Tools) > 0
 					chat.Model = entry.Model
 					current.paused.Set(true)
 					current.savingModel.Set(1)
@@ -512,7 +509,8 @@ func (a *app) toolsPage() {
 					entry.Program, entry.Args = "", nil
 					entry.Endpoint = strings.TrimSpace(remote.Peek())
 				}
-				if entry.ID == "" {
+				oldID := entry.ID
+				if entry.ID == "" || entry.Program != original.Program || entry.Endpoint != original.Endpoint || !slices.Equal(entry.Args, original.Args) {
 					entry.ID = rand.Text()
 				}
 				if err := (tools.Config{Servers: []tools.Server{entry}}).Validate(); err != nil {
@@ -530,7 +528,7 @@ func (a *app) toolsPage() {
 						changes[mcpAccount(entry)] = value
 					}
 				}
-				entries := slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == entry.ID })
+				entries := slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == oldID })
 				servers.Set(append(entries, entry))
 				editor.Set(nil)
 			})
@@ -605,7 +603,7 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 	cfg := a.toolConfig.Peek()
 	directory := current.directory.Peek()
 	program := current.program.Peek()
-	var sources []string
+	sources := []string{}
 	if chat.Tools {
 		sources = selectedToolSources(cfg, chat.Assistant.Tools)
 	}
@@ -617,9 +615,6 @@ func (a *app) generationTools(current *conversation, chat workspace.Chat, destin
 	}
 	if len(sources) == 0 && directory == "" && len(skills) == 0 {
 		return nil
-	}
-	if !chat.Tools {
-		sources = []string{}
 	}
 	approve := a.approver(current, destination)
 	return func(ctx context.Context) (generation.Tools, error) {
@@ -681,9 +676,6 @@ func selectedToolSources(cfg tools.Config, selected []string) []string {
 	}
 	for _, server := range cfg.Servers {
 		available = append(available, server.ID)
-	}
-	if selected == nil {
-		return available
 	}
 	chosen := make(map[string]bool, len(selected))
 	for _, id := range selected {

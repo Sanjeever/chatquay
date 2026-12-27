@@ -97,7 +97,7 @@ While a reply streams, use the send shortcut or the arrow beside Stop to queue f
 
 Use **Settings → Data → Import JSON** to import a ChatQuay transcript or a Chatbox session JSON file. Each nonempty topic becomes a separate conversation with the selected branch’s user and assistant text. Attachments, other branches, system instructions, tool calls and settings stay out of the import. The limit per file is 32 MiB, 256 topics and 50,000 messages.
 
-Use **Projects** to group conversations and supply project instructions, memory and UTF-8 reference documents. Configure web search (Tavily, Brave, Exa, Perplexity or SearXNG) and one or more MCP stdio programs in **Settings → Tools**, then enable **Tools** in the conversation. **Settings → Assistants** chooses which tool sources an assistant may use. **Settings → Memory** stores long-term memory shared by every conversation. Assistant and project instructions expand `{{model}}`, `{{provider}}`, `{{date}}`, `{{time}}` and `{{timezone}}`.
+Configure search and MCP programs in **Settings → Tools**. Open **Conversation tools** in the composer to grant each source access. A new or changed MCP command or endpoint needs a new grant. Reply details show which tools were offered to the model.
 
 **Settings → Data** creates a SQLite backup, restores a backup to a new file, opens an existing Go workspace, and exports or imports provider, assistant, project and tool configuration as JSON. Configuration files omit API keys. The default workspace file is `chatquay-go.sqlite`. Set `CHATQUAY_DATA_DIR` for an isolated profile, or start with `--workspace <file>`. The Go release starts with a fresh workspace and credential namespace. [Storage details](docs/en/ARCHITECTURE.md)
 

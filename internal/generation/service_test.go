@@ -149,6 +149,9 @@ func TestToolCallProgress(t *testing.T) {
 		reply.ToolCalls[0].Status != workspace.ToolComplete || reply.ToolCalls[0].Output != "tool-output" {
 		t.Fatalf("persisted reply = %+v, %v", reply, err)
 	}
+	if len(reply.AvailableTools) != 1 || reply.AvailableTools[0] != "echo" {
+		t.Fatal("missing discovered tools", reply.AvailableTools)
+	}
 	if reply.Usage.Input != 15 || reply.Usage.Context != 12 {
 		t.Fatalf("usage = %+v", reply.Usage)
 	}

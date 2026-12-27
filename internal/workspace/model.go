@@ -179,6 +179,8 @@ type Message struct {
 	HasAttachments bool
 	Attachments    []Attachment
 	ToolCalls      []ToolCall
+	// AvailableTools lists the actions disclosed to the model during this reply.
+	AvailableTools []string
 }
 
 type Source struct {

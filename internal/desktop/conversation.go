@@ -181,17 +181,17 @@ func (a *app) sortChats(chats []workspace.Chat) {
 
 func (a *app) updateChat(current *conversation, chat workspace.Chat) {
 	before := current.chat.Peek()
-	if (before.Model != chat.Model || before.ProjectID != chat.ProjectID || before.Tools != chat.Tools || before.Assistant.ID != chat.Assistant.ID) && (len(current.pending.Peek()) > 0 || current.queueWrite.Peek()) {
+	changedSettings := before.Model != chat.Model || before.ProjectID != chat.ProjectID || before.Tools != chat.Tools || before.Assistant.ID != chat.Assistant.ID || !slices.Equal(before.Assistant.Tools, chat.Assistant.Tools)
+	if changedSettings && (len(current.pending.Peek()) > 0 || current.queueWrite.Peek()) {
 		current.paused.Set(true)
 	}
-	changedModel := current.chat.Peek().Model != chat.Model
-	if changedModel {
+	if changedSettings {
 		current.savingModel.Update(func(count int) int { return count + 1 })
 	}
 	runJob(a, current.notice, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, a.store.UpdateChat(ctx, chat)
 	}, func(_ struct{}, err error) {
-		if changedModel {
+		if changedSettings {
 			current.savingModel.Update(func(count int) int { return count - 1 })
 		}
 		if err != nil {

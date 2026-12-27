@@ -185,6 +185,7 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 	final := <-result
 	reply.Usage, reply.ToolCalls = final.usage, final.calls
 	reply.Sources = final.sources
+	reply.AvailableTools = final.available
 	for i := range reply.ToolCalls {
 		if reply.ToolCalls[i].Status == workspace.ToolRunning {
 			reply.ToolCalls[i].Status = workspace.ToolFailed
@@ -215,10 +216,11 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 }
 
 type streamResult struct {
-	sources []workspace.Source
-	usage   workspace.Usage
-	calls   []workspace.ToolCall
-	err     error
+	available []string
+	sources   []workspace.Source
+	usage     workspace.Usage
+	calls     []workspace.ToolCall
+	err       error
 }
 
 // event carries streamed text and running tool snapshots back to the turn
@@ -253,6 +255,9 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 		}
 		defer func() { result.err = errors.Join(result.err, tools.Close()) }()
 		input.Tools = tools.Definitions()
+		for _, tool := range input.Tools {
+			result.available = append(result.available, tool.Name)
+		}
 	}
 	history := provider.History(request.Provider.API, input.History)
 	size := 0

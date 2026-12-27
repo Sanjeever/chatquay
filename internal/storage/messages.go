@@ -58,6 +58,8 @@ func (s *Store) ReadTranscript(ctx context.Context, branch int64, emit func(work
 }
 
 type messageDetail struct {
+	// AvailableTools lists discovered tool names, without schemas or configuration.
+	AvailableTools []string `json:"available_tools,omitempty"`
 	// Sources retains the local citations shown under a reply.
 	Sources                            []workspace.Source `json:"sources,omitempty"`
 	Reasoning, Provider, Model, Effort string
@@ -69,8 +71,9 @@ type messageDetail struct {
 
 func detailFor(m workspace.Message) (string, error) {
 	return encode(messageDetail{
-		Sources:   m.Sources,
-		Reasoning: m.Reasoning, Provider: m.Provider, Model: m.Model, Effort: m.Effort,
+		AvailableTools: m.AvailableTools,
+		Sources:        m.Sources,
+		Reasoning:      m.Reasoning, Provider: m.Provider, Model: m.Model, Effort: m.Effort,
 		Assistant: m.Assistant, ToolsEnabled: m.ToolsEnabled, Usage: m.Usage, ToolCalls: m.ToolCalls,
 	})
 }
@@ -88,6 +91,7 @@ func scanMessage(row scanner) (workspace.Message, error) {
 	m.Reasoning, m.Provider, m.Model, m.Effort = detail.Reasoning, detail.Provider, detail.Model, detail.Effort
 	m.Assistant, m.ToolsEnabled, m.Usage, m.ToolCalls = detail.Assistant, detail.ToolsEnabled, detail.Usage, detail.ToolCalls
 	m.Sources = detail.Sources
+	m.AvailableTools = detail.AvailableTools
 	return m, nil
 }
 

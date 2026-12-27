@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/Sanjeever/chatquay/internal/generation"
 	"github.com/Sanjeever/chatquay/internal/workspace"
@@ -97,6 +98,11 @@ func (a *app) replyDetails(row *messageRow) {
 		detailLine(a.words("Provider", "服务商"), func() string { return row.message.Get().Provider })
 	})
 	detailLine(a.words("Status", "状态"), func() string { return a.replyStatus(row.message.Get().Status) })
+	ui.Show(func() bool { return len(row.message.Get().AvailableTools) > 0 }, func() {
+		ui.Collapsible(a.words("Available tools", "可用工具"), ui.NewSignal(false), func() {
+			ui.Text(func() string { return strings.Join(row.message.Get().AvailableTools, "\n") }).Style(s.FontSize(12), s.Font("Geist Mono"), s.Width(s.Fill))
+		})
+	})
 	ui.Show(func() bool { return row.message.Get().Usage != (workspace.Usage{}) }, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(line))
 		detailLine(a.words("Input tokens", "输入令牌"), func() string { return fmt.Sprint(row.message.Get().Usage.Input) })

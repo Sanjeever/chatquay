@@ -393,7 +393,10 @@ func (a *app) composerTools(current *conversation, compact bool) {
 	open := ui.NewSignal(false)
 	page := ui.NewSignal(false)
 	a.pageDialog(current, page)
-	enabled := func() bool { return current.chat.Get().Tools }
+	enabled := func() bool {
+		chat := current.chat.Get()
+		return chat.Tools && len(selectedToolSources(a.toolConfig.Get(), chat.Assistant.Tools)) != 0
+	}
 	label := a.words("Conversation tools", "对话工具")
 	trigger := iconButton(label, slidersIcon).Style(s.When(enabled, s.Background(selected), s.TextColor(focus))).
 		OnClick(func() { open.Set(!open.Peek()) })
@@ -404,13 +407,52 @@ func (a *app) composerTools(current *conversation, compact bool) {
 			open.Set(false)
 			a.chooseWorkingFolder(current, compact)
 		})
-		navButton(a.words("Enable tools", "启用工具"), slidersIcon, "").Role(ui.RoleCheckBox).Checked(enabled).
-			Style(s.When(enabled, s.Background(selected))).
-			OnClick(func() {
-				chat := current.chat.Peek()
-				chat.Tools = !chat.Tools
-				a.updateChat(current, chat)
+		ui.Dynamic(func() {
+			cfg := a.toolConfig.Get()
+			if len(cfg.Servers) == 0 && !cfg.SearchEnabled() {
+				return
+			}
+			ui.Text(a.words("Allow for this chat", "在本对话中允许")).Style(s.FontSize(12), s.TextColor(muted), s.Padding(4, 8))
+			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(158)).Children(func() {
+				source := func(id, name, detail string) {
+					on := func() bool {
+						chat := current.chat.Get()
+						return chat.Tools && slices.Contains(chat.Assistant.Tools, id)
+					}
+					ui.ButtonBase().Label(name).Tooltip(detail).Role(ui.RoleCheckBox).Checked(on).
+						Disabled(func() bool { return current.busy.Get() || current.savingModel.Get() > 0 }).
+						Style(quiet, s.Width(s.Fill), s.Padding(0, 8), s.Gap(8), s.When(on, s.Background(selected))).
+						OnClick(func() {
+							chat := current.chat.Peek()
+							ids := selectedToolSources(a.toolConfig.Peek(), chat.Assistant.Tools)
+							if !chat.Tools {
+								ids = nil
+							}
+							if i := slices.Index(ids, id); i >= 0 {
+								ids = slices.Delete(ids, i, i+1)
+							} else {
+								ids = append(ids, id)
+							}
+							chat.Assistant.Tools = ids
+							chat.Tools = len(ids) > 0
+							a.updateChat(current, chat)
+						}).Children(func() {
+						ui.Text(name).Style(s.Grow(1), s.SingleLine(true))
+						ui.Show(on, func() { ui.Icon(checkIcon).Style(s.Width(16), s.Height(16)) })
+					})
+				}
+				if cfg.SearchEnabled() {
+					source("search", a.words("Web search", "网页搜索"), cfg.Search)
+				}
+				for _, server := range cfg.Servers {
+					detail := server.Endpoint
+					if detail == "" {
+						detail = server.Program + " " + strings.Join(server.Args, " ")
+					}
+					source(server.ID, server.Name, detail)
+				}
 			})
+		})
 		navButton(a.words("Manage tools…", "管理工具…"), settingsIcon, "").OnClick(func() {
 			open.Set(false)
 			if compact {
