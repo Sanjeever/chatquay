@@ -6,6 +6,8 @@
 
 ### Added
 
+- Attach text-based PDFs to messages and projects with local, page-numbered text extraction.
+
 - Connect to MCP services over Streamable HTTP with optional bearer tokens, JSON and event stream responses.
 
 - Choose separate default models for new chats, titles and summaries, or turn off automatic title requests.

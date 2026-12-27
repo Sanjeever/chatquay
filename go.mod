@@ -10,6 +10,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.17
 	github.com/go-tex/math v0.68.0
 	github.com/gofrs/flock v0.13.2
+	github.com/razvandimescu/gopdf v0.15.0
 	github.com/zkrebbekx/go-mermaid v0.4.3
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0

@@ -2,6 +2,7 @@ package rich
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	_ "image/gif"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/Sanjeever/chatquay/internal/workspace"
@@ -22,7 +24,7 @@ const (
 	MaxPixels     = 24_000_000
 )
 
-func ReadAttachment(path string) (workspace.Attachment, error) {
+func ReadAttachment(ctx context.Context, path string) (workspace.Attachment, error) {
 	var out workspace.Attachment
 	f, err := os.Open(path)
 	if err != nil {
@@ -44,6 +46,10 @@ func ReadAttachment(path string) (workspace.Attachment, error) {
 		return out, errors.New("attachment exceeds 16 MiB")
 	}
 	out = workspace.Attachment{Name: filepath.Base(path), Data: raw, MIME: "text/plain"}
+	if strings.EqualFold(filepath.Ext(path), ".pdf") {
+		out.Data, err = readPDF(ctx, raw)
+		return out, err
+	}
 	if mime, err := imageMIME(raw); err == nil {
 		out.MIME = mime
 		return out, nil

@@ -31,7 +31,7 @@ func (a *app) attach(current *conversation, compact bool) {
 		}
 		var files []workspace.Attachment
 		if err == nil {
-			files, err = readFiles(files, paths, false)
+			files, err = readFiles(a.ctx, files, paths, false)
 		}
 		post(func() { a.receiveAttachments(current, files, err) })
 	})
@@ -43,7 +43,7 @@ func (a *app) dropAttachments(current *conversation, paths []string) {
 	}
 	post := a.mainContext.Post
 	a.workers.Go(func() {
-		files, err := readFiles(nil, paths, false)
+		files, err := readFiles(a.ctx, nil, paths, false)
 		post(func() { a.receiveAttachments(current, files, err) })
 	})
 }
@@ -60,6 +60,10 @@ func (a *app) pasteImage(current *conversation) {
 }
 
 func (a *app) receiveAttachments(current *conversation, files []workspace.Attachment, err error) {
+	if errors.Is(err, rich.ErrPDF) {
+		current.notice.Set(a.words("Could not extract PDF text. Check for scans, encryption or more than 1,000 pages.", "无法提取 PDF 文字，请检查是否为扫描件、加密文件或超过 1,000 页。"))
+		return
+	}
 	if err != nil {
 		current.notice.Set(a.words("Could not attach these files", "无法添加所选文件"))
 		return
@@ -88,13 +92,13 @@ func (a *app) receiveAttachments(current *conversation, files []workspace.Attach
 	a.persistDraft(current, true)
 }
 
-func readFiles(files []workspace.Attachment, paths []string, textOnly bool) ([]workspace.Attachment, error) {
+func readFiles(ctx context.Context, files []workspace.Attachment, paths []string, textOnly bool) ([]workspace.Attachment, error) {
 	total := 0
 	for _, f := range files {
 		total += len(f.Data)
 	}
 	for _, path := range paths {
-		f, err := rich.ReadAttachment(path)
+		f, err := rich.ReadAttachment(ctx, path)
 		if err != nil {
 			return nil, err
 		}

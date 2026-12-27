@@ -348,7 +348,7 @@ func (a *app) projectFiles(project string, status *ui.Signal[string]) {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Multiple: true})
 			if err == nil && len(paths) > 0 {
 				var attachments []workspace.Attachment
-				attachments, err = readFiles(nil, paths, true)
+				attachments, err = readFiles(a.ctx, nil, paths, true)
 				if err == nil {
 					err = a.store.SaveProjectFiles(a.ctx, project, attachments)
 				}
