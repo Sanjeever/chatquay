@@ -284,8 +284,8 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 				switch {
 				case errors.Is(err, errKeyDestination):
 					status.Set(a.words("Enter a key for the new endpoint or remove the saved key.", "请为新地址输入密钥或移除已保存的密钥。"))
-				case errors.Is(err, context.DeadlineExceeded):
-					status.Set(a.words("Provider timed out", "服务商响应超时"))
+				case a.providerError(err) != "":
+					status.Set(a.providerError(err))
 				case err != nil && test:
 					status.Set(a.words("Model test failed. Check the URL, key and model ID.", "模型测试失败，请检查地址、密钥和模型 ID。"))
 				case err != nil:
@@ -463,6 +463,35 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 }
 
 var errKeyDestination = errors.New("stored key belongs to a different endpoint")
+
+func (a *app) providerError(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return a.words("Provider timed out", "服务商响应超时")
+	}
+	if errors.Is(err, provider.ErrConnection) {
+		return a.words("Cannot connect. Check the address and network.", "连接失败，请检查地址和网络。")
+	}
+	var code provider.HTTPError
+	if !errors.As(err, &code) {
+		return ""
+	}
+	var detail string
+	switch {
+	case code == 401 || code == 403:
+		detail = a.words("Check your API key and access permissions.", "请检查 API 密钥和访问权限。")
+	case code == 404:
+		detail = a.words("Check the endpoint and model ID.", "请检查服务地址和模型 ID。")
+	case code == 429:
+		detail = a.words("Check your quota or try again later.", "请检查配额或稍后重试。")
+	case code >= 300 && code < 400:
+		detail = a.words("Redirect blocked. Enter the final URL.", "已阻止重定向，请填写最终地址。")
+	case code >= 500:
+		detail = a.words("The service is unavailable. Try again later.", "服务暂时不可用，请稍后重试。")
+	default:
+		detail = a.words("Check the selected model and request parameters.", "请检查模型和请求参数。")
+	}
+	return fmt.Sprintf("HTTP %d · %s", code, detail)
+}
 
 func (a *app) providerSecret(original, cfg workspace.Provider, entered string) (string, error) {
 	if entered != "" || original.ID == "" {

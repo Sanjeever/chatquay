@@ -19,6 +19,13 @@ import (
 
 const maxPayload = 16 << 20
 
+// HTTPError deliberately retains no endpoint, headers or response body.
+type HTTPError int
+
+func (e HTTPError) Error() string { return fmt.Sprintf("provider returned HTTP %d", int(e)) }
+
+var ErrConnection = errors.New("cannot connect to provider")
+
 type Client struct{ http *http.Client }
 
 func New() *Client {
@@ -91,6 +98,9 @@ func (c *Client) requestPage(ctx context.Context, cfg workspace.Provider, secret
 	}
 	method := http.MethodGet
 	stream := body["stream"] == true
+	if cfg.API == workspace.Messages && page != "" {
+		endpoint += "?after_id=" + url.QueryEscape(page)
+	}
 	if cfg.API == workspace.Gemini {
 		if body != nil {
 			model, _ := body["model"].(string)
@@ -147,11 +157,11 @@ func (c *Client) do(ctx context.Context, req *http.Request) (*http.Response, err
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("cannot connect to provider")
+		return nil, ErrConnection
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
-		return nil, fmt.Errorf("provider returned HTTP %d", resp.StatusCode)
+		return nil, HTTPError(resp.StatusCode)
 	}
 	return resp, nil
 }
@@ -160,40 +170,62 @@ func (c *Client) Models(ctx context.Context, cfg workspace.Provider, secret stri
 	if cfg.API == workspace.Gemini {
 		return c.geminiModels(ctx, cfg, secret)
 	}
-	resp, err := c.request(ctx, cfg, secret, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxPayload+1))
-	if err != nil || len(raw) > maxPayload {
-		return nil, errors.New("cannot read provider model list")
-	}
-	var result struct {
-		Data   []struct{ ID string }
-		Models []struct{ Name string }
-	}
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return nil, errors.New("invalid provider model list")
-	}
-	models := make([]string, 0, len(result.Data))
-	if cfg.API == workspace.Ollama {
-		if result.Models == nil {
-			return nil, errors.New("invalid Ollama model list")
+	var models []string
+	remaining, cursor := int64(maxPayload), ""
+	for range 32 {
+		resp, err := c.requestPage(ctx, cfg, secret, nil, cursor)
+		if err != nil {
+			return nil, err
 		}
-		for _, model := range result.Models {
-			if model.Name != "" {
-				models = append(models, model.Name)
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, remaining+1))
+		resp.Body.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		remaining -= int64(len(raw))
+		if err != nil || remaining < 0 {
+			return nil, errors.New("cannot read provider model list")
+		}
+		var result struct {
+			// Data contains IDs for Anthropic and OpenAI-compatible providers.
+			Data []struct{ ID string }
+			// Models contains local Ollama tags.
+			Models []struct{ Name string }
+			// More signals an additional Anthropic page.
+			More bool `json:"has_more"`
+			// LastID is the cursor for the next page.
+			LastID string `json:"last_id"`
+		}
+		if json.Unmarshal(raw, &result) != nil {
+			return nil, errors.New("invalid provider model list")
+		}
+		if cfg.API == workspace.Ollama {
+			if result.Models == nil {
+				return nil, errors.New("invalid Ollama model list")
+			}
+			for _, model := range result.Models {
+				if model.Name != "" {
+					models = append(models, model.Name)
+				}
+			}
+		} else {
+			if result.Data == nil {
+				return nil, errors.New("invalid provider model list")
+			}
+			for _, model := range result.Data {
+				if model.ID != "" {
+					models = append(models, model.ID)
+				}
 			}
 		}
-	} else if result.Data == nil {
-		return nil, errors.New("invalid provider model list")
-	}
-	for _, v := range result.Data {
-		if v.ID != "" {
-			models = append(models, v.ID)
+		if cfg.API != workspace.Messages || !result.More {
+			slices.Sort(models)
+			return slices.Compact(models), nil
 		}
+		if result.LastID == "" || result.LastID == cursor {
+			return nil, errors.New("invalid provider model cursor")
+		}
+		cursor = result.LastID
 	}
-	slices.Sort(models)
-	return slices.Compact(models), nil
+	return nil, errors.New("too many model pages")
 }

@@ -108,6 +108,24 @@ func TestIncompleteStreamsKeepPartialText(t *testing.T) {
 	}
 }
 
+func TestAnthropicDiscovery(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("after_id") {
+		case "":
+			io.WriteString(w, `{"data":[{"id":"first"}],"has_more":true,"last_id":"a+b&c"}`)
+		case "a+b&c":
+			io.WriteString(w, `{"data":[{"id":"second"},{"id":"first"}],"has_more":false}`)
+		default:
+			t.Error("invalid cursor")
+		}
+	}))
+	defer s.Close()
+	ids, err := New().Models(t.Context(), workspace.Provider{API: workspace.Messages, Endpoint: s.URL}, "")
+	if err != nil || strings.Join(ids, ",") != "first,second" {
+		t.Fatal(ids, err)
+	}
+}
+
 func TestRedirectIsRefused(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("redirect was followed")

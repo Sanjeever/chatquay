@@ -92,6 +92,8 @@
 
 ### Fixed
 
+- Discover subsequent pages of Anthropic models and show status-specific connection errors without response bodies.
+
 - Authorize search and individual MCP services from the composer. Newly configured services no longer inherit blanket access. Reply details list tools offered to the model.
 
 - Summaries progress from the previous cutoff without skipping older turns. Automatic summaries keep two recent exchanges intact.
