@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 支持通过 Streamable HTTP 连接 MCP 服务，处理 JSON 和事件流响应。
+- 支持通过 Streamable HTTP 连接 MCP 服务，使用可选的 Bearer 令牌，处理 JSON 和事件流响应。
 
 - 支持为新对话、标题和摘要分别指定默认模型，可关闭自动生成标题。
 

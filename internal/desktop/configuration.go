@@ -371,6 +371,8 @@ func (a *app) toolsPage() {
 	search := ui.NewSignal(choices[max(0, slices.Index(engines, config.Search))])
 	endpoint, key := ui.NewSignal(config.SearchEndpoint), ui.NewSignal("")
 	servers := ui.NewSignalFunc(config.Servers, nil)
+	// Pending secrets are scoped to the editor until the page is saved.
+	changes := make(map[string]string)
 	editor := ui.NewSignal[*tools.Server](nil)
 	current := func() string { return engines[max(0, slices.Index(choices, search.Get()))] }
 	settingsRow(a.words("Web search", "网页搜索"), func() { ui.Select(search, choices).Label(a.words("Web search", "网页搜索")) })
@@ -404,6 +406,8 @@ func (a *app) toolsPage() {
 		}
 		transport := ui.NewSignal(mode)
 		remote := ui.NewSignal(original.Endpoint)
+		token := ui.NewSignal("")
+		removeToken := ui.NewSignal(false)
 		initialArgs := "[]"
 		if len(original.Args) > 0 {
 			if raw, err := json.MarshalIndent(original.Args, "", "  "); err == nil {
@@ -420,6 +424,10 @@ func (a *app) toolsPage() {
 			textField(a.words("Arguments (JSON array)", "参数（JSON 数组）"), args, 2, 6)
 		}, func() {
 			inputField(a.words("MCP endpoint", "MCP 地址"), "https://example.com/mcp", remote)
+			inputField(a.words("Bearer token", "Bearer 令牌"), a.words("Optional · stored in system credentials", "可选，保存在系统凭据中"), token).Password(true)
+			if original.Endpoint != "" {
+				ui.Checkbox(removeToken, a.words("Remove saved token", "移除已保存的令牌"))
+			}
 		})
 		ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Width(s.Fill)).Children(func() {
@@ -447,6 +455,17 @@ func (a *app) toolsPage() {
 					status.Set(a.words("Check the name and program or HTTP(S) endpoint", "请检查名称和程序或 HTTP(S) 地址"))
 					return
 				}
+				if entry.Endpoint != "" {
+					if removeToken.Peek() {
+						changes[mcpAccount(entry)] = ""
+					} else if value := strings.TrimSpace(token.Peek()); value != "" {
+						if strings.ContainsAny(value, "\r\n") {
+							status.Set(a.words("Invalid token", "令牌格式无效"))
+							return
+						}
+						changes[mcpAccount(entry)] = value
+					}
+				}
 				entries := slices.DeleteFunc(slices.Clone(servers.Peek()), func(item tools.Server) bool { return item.ID == entry.ID })
 				servers.Set(append(entries, entry))
 				editor.Set(nil)
@@ -464,15 +483,58 @@ func (a *app) toolsPage() {
 			return
 		}
 		secret := strings.TrimSpace(key.Peek())
+		tokens := make(map[string]string)
+		for _, server := range cfg.Servers {
+			if server.Endpoint != "" {
+				account := mcpAccount(server)
+				if value, changed := changes[account]; changed {
+					tokens[account] = value
+				}
+			}
+		}
+		previous := a.toolConfig.Peek()
 		a.write(a.notice, a.words("Could not save tools", "无法保存工具配置"), func(ctx context.Context) error {
+			for account, value := range tokens {
+				if value == "" {
+					if err := a.secrets.Delete(account); err != nil && !errors.Is(err, credentials.ErrNotFound) {
+						return err
+					}
+				} else if err := a.secrets.Set(account, value); err != nil {
+					return err
+				}
+			}
 			if cfg.SearchEnabled() && cfg.Search != "searxng" && secret != "" {
 				if err := a.secrets.Set("search/"+cfg.Search, secret); err != nil {
 					return err
 				}
 			}
 			return a.store.SetSetting(ctx, "tools", string(data))
-		}, func() { a.toolConfig.Set(cfg); key.Set(""); a.notice.Set("") })
+		}, func() {
+			a.toolConfig.Set(cfg)
+			key.Set("")
+			for account, value := range tokens {
+				if changes[account] == value {
+					delete(changes, account)
+				}
+			}
+			a.notice.Set("")
+			for _, old := range previous.Servers {
+				if old.Endpoint != "" && !slices.ContainsFunc(cfg.Servers, func(server tools.Server) bool { return server.ID == old.ID && server.Endpoint == old.Endpoint }) {
+					a.write(a.notice, a.words("Saved settings. Could not remove an old MCP token.", "设置已保存，旧 MCP 令牌移除失败。"), func(context.Context) error {
+						err := a.secrets.Delete(mcpAccount(old))
+						if errors.Is(err, credentials.ErrNotFound) {
+							return nil
+						}
+						return err
+					}, nil)
+				}
+			}
+		})
 	})
+}
+
+func mcpAccount(server tools.Server) string {
+	return "mcp/" + server.ID + "/" + server.Endpoint
 }
 
 func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
@@ -496,7 +558,19 @@ func (a *app) generationTools(chat workspace.Chat) generation.ToolFactory {
 				return nil, err
 			}
 		}
-		return tools.Open(ctx, cfg, key, sources)
+		sessionConfig := cfg
+		sessionConfig.Servers = slices.Clone(cfg.Servers)
+		for i, server := range sessionConfig.Servers {
+			if server.Endpoint == "" || !slices.Contains(sources, server.ID) {
+				continue
+			}
+			token, err := a.secrets.Get(mcpAccount(server))
+			if err != nil && !errors.Is(err, credentials.ErrNotFound) {
+				return nil, errors.New("cannot read MCP credential")
+			}
+			sessionConfig.Servers[i].Bearer = token
+		}
+		return tools.Open(ctx, sessionConfig, key, sources)
 	}
 }
 

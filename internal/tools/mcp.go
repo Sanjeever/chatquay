@@ -30,7 +30,7 @@ type mcpClient struct {
 
 func openMCP(ctx context.Context, server Server) (*mcpClient, []provider.Tool, error) {
 	if server.Endpoint != "" {
-		client := &mcpClient{remote: &httpSession{endpoint: server.Endpoint, remaining: maxMCPBytes}}
+		client := &mcpClient{remote: &httpSession{endpoint: server.Endpoint, bearer: server.Bearer, remaining: maxMCPBytes}}
 		defs, err := client.initialize(ctx)
 		if err != nil {
 			client.close()

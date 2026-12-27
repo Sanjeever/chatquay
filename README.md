@@ -43,7 +43,7 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
-For a remote MCP service, choose **Settings → Tools → Add MCP server → Streamable HTTP** and enter an HTTP(S) endpoint without credentials or query parameters. Save the server and the Tools page. Select permitted services in **Conversation settings**. Tool discovery runs when you start generation with tools enabled.
+For a remote MCP service, choose **Settings → Tools → Add MCP server → Streamable HTTP** and enter an HTTP(S) endpoint without credentials or query parameters. Enter an optional bearer token separately. Save the server and the Tools page. Tokens are stored in system credentials for that endpoint and excluded from configuration exports. Select permitted services in **Conversation settings**. Tool discovery runs when you start generation with tools enabled.
 
 **New topic** starts with an empty message history and summary while keeping the conversation’s settings, project and draft. Use **Topics and branches** to switch back to an earlier path. Check memory and project settings separately if you want to exclude shared context.
 

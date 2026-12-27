@@ -201,7 +201,7 @@ func (a *app) mergeTools(imported json.RawMessage) (string, map[string]string, e
 			continue
 		}
 		oldID := server.ID
-		if server.ID == "" || slices.ContainsFunc(merged.Servers, func(item tools.Server) bool { return item.ID == server.ID }) {
+		if server.Endpoint != "" || server.ID == "" || slices.ContainsFunc(merged.Servers, func(item tools.Server) bool { return item.ID == server.ID }) {
 			server.ID = rand.Text()
 		}
 		if oldID != "" {

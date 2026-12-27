@@ -20,6 +20,8 @@ var mcpHTTP = &http.Client{
 type httpSession struct {
 	// endpoint is fixed for the lifetime of a generation.
 	endpoint string
+	// bearer is resolved for this endpoint in the OS credential store.
+	bearer string
 	// id is issued by the server on initialize.
 	id string
 	// version is the negotiated protocol version.
@@ -34,6 +36,9 @@ func (s *httpSession) send(ctx context.Context, method string, body io.Reader) (
 		return nil, errors.New("invalid MCP HTTP request")
 	}
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	if s.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+s.bearer)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

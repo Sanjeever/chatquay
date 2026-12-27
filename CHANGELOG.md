@@ -6,7 +6,7 @@
 
 ### Added
 
-- Connect to MCP services over Streamable HTTP with JSON and event stream responses.
+- Connect to MCP services over Streamable HTTP with optional bearer tokens, JSON and event stream responses.
 
 - Choose separate default models for new chats, titles and summaries, or turn off automatic title requests.
 

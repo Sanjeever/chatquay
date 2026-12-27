@@ -23,6 +23,8 @@ type Server struct {
 	Args              []string
 	// Endpoint selects Streamable HTTP instead of launching a local program.
 	Endpoint string `json:"endpoint,omitempty"`
+	// Bearer exists only for an authorized generation and is never serialized.
+	Bearer string `json:"-"`
 }
 
 type Config struct {

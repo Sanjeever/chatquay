@@ -21,6 +21,9 @@ func TestStreamableHTTP(t *testing.T) {
 		if !strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 			t.Error("missing SSE negotiation")
 		}
+		if r.Header.Get("Authorization") != "Bearer token-fixture" {
+			t.Error("missing MCP authentication")
+		}
 		var msg struct {
 			ID     int
 			Method string
@@ -60,7 +63,10 @@ data: "result":{"tools":[{"name":"echo","inputSchema":{"type":"object"}}]}}
 		}
 	}))
 	defer server.Close()
-	cfg := Config{Search: "searxng", SearchEndpoint: server.URL, Servers: []Server{{Name: "Local", ID: "remote", Endpoint: server.URL}}}
+	cfg := Config{Search: "searxng", SearchEndpoint: server.URL, Servers: []Server{{Name: "Local", ID: "remote", Endpoint: server.URL, Bearer: "token-fixture"}}}
+	if raw, err := json.Marshal(cfg); err != nil || strings.Contains(string(raw), "token-fixture") {
+		t.Fatal("serialized an MCP credential")
+	}
 	session, err := Open(t.Context(), cfg, "", []string{"remote"})
 	if err != nil {
 		t.Fatal(err)
