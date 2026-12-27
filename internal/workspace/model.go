@@ -12,6 +12,7 @@ const (
 	Responses       API = "responses"
 	Messages        API = "messages"
 	Ollama          API = "ollama"
+	Gemini          API = "gemini"
 )
 
 type ModelCapability struct {

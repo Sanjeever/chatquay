@@ -167,18 +167,25 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	name := ui.NewSignal(original.Name)
 	endpoint := ui.NewSignal(original.Endpoint)
 	effort := ui.NewSignal(original.Effort)
-	protocols := []string{"Chat Completions", "Responses", "Anthropic Messages", "Ollama"}
-	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages, workspace.Ollama}
+	protocols := []string{"Chat Completions", "Responses", "Anthropic Messages", "Ollama", "Google Gemini"}
+	apis := []workspace.API{workspace.ChatCompletions, workspace.Responses, workspace.Messages, workspace.Ollama, workspace.Gemini}
 	protocol := ui.NewSignal(protocols[max(0, slices.Index(apis, original.API))])
+	key := ui.NewSignal("")
 	watchEdits(protocol, func(value string) {
-		if value == "Ollama" && endpoint.Peek() == "" {
-			endpoint.Set("http://127.0.0.1:11434")
-			if name.Peek() == "" {
-				name.Set("Ollama")
+		if original.ID != "" {
+			return
+		}
+		const local = "http://127.0.0.1:11434"
+		const google = "https://generativelanguage.googleapis.com/v1beta"
+		if endpoint.Peek() == "" && key.Peek() == "" {
+			switch value {
+			case "Ollama":
+				endpoint.Set(local)
+			case "Google Gemini":
+				endpoint.Set(google)
 			}
 		}
 	})
-	key := ui.NewSignal("")
 	models := ui.NewSignal(strings.Join(original.Models, "\n"))
 	headers, body := ui.NewSignal(advancedJSON(original.Headers)), ui.NewSignal(advancedJSON(original.Body))
 	capabilities := ui.NewSignal(advancedJSON(original.Capabilities))

@@ -19,6 +19,8 @@ pnpm smoke   # 验证打包后的应用
 
 ## 聊天
 
+选择 **Google Gemini**，填写 Gemini API 基础地址（默认为 `https://generativelanguage.googleapis.com/v1beta`）和 API 密钥。可发现聊天模型或输入模型 ID。推理强度留空时使用模型默认值，支持推理等级的模型可填 `low` 等等级。
+
 连接本地 Ollama 时，在服务商表单选择 **Ollama**，默认地址为 `http://127.0.0.1:11434`。**发现模型**会列出已安装的模型，不会下载权重。支持思考的模型可将推理强度设为 `true`、`false` 或模型支持的等级。
 
 1. 在 **设置 → 服务商** 添加 OpenAI 兼容 Chat Completions、Responses 或 Anthropic Messages 端点。填写模型 ID 或选择 **发现模型**。支持匿名访问的服务商可留空 API 密钥。**高级请求选项** 可添加请求头、额外请求体字段、API 密钥请求头，并按模型配置上下文窗口和图片能力。

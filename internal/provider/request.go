@@ -24,6 +24,9 @@ type Input struct {
 type object = map[string]any
 
 func bodyFor(api workspace.API, input Input, history []any) object {
+	if api == workspace.Gemini {
+		return geminiBody(input, history)
+	}
 	if api == workspace.Ollama {
 		return ollamaBody(input, history)
 	}
@@ -89,6 +92,9 @@ func bodyFor(api workspace.API, input Input, history []any) object {
 }
 
 func History(api workspace.API, messages []workspace.Message) []any {
+	if api == workspace.Gemini {
+		return geminiHistory(messages)
+	}
 	if api == workspace.Ollama {
 		return ollamaHistory(messages)
 	}

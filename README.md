@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+For **Google Gemini**, use the Gemini API base URL (the default is `https://generativelanguage.googleapis.com/v1beta`) and your API key. Discover chat models or enter a model ID. Leave reasoning effort empty for the model default. Set a level such as `low` on models with thinking levels.
+
 For a local Ollama server, choose **Ollama** in the provider form. The default URL is `http://127.0.0.1:11434`. **Discover models** lists installed models without downloading weights. For a model that supports thinking, set reasoning effort to `true`, `false` or a level supported by the model.
 
 1. Open **Settings → Providers** and add an OpenAI-compatible Chat Completions, Responses or Anthropic Messages endpoint. Enter model IDs or choose **Discover models**. An API key is optional for providers that allow unauthenticated access. **Advanced request options** add headers, extra body fields, an API key header and per-model capabilities such as context size and vision support.

@@ -38,6 +38,21 @@ func (c *Client) Text(ctx context.Context, cfg workspace.Provider, secret, model
 	if err != nil || len(raw) > 1<<20 {
 		return "", errors.New("cannot read provider text")
 	}
+	if cfg.API == workspace.Gemini {
+		var round Round
+		var text strings.Builder
+		done, err := round.geminiChunk(raw, func(d Delta) error {
+			text.WriteString(d.Text)
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+		if !done || strings.TrimSpace(text.String()) == "" {
+			return "", ErrInterrupted
+		}
+		return strings.TrimSpace(text.String()), nil
+	}
 	type part struct{ Text, Type string }
 	var answer struct {
 		Choices []struct{ Message struct{ Content string } }

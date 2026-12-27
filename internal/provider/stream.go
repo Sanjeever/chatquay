@@ -22,6 +22,8 @@ type Round struct {
 	Calls []workspace.ToolCall
 	text  string
 	items []json.RawMessage
+	// callIDs preserves optional Gemini IDs before the tool runner assigns local IDs.
+	callIDs []string
 }
 
 type tokenUsage struct {
@@ -95,6 +97,11 @@ func readStream(ctx context.Context, source io.Reader, api workspace.API, receiv
 		defer data.Reset()
 		if len(raw) == 0 {
 			return nil
+		}
+		if api == workspace.Gemini {
+			finished, err := out.geminiChunk(raw, receive)
+			complete = complete || finished
+			return err
 		}
 		if bytes.Equal(raw, []byte("[DONE]")) {
 			terminal, complete = api == workspace.ChatCompletions, api == workspace.ChatCompletions
@@ -304,6 +311,16 @@ func sseLine(data []byte, eof bool) (int, []byte, error) {
 
 func (r Round) Continue(api workspace.API, history []any) ([]any, error) {
 	switch api {
+	case workspace.Gemini:
+		results := make([]object, 0, len(r.Calls))
+		for i, call := range r.Calls {
+			response := object{"name": call.Name, "response": object{"output": call.Output}}
+			if i < len(r.callIDs) && r.callIDs[i] != "" {
+				response["id"] = r.callIDs[i]
+			}
+			results = append(results, object{"functionResponse": response})
+		}
+		history = append(history, object{"role": "model", "parts": r.items}, object{"role": "user", "parts": results})
 	case workspace.Ollama:
 		for _, item := range r.items {
 			history = append(history, item)

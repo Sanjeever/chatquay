@@ -51,6 +51,11 @@ func Endpoint(base string, api workspace.API, models bool) (string, error) {
 		suffix = "/messages"
 	case workspace.Ollama:
 		suffix = "/chat"
+	case workspace.Gemini:
+		suffix = "/models"
+		if strings.Trim(u.Path, "/") == "" {
+			u.Path = "/v1beta"
+		}
 	default:
 		return "", errors.New("unknown provider protocol")
 	}
@@ -72,7 +77,11 @@ func Endpoint(base string, api workspace.API, models bool) (string, error) {
 	return u.String(), nil
 }
 
-func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret string, body any) (*http.Response, error) {
+func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret string, body object) (*http.Response, error) {
+	return c.requestPage(ctx, cfg, secret, body, "")
+}
+
+func (c *Client) requestPage(ctx context.Context, cfg workspace.Provider, secret string, body object, page string) (*http.Response, error) {
 	if err := ValidateCustomization(cfg); err != nil {
 		return nil, err
 	}
@@ -81,11 +90,29 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 		return nil, err
 	}
 	method := http.MethodGet
+	stream := body["stream"] == true
+	if cfg.API == workspace.Gemini {
+		if body != nil {
+			model, _ := body["model"].(string)
+			model = strings.TrimPrefix(model, "models/")
+			if model == "" || model == "." || model == ".." || strings.ContainsAny(model, "/\\?#:") {
+				return nil, errors.New("invalid Gemini model")
+			}
+			endpoint += "/" + url.PathEscape(model)
+			if stream {
+				endpoint += ":streamGenerateContent?alt=sse"
+			} else {
+				endpoint += ":generateContent"
+			}
+			delete(body, "stream")
+			delete(body, "model")
+		} else if page != "" {
+			endpoint += "?pageToken=" + url.QueryEscape(page)
+		}
+	}
 	var reader io.Reader
 	if body != nil {
-		if encoded, ok := body.(object); ok {
-			applyCustomBody(encoded, cfg)
-		}
+		applyCustomBody(body, cfg)
 		data, err := json.Marshal(body)
 		if err != nil {
 			return nil, errors.New("cannot encode provider request")
@@ -102,7 +129,7 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 		accept := "application/json"
-		if encoded, ok := body.(object); ok && encoded["stream"] == true {
+		if stream {
 			accept = "text/event-stream"
 			if cfg.API == workspace.Ollama {
 				accept = "application/x-ndjson"
@@ -126,6 +153,9 @@ func (c *Client) request(ctx context.Context, cfg workspace.Provider, secret str
 }
 
 func (c *Client) Models(ctx context.Context, cfg workspace.Provider, secret string) ([]string, error) {
+	if cfg.API == workspace.Gemini {
+		return c.geminiModels(ctx, cfg, secret)
+	}
 	resp, err := c.request(ctx, cfg, secret, nil)
 	if err != nil {
 		return nil, err

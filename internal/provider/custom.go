@@ -22,6 +22,7 @@ var managedHeaders = map[string]bool{
 var managedBodyFields = map[string]bool{
 	"model": true, "messages": true, "input": true, "instructions": true, "system": true,
 	"tools": true, "stream": true, "stream_options": true,
+	"contents": true, "systeminstruction": true, "system_instruction": true,
 }
 
 const (
@@ -115,6 +116,10 @@ func applyHeaders(req *http.Request, p workspace.Provider, secret string) {
 	case p.KeyHeader != "":
 		if secret != "" {
 			req.Header.Set(p.KeyHeader, p.KeyPrefix+secret)
+		}
+	case p.API == workspace.Gemini:
+		if secret != "" {
+			req.Header.Set("x-goog-api-key", p.KeyPrefix+secret)
 		}
 	case p.API == workspace.Messages:
 		if secret != "" {

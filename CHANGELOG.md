@@ -6,6 +6,8 @@
 
 ### Added
 
+- Use Google Gemini with paginated model discovery, image input, thought summaries, signed tool calls and usage totals.
+
 - Connect to Ollama’s native chat and model list APIs, including image input, thinking, tools and token counts.
 
 - Import conversation text from ChatQuay and Chatbox session JSON files in Data settings.
