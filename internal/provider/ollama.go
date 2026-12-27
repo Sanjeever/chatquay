@@ -95,6 +95,8 @@ func readOllama(ctx context.Context, source io.Reader, receive func(Delta) error
 		var frame struct {
 			// Done marks the final record even for a non-streaming request.
 			Done bool
+			// Reason distinguishes normal completion from a length cutoff.
+			Reason string `json:"done_reason"`
 			// Error is never returned to diagnostics.
 			Error string
 			// Input counts evaluated prompt tokens.
@@ -141,6 +143,9 @@ func readOllama(ctx context.Context, source io.Reader, receive func(Delta) error
 		}
 		if frame.Done {
 			result.updateUsage(tokenUsage{Input: frame.Input, Output: frame.Output})
+			if frame.Reason == "length" {
+				return result, ErrInterrupted
+			}
 			if len(calls) > 0 {
 				message := object{"role": "assistant", "content": text.String(), "tool_calls": calls}
 				if thinking.Len() != 0 {

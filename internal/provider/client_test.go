@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -79,6 +80,31 @@ func TestProtocolStreams(t *testing.T) {
 				t.Fatalf("reply: %q, %q, %+v, %v", text, reasoning, reply, err)
 			}
 		})
+	}
+}
+
+func TestIncompleteStreamsKeepPartialText(t *testing.T) {
+	for _, test := range []struct {
+		api  workspace.API
+		data string
+	}{
+		{workspace.ChatCompletions, "data: {\"choices\":[{\"finish_reason\":\"length\",\"delta\":{\"content\":\"part\"}}]}\n\ndata: [DONE]\n\n"},
+		{workspace.Responses, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"part\"}\n\ndata: {\"type\":\"response.incomplete\"}\n\n"},
+		{workspace.Messages, "data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"part\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"},
+		{workspace.Ollama, `{"message":{"content":"part"},"done":true,"done_reason":"length"}`},
+		{workspace.Gemini, `data: {"candidates":[{"content":{"parts":[{"text":"part"}]},"finishReason":"MAX_TOKENS"}]}`},
+	} {
+		var got string
+		receive := func(d Delta) error { got += d.Text; return nil }
+		var err error
+		if test.api == workspace.Ollama {
+			_, err = readOllama(t.Context(), strings.NewReader(test.data), receive)
+		} else {
+			_, err = readStream(t.Context(), strings.NewReader(test.data), test.api, receive)
+		}
+		if !errors.Is(err, ErrInterrupted) || got != "part" {
+			t.Fatal(test.api, got, err)
+		}
 	}
 }
 

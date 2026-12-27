@@ -82,6 +82,7 @@ func (c *Client) Stream(ctx context.Context, cfg workspace.Provider, secret stri
 
 func readStream(ctx context.Context, source io.Reader, api workspace.API, receive func(Delta) error) (Round, error) {
 	var out Round
+	incomplete := false
 	calls := make(map[int]workspace.ToolCall)
 	items := make(map[int]json.RawMessage)
 	blocks := make(map[int]contentBlock)
@@ -111,7 +112,11 @@ func readStream(ctx context.Context, source io.Reader, api workspace.API, receiv
 		if raw[0] != '{' || json.Unmarshal(raw, &e) != nil {
 			return errors.New("invalid provider stream event")
 		}
-		if (len(e.Error) != 0 && !bytes.Equal(e.Error, []byte("null"))) || e.Type == "error" || e.Type == "response.failed" || e.Type == "response.incomplete" {
+		if e.Type == "response.incomplete" {
+			out.updateUsage(e.Response.Usage)
+			return ErrInterrupted
+		}
+		if (len(e.Error) != 0 && !bytes.Equal(e.Error, []byte("null"))) || e.Type == "error" || e.Type == "response.failed" {
 			return errors.New("provider reported a stream error")
 		}
 		var delta Delta
@@ -136,13 +141,20 @@ func readStream(ctx context.Context, source io.Reader, api workspace.API, receiv
 					calls[piece.Index] = part
 				}
 				complete = complete || choice.Finish != nil
+				if choice.Finish != nil && (*choice.Finish == "length" || *choice.Finish == "content_filter") {
+					incomplete = true
+				}
 			}
 		case workspace.Responses:
 			switch e.Type {
 			case "response.output_text.delta":
-				_ = json.Unmarshal(e.Delta, &delta.Text)
+				if json.Unmarshal(e.Delta, &delta.Text) != nil {
+					return errors.New("invalid response text")
+				}
 			case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-				_ = json.Unmarshal(e.Delta, &delta.Reasoning)
+				if json.Unmarshal(e.Delta, &delta.Reasoning) != nil {
+					return errors.New("invalid reasoning text")
+				}
 			case "response.output_item.done":
 				var b contentBlock
 				if err := json.Unmarshal(e.Item, &b); err != nil {
@@ -162,6 +174,17 @@ func readStream(ctx context.Context, source io.Reader, api workspace.API, receiv
 				out.updateUsage(e.Message.Usage)
 			case "message_delta":
 				out.updateUsage(e.Usage)
+				if len(e.Delta) > 0 {
+					var stop struct {
+						Reason string `json:"stop_reason"`
+					}
+					if json.Unmarshal(e.Delta, &stop) != nil {
+						return errors.New("invalid message completion")
+					}
+					if stop.Reason == "max_tokens" || stop.Reason == "model_context_window_exceeded" || stop.Reason == "refusal" {
+						incomplete = true
+					}
+				}
 			case "message_stop":
 				complete, terminal = true, true
 			case "content_block_start":
@@ -232,7 +255,7 @@ func readStream(ctx context.Context, source io.Reader, api workspace.API, receiv
 	if err := consume(); err != nil {
 		return out, err
 	}
-	if !complete {
+	if !complete || incomplete {
 		return out, ErrInterrupted
 	}
 	for index, b := range blocks {

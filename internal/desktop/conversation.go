@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Sanjeever/chatquay/internal/generation"
+	"github.com/Sanjeever/chatquay/internal/provider"
 	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
@@ -360,7 +361,9 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 				if final != workspace.Complete || err != nil {
 					current.paused.Set(true)
 				}
-				if errors.Is(err, generation.ErrRetrieval) {
+				if errors.Is(err, provider.ErrInterrupted) {
+					current.notice.Set(a.words("Incomplete response. Check the output limit or retry.", "回复不完整，请检查输出限制或重试。"))
+				} else if errors.Is(err, generation.ErrRetrieval) {
 					current.notice.Set(a.words("Check your library index and embedding model, or turn off semantic search.", "请检查知识库索引和向量模型，或关闭语义检索。"))
 				} else if err != nil {
 					current.notice.Set(a.words("Generation failed. Check the provider settings or retry.", "生成失败。请检查服务商设置或重试。"))

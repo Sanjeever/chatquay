@@ -199,6 +199,8 @@ func (s *Service) Run(request Request, receive func(Update)) error {
 		reply.Status = workspace.Failed
 	case errors.Is(ctx.Err(), context.Canceled):
 		reply.Status, err = workspace.Stopped, nil
+	case errors.Is(err, provider.ErrInterrupted):
+		reply.Status = workspace.Interrupted
 	case err != nil:
 		reply.Status = workspace.Failed
 	default:
@@ -255,7 +257,11 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 	history := provider.History(request.Provider.API, input.History)
 	size := 0
 	for range maxRounds {
+		visible := false
 		round, err := s.client.Stream(ctx, request.Provider, secret, input, history, func(delta provider.Delta) error {
+			if strings.TrimSpace(delta.Text) != "" {
+				visible = true
+			}
 			size += len(delta.Text) + len(delta.Reasoning)
 			if size > maxReply {
 				return errors.New("reply exceeds 32 MiB")
@@ -274,6 +280,9 @@ func (s *Service) stream(ctx context.Context, request Request, branch, position 
 		// tool rounds, so it tracks the next request's window usage.
 		result.usage.Context = round.Usage.Input + round.Usage.Output
 		if err != nil || len(round.Calls) == 0 {
+			if err == nil && !visible {
+				err = provider.ErrInterrupted
+			}
 			result.err = err
 			return result
 		}

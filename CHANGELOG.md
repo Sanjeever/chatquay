@@ -78,6 +78,8 @@
 
 ### Fixed
 
+- Incomplete or empty replies pause queued messages and keep any text already received.
+
 - Web search now rejects tool calls when excluded from the conversation’s permitted sources.
 
 - Changing a provider URL requires a new key or explicit removal of the old key before reuse.
