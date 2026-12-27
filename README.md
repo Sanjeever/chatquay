@@ -39,6 +39,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+The message menu can append a quote to your draft or delete one message, all earlier messages, or the selected message and everything after it. Deleting affects the current branch and clears summaries that cover deleted text. Other branches retain their copies.
+
 While a reply streams, use the send shortcut or the arrow beside Stop to queue follow-ups with attachments. Open the queue above the composer to edit or remove messages. Messages run in order after a successful reply. Stopping, a failed turn, editing the queue, switching branches or restarting pauses delivery. Return to the original branch and choose **Resume queue** to send with the current conversation settings. Each conversation holds up to 16 queued messages with up to 128 KiB of text each.
 
 Use **Settings → Data → Import JSON** to import a ChatQuay transcript or a Chatbox session JSON file. Each nonempty topic becomes a separate conversation with the selected branch’s user and assistant text. Attachments, other branches, system instructions, tool calls and settings stay out of the import. The limit per file is 32 MiB, 256 topics and 50,000 messages.

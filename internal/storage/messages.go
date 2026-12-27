@@ -228,6 +228,16 @@ func (s *Store) beginTurn(ctx context.Context, chat workspace.Chat, cutoff *int6
 			}
 		}
 		if cutoff != nil {
+			if prompt == nil {
+				var role workspace.Role
+				if err := tx.QueryRowContext(ctx, `SELECT role FROM branch_messages bm JOIN messages m ON m.id=bm.message_id
+					WHERE bm.branch_id=? AND bm.position=?`, branch, *cutoff).Scan(&role); err != nil {
+					return err
+				}
+				if role != workspace.User {
+					return errors.New("retry requires a preceding user prompt")
+				}
+			}
 			var err error
 			branch, err = fork(ctx, tx, chat.ID, branch, *cutoff)
 			if err != nil {

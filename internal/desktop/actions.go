@@ -171,6 +171,45 @@ func (a *app) messageMenu(menu *ui.Menu, current *conversation, row *messageRow,
 			a.selectChat(branched, workspace.Anchor{})
 		})
 	})
+	menu.Submenu(a.words("Delete messages", "删除消息"), func(options *ui.Menu) {
+		for _, choice := range []struct {
+			label string
+			scope storage.DeleteScope
+		}{
+			{a.words("This message", "这条消息"), storage.OneMessage},
+			{a.words("Earlier messages", "此前的消息"), storage.BeforeMessage},
+			{a.words("This and later messages", "这条及之后的消息"), storage.FromMessage},
+		} {
+			options.Item(choice.label + "…").Danger().Disabled(choice.scope == storage.BeforeMessage && message.Position == 1).OnClick(func() {
+				a.confirm(a.words("Delete messages from this branch?", "从当前分支删除消息？"), choice.label+a.words(". This also clears any summary covering deleted messages.", "。同时清除包含已删消息的摘要。"), func() {
+					a.deleteMessages(current, chat, message, choice.scope)
+				})
+			})
+		}
+	}).Disabled(current.summarizing.Peek() || current.queueWrite.Peek())
+}
+
+func (a *app) deleteMessages(current *conversation, chat workspace.Chat, message workspace.Message, scope storage.DeleteScope) {
+	if current.busy.Peek() || current.summarizing.Peek() || current.queueWrite.Peek() || current.chat.Peek().BranchID != chat.BranchID {
+		current.notice.Set(a.words("Conversation changed. Select the messages again.", "对话已变化，请重新选择消息。"))
+		return
+	}
+	current.paused.Set(true)
+	current.queueWrite.Set(true)
+	runJob(a, current.notice, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, a.store.DeleteMessages(ctx, chat, message, scope)
+	}, func(_ struct{}, err error) {
+		current.queueWrite.Set(false)
+		if err != nil {
+			current.notice.Set(a.words("Could not delete messages", "无法删除消息"))
+			return
+		}
+		current.anchor, current.panelAnchor = workspace.Anchor{}, workspace.Anchor{}
+		current.rows.Set(nil)
+		current.more.Set(false)
+		current.newer.Set(false)
+		a.newest(current)
+	})
 }
 
 func (a *app) retryReply(current *conversation, message workspace.Message, model workspace.Model) {

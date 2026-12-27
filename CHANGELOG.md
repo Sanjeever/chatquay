@@ -6,6 +6,8 @@
 
 ### Added
 
+- Delete individual messages or a range on the active branch while keeping shared history in other branches.
+
 - Quote a message in the active draft and undo the insertion as a single edit.
 
 - Queue, review, edit and remove follow-ups during generation. Pending messages and attachments survive restarts and resume explicitly.

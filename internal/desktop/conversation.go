@@ -257,7 +257,11 @@ func (a *app) newest(current *conversation) {
 	runJob(a, current.notice, func(ctx context.Context) ([]workspace.Message, error) {
 		return a.store.Page(ctx, chat.BranchID, 0, storage.PageSize)
 	}, func(page []workspace.Message, err error) {
-		if err != nil || current.chat.Peek().BranchID != chat.BranchID {
+		if current.chat.Peek().BranchID != chat.BranchID {
+			return
+		}
+		if err != nil {
+			current.notice.Set(a.words("Could not load messages", "无法加载消息"))
 			return
 		}
 		old := current.rows.Peek()
