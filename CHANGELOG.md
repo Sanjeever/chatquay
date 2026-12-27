@@ -6,6 +6,8 @@
 
 ### Added
 
+- Link knowledge libraries to a project. Project documents now enter the chat as reference attachments.
+
 - Request non-streaming replies including tool calls and see provider cache usage in reply details.
 
 - Allow one chosen Agent executable, review each invocation and its output separately, and inspect written files in tool details.

@@ -56,9 +56,9 @@ func TestImportConfiguration(t *testing.T) {
 	if err != nil || len(projects) != 1 || projects[0].Memory != "Prefers tables" {
 		t.Fatalf("projects = %+v, %v", projects, err)
 	}
-	instruction, memory, _, err := s.ProjectContext(ctx, projects[0].ID, 1<<20)
-	if err != nil || instruction != "Be brief" || memory != "Prefers tables" {
-		t.Fatalf("project context = %q, %q, %v", instruction, memory, err)
+	project, _, err := s.ProjectContext(ctx, projects[0].ID, 1<<20)
+	if err != nil || project.Instruction != "Be brief" || project.Memory != "Prefers tables" {
+		t.Fatalf("project context = %q, %q, %v", project.Instruction, project.Memory, err)
 	}
 	if tools, err := s.Setting(ctx, "tools"); err != nil || tools != `{"search":"brave"}` {
 		t.Fatalf("tools = %q, %v", tools, err)

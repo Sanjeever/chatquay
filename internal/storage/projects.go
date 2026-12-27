@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -11,7 +12,7 @@ import (
 )
 
 func (s *Store) Projects(ctx context.Context) ([]workspace.Project, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id,name,instruction,memory FROM projects ORDER BY name COLLATE NOCASE,id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id,name,instruction,memory,libraries FROM projects ORDER BY name COLLATE NOCASE,id")
 	if err != nil {
 		return nil, err
 	}
@@ -19,7 +20,11 @@ func (s *Store) Projects(ctx context.Context) ([]workspace.Project, error) {
 	var projects []workspace.Project
 	for rows.Next() {
 		var p workspace.Project
-		if err := rows.Scan(&p.ID, &p.Name, &p.Instruction, &p.Memory); err != nil {
+		var raw []byte
+		if err := rows.Scan(&p.ID, &p.Name, &p.Instruction, &p.Memory, &raw); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &p.Libraries); err != nil {
 			return nil, err
 		}
 		projects = append(projects, p)
@@ -34,8 +39,12 @@ func (s *Store) SaveProject(ctx context.Context, p workspace.Project) (workspace
 	if p.ID == "" {
 		p.ID = rand.Text()
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO projects(id,name,instruction,memory) VALUES (?,?,?,?) ON CONFLICT(id)
-		DO UPDATE SET name=excluded.name,instruction=excluded.instruction,memory=excluded.memory`, p.ID, p.Name, p.Instruction, p.Memory)
+	raw, err := encode(p.Libraries)
+	if err != nil {
+		return p, err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO projects(id,name,instruction,memory,libraries) VALUES (?,?,?,?,?) ON CONFLICT(id)
+		DO UPDATE SET name=excluded.name,instruction=excluded.instruction,memory=excluded.memory,libraries=excluded.libraries`, p.ID, p.Name, p.Instruction, p.Memory, raw)
 	return p, err
 }
 
@@ -66,30 +75,35 @@ func (s *Store) ProjectFiles(ctx context.Context, id string) ([]ProjectFile, err
 	return files, rows.Err()
 }
 
-func (s *Store) ProjectContext(ctx context.Context, id string, budget int) (string, string, []workspace.Attachment, error) {
+func (s *Store) ProjectContext(ctx context.Context, id string, budget int) (workspace.Project, []workspace.Attachment, error) {
+	p := workspace.Project{ID: id}
 	if id == "" {
-		return "", "", nil, nil
+		return p, nil, nil
 	}
-	var instruction, memory string
-	if err := s.db.QueryRowContext(ctx, "SELECT instruction,memory FROM projects WHERE id=?", id).Scan(&instruction, &memory); err != nil {
-		return "", "", nil, err
+	var raw []byte
+	if err := s.db.QueryRowContext(ctx, "SELECT name,instruction,memory,libraries FROM projects WHERE id=?", id).Scan(&p.Name, &p.Instruction, &p.Memory, &raw); err != nil {
+		return p, nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT name,mime,data FROM (
-		SELECT name,mime,data,id,sum(length(data)) OVER (ORDER BY id) AS used FROM project_files WHERE project_id=?
-	) WHERE used<=? ORDER BY id`, id, budget)
+	if err := json.Unmarshal(raw, &p.Libraries); err != nil {
+		return p, nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT name,mime,data FROM project_files WHERE id IN (
+		SELECT id FROM (SELECT id,sum(length(data)) OVER (ORDER BY id) AS used FROM project_files WHERE project_id=?)
+		WHERE used<=?
+	) ORDER BY id`, id, budget)
 	if err != nil {
-		return "", "", nil, err
+		return p, nil, err
 	}
 	defer rows.Close()
 	var docs []workspace.Attachment
 	for rows.Next() {
 		var a workspace.Attachment
 		if err := rows.Scan(&a.Name, &a.MIME, &a.Data); err != nil {
-			return "", "", nil, err
+			return p, nil, err
 		}
 		docs = append(docs, a)
 	}
-	return instruction, memory, docs, rows.Err()
+	return p, docs, rows.Err()
 }
 
 func (s *Store) SaveProjectFiles(ctx context.Context, id string, files []workspace.Attachment) error {

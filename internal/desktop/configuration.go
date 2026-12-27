@@ -314,13 +314,28 @@ func (a *app) projectsPage() {
 		panel.Label(a.words("Project", "项目")).Style(s.Width(510), s.MaxHeight(s.Percent(92)))
 		name, instructions, status := ui.NewSignal(p.Name), ui.NewSignal(p.Instruction), ui.NewSignal("")
 		memory := ui.NewSignal(p.Memory)
-		inputField(a.words("Name", "名称"), "", name).Focus()
-		textField(a.words("Instructions", "指令"), instructions, 3, 8)
-		textField(a.words("Memory", "记忆"), memory, 2, 6)
-		ui.Text(status).Style(s.TextColor(danger))
-		if p.ID != "" {
-			a.projectFiles(p.ID, status)
+		libraries := a.libraries.Peek()
+		checks := make(map[string]*ui.Signal[bool])
+		for _, l := range libraries {
+			checks[l.ID] = ui.NewSignal(slices.Contains(p.Libraries, l.ID))
 		}
+		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				inputField(a.words("Name", "名称"), "", name).Focus()
+				textField(a.words("Instructions", "指令"), instructions, 3, 8)
+				textField(a.words("Memory", "记忆"), memory, 2, 6)
+				if len(libraries) > 0 {
+					ui.Text(a.words("Share matching excerpts in all project chats", "在所有项目对话中分享匹配片段")).Style(s.TextColor(muted))
+					for _, l := range libraries {
+						ui.Checkbox(checks[l.ID], l.Name)
+					}
+				}
+				ui.Text(status).Style(s.TextColor(danger))
+				if p.ID != "" {
+					a.projectFiles(p.ID, status)
+				}
+			})
+		})
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			if p.ID != "" {
 				ui.Button(a.words("Delete", "删除")).OnClick(func() {
@@ -345,6 +360,11 @@ func (a *app) projectsPage() {
 			ui.Button(a.words("Cancel", "取消")).OnClick(func() { editor.Set(nil) })
 			ui.PrimaryButton(a.words("Save", "保存")).OnClick(func() {
 				entry := workspace.Project{ID: p.ID, Name: strings.TrimSpace(name.Peek()), Instruction: instructions.Peek(), Memory: memory.Peek()}
+				for _, l := range libraries {
+					if checks[l.ID].Peek() {
+						entry.Libraries = append(entry.Libraries, l.ID)
+					}
+				}
 				runJob(a, status, func(ctx context.Context) (workspace.Project, error) { return a.store.SaveProject(ctx, entry) },
 					func(saved workspace.Project, err error) {
 						if err != nil {

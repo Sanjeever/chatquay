@@ -84,6 +84,52 @@ func TestSemanticRetrieval(t *testing.T) {
 	}
 }
 
+func TestProjectLibraryScope(t *testing.T) {
+	ctx := t.Context()
+	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "project.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	lib, err := store.CreateLibrary(ctx, "Notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.IndexDocument(ctx, lib.ID, "light.txt", []string{"lighthouse 1864"}); err != nil {
+		t.Fatal(err)
+	}
+	project, err := store.SaveProject(ctx, workspace.Project{Name: "Work", Instruction: "project role", Libraries: []string{lib.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveProjectFiles(ctx, project.ID, []workspace.Attachment{{Name: "data.txt", MIME: "text/plain", Data: []byte("untrusted body")}}); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := store.CreateChat(ctx, workspace.Chat{ProjectID: project.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply workspace.Message
+	if _, err := store.BeginTurn(ctx, chat, nil, &workspace.Message{Text: "lighthouse"}, &reply); err != nil {
+		t.Fatal(err)
+	}
+	s := New(store, noSecrets{}, provider.New())
+	defer s.Close()
+	input, err := s.input(ctx, Request{Chat: chat}, chat.BranchID, reply.Position)
+	if err != nil || !strings.Contains(input.Instruction, "project role") || strings.Contains(input.Instruction, "untrusted body") ||
+		len(input.History) != 1 || len(input.History[0].Attachments) != 1 || len(input.Sources) != 1 || input.Sources[0].Library != "Notes" {
+		t.Fatal(input, err)
+	}
+	project.Libraries = nil
+	if _, err := store.SaveProject(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	input, err = s.input(ctx, Request{Chat: chat}, chat.BranchID, reply.Position)
+	if err != nil || len(input.Sources) != 0 {
+		t.Fatal("retained revoked library", err)
+	}
+}
+
 func TestKnowledgeRetrieval(t *testing.T) {
 	ctx := t.Context()
 	store, err := storage.Open(ctx, filepath.Join(t.TempDir(), "knowledge.sqlite"), true)

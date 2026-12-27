@@ -75,6 +75,8 @@ type EmbeddingTarget struct {
 
 type Project struct {
 	ID, Name, Instruction, Memory string
+	// Libraries are local references shared by conversations in this project.
+	Libraries []string `json:"-"`
 }
 
 type Skill struct {

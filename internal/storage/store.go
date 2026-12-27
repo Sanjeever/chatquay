@@ -18,7 +18,7 @@ import (
 
 const (
 	applicationID = 0x4351474f
-	schemaVersion = 8
+	schemaVersion = 9
 	PageSize      = 32
 	MaxPage       = 256
 )
@@ -174,6 +174,13 @@ func migrate(ctx context.Context, tx *sql.Tx, version *int) error {
 				return err
 			}
 			*version = 8
+		case 8:
+			if _, err := tx.ExecContext(ctx, `
+				-- Local knowledge collections selected for all project conversations.
+				ALTER TABLE projects ADD COLUMN libraries TEXT NOT NULL DEFAULT '[]'`); err != nil {
+				return err
+			}
+			*version = 9
 		default:
 			return fmt.Errorf("unsupported ChatQuay workspace version %d", *version)
 		}
