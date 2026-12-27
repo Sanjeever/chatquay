@@ -90,6 +90,10 @@ type Attachment struct {
 }
 
 type Chat struct {
+	// Folder is a personal grouping separate from shared project instructions.
+	Folder string
+	// Archived removes the chat from normal sidebar navigation.
+	Archived             bool
 	ID, Title, ProjectID string
 	BranchID             int64
 	Model                Model

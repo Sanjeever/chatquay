@@ -43,6 +43,7 @@ func (a *app) layout(c *ui.Context, compact bool) {
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settings.Set(!a.settings.Peek()) })
 	ui.Dialog(a.images.open, a.imageDialog)
+	ui.Dialog(a.manageChats, a.organizer)
 	ui.Show(a.settings, func() { a.settingsView() }, func() {
 		wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= wideWindow })
 		railVisible := ui.NewMemo(func() bool { return wide.Get() && !railHidden.Get() })
@@ -110,21 +111,9 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 				KeyShortcuts(ui.Cmd, ui.KeyK).OnClick(run(search))
 			navButton(a.words("Images", "图片"), imageIcon, "").OnClick(run(func() { a.images.open.Set(true) }))
 		})
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Gap(2)).Children(func() {
-				ui.Show(func() bool { return len(a.projects.Get()) > 0 }, func() {
-					a.navLabel("Projects", "项目")
-					ui.For(a.projects, func(project workspace.Project) string { return project.ID }, func(project workspace.Project) {
-						ui.MenuButton(project.Name, func(menu *ui.Menu) {
-							menu.Item(a.words("New chat", "新对话")).OnClick(run(func() { a.newChat(project.ID, workspace.Assistant{}) }))
-							menu.Item(a.words("Project settings", "项目设置")).OnClick(run(func() { a.openSettings("projects") }))
-						}).Style(quiet, s.Width(s.Fill), s.Justify(s.Start))
-					})
-				})
-				a.chatGroup(true, "Pinned", "置顶", run)
-				a.chatGroup(false, "Recent", "最近", run)
-			})
-		})
+		a.sidebarList(run)
+		navButton(a.words("Manage chats", "管理对话"), folderIcon, "").Style(s.Margin(0, 12, 6), s.Width(s.Auto), s.AlignSelf(s.Stretch)).
+			OnClick(run(func() { a.manageChats.Set(true) }))
 		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(4), s.Align(s.Center),
 			s.BorderWidth(1, 0, 0, 0), s.BorderColor(line)).Children(func() {
 			navButton(a.words("Settings", "设置"), settingsIcon, "").Style(s.Width(s.Auto), s.Grow(1)).
@@ -173,34 +162,6 @@ func (a *app) appearanceMenu() {
 
 func (a *app) navLabel(en, zh string) {
 	ui.Text(a.words(en, zh)).Style(s.TextColor(muted), s.FontSize(12), s.Padding(12, 8, 3))
-}
-
-func (a *app) chatGroup(pinned bool, en, zh string, run func(func()) func()) {
-	items := ui.NewMemoFunc(func() []workspace.Chat {
-		var result []workspace.Chat
-		for _, chat := range a.chats.Get() {
-			if chat.Pinned == pinned {
-				result = append(result, chat)
-			}
-		}
-		return result
-	}, nil)
-	ui.Show(func() bool { return len(items.Get()) > 0 }, func() {
-		a.navLabel(en, zh)
-		ui.For(items, func(chat workspace.Chat) string { return chat.ID }, func(chat workspace.Chat) {
-			image := chatIcon
-			if pinned {
-				image = pinIcon
-			}
-			active := func() bool {
-				current := a.active.Get()
-				return current != nil && current.id == chat.ID
-			}
-			navButton(a.chatTitle(chat.Title), image, "").
-				AccessSelected(active).Style(s.When(active, s.Background(selected), s.TextColor(focus), s.Hover(s.Background(selected)))).
-				OnClick(run(func() { a.selectChat(chat, workspace.Anchor{}) }))
-		})
-	})
 }
 
 func (a *app) chatTitle(title string) string {

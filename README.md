@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+Use **Manage chats** in the sidebar to filter by title or folder, select a group and move or archive it. A blank folder removes the grouping. Check **Archived** to open or restore archived chats. Folders organize the sidebar independently of project instructions. Search includes archived chats.
+
 Launching the same workspace again brings its window forward. Closing the main window hides it while the tray or Quick Chat shortcut is active. Use **Quit ChatQuay** to exit. **Settings → Preferences** controls the tray and optional background reply notifications. Notifications omit message text and conversation titles.
 
 Use **Settings → Skills** to save a name, a short description of when to use the skill and up to 32 KiB of Markdown instructions. Enable it in an assistant or conversation. A tool-capable model receives the description and can request the instructions on demand. Skills grant no file or command permissions.

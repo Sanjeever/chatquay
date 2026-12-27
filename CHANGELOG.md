@@ -6,6 +6,8 @@
 
 ### Added
 
+- Group chats in folders, filter and organize multiple conversations, and restore archived chats from a virtualized list.
+
 - Reopen a running workspace, use native chat and tray menus, and opt into private background reply notifications.
 
 - Create reusable Markdown skills and grant access to their instructions per assistant or conversation.

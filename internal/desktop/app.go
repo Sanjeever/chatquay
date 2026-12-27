@@ -56,6 +56,7 @@ type app struct {
 	restored        *ui.Signal[string]
 	toolConfig      *ui.Signal[tools.Config]
 	chats           *ui.Signal[[]workspace.Chat]
+	manageChats     *ui.Signal[bool]
 	providers       *ui.Signal[[]workspace.Provider]
 	defaults        *ui.Signal[modelDefaults]
 	assistants      *ui.Signal[[]workspace.Assistant]
@@ -281,7 +282,8 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	a.toolConfig = ui.NewSignalFunc(cfg, nil)
-	chats, err := s.Chats(ctx)
+	a.manageChats = ui.NewSignal(false)
+	chats, err := s.ChatIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +365,11 @@ func loadApp(ctx context.Context, s *storage.Store, secrets credentials.Store) (
 		return nil, err
 	}
 	index := slices.IndexFunc(chats, func(chat workspace.Chat) bool { return chat.ID == recent })
-	data, err := a.loadConversation(ctx, chats[max(0, index)], 0)
+	selected, err := s.Chat(ctx, chats[max(0, index)].ID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := a.loadConversation(ctx, selected, 0)
 	if err != nil {
 		return nil, err
 	}

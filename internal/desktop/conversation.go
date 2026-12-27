@@ -168,6 +168,12 @@ func (a *app) upsertChat(chat workspace.Chat) {
 
 func (a *app) sortChats(chats []workspace.Chat) {
 	slices.SortStableFunc(chats, func(x, y workspace.Chat) int {
+		if x.Archived != y.Archived {
+			if x.Archived {
+				return 1
+			}
+			return -1
+		}
 		if x.Pinned != y.Pinned {
 			if x.Pinned {
 				return -1
@@ -199,6 +205,7 @@ func (a *app) updateChat(current *conversation, chat workspace.Chat) {
 			return
 		}
 		chat.BranchID = current.chat.Peek().BranchID
+		chat.Folder, chat.Archived = current.chat.Peek().Folder, current.chat.Peek().Archived
 		chat.Updated = current.chat.Peek().Updated
 		current.chat.Set(chat)
 		a.upsertChat(chat)

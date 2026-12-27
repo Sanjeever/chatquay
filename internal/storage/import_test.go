@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -67,22 +68,14 @@ func TestImportConfiguration(t *testing.T) {
 func TestProjectMemoryMigration(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "migration.sqlite")
-	s, err := Open(ctx, path, true)
+	db, err := connect(path, "rwc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := s.SaveProject(ctx, workspace.Project{Name: "Existing", Instruction: "Keep", Memory: "Old"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err := connect(path, "rw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec("DROP TABLE skills; DROP TABLE knowledge_search; DROP TABLE knowledge_chunks; DROP TABLE libraries; DROP TABLE generated_images; DROP TABLE queue_files; DROP TABLE pending_messages; ALTER TABLE projects DROP COLUMN memory"); err != nil {
+	if _, err := db.Exec(schema + fmt.Sprintf(`
+		PRAGMA application_id=%d;
+		ALTER TABLE projects DROP COLUMN memory;
+		INSERT INTO projects(id,name,instruction) VALUES('existing','Existing','Keep');`, applicationID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("PRAGMA user_version=1"); err != nil {
@@ -104,7 +97,7 @@ func TestProjectMemoryMigration(t *testing.T) {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	projects, err := migrated.Projects(ctx)
-	if err != nil || len(projects) != 1 || projects[0].ID != project.ID || projects[0].Memory != "" {
+	if err != nil || len(projects) != 1 || projects[0].ID != "existing" || projects[0].Memory != "" {
 		t.Fatalf("projects = %+v, %v", projects, err)
 	}
 }

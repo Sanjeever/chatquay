@@ -11,7 +11,7 @@ import (
 	"github.com/Sanjeever/chatquay/internal/workspace"
 )
 
-const chatColumns = "id,title,coalesce(project_id,''),branch_id,model,assistant,pinned,tools,updated"
+const chatColumns = "id,title,coalesce(project_id,''),branch_id,model,assistant,pinned,tools,updated,folder,archived"
 
 type scanner interface{ Scan(...any) error }
 
@@ -19,7 +19,7 @@ func scanChat(row scanner) (workspace.Chat, error) {
 	var c workspace.Chat
 	var model, assistant []byte
 	var updated int64
-	if err := row.Scan(&c.ID, &c.Title, &c.ProjectID, &c.BranchID, &model, &assistant, &c.Pinned, &c.Tools, &updated); err != nil {
+	if err := row.Scan(&c.ID, &c.Title, &c.ProjectID, &c.BranchID, &model, &assistant, &c.Pinned, &c.Tools, &updated, &c.Folder, &c.Archived); err != nil {
 		return c, err
 	}
 	c.Updated = time.UnixMilli(updated)
@@ -64,8 +64,8 @@ func insertChat(ctx context.Context, tx *sql.Tx, c *workspace.Chat) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chats(id,title,project_id,model,assistant,pinned,tools,updated)
-			VALUES(?,?,nullif(?,''),?,?,?,?,?)`, c.ID, c.Title, c.ProjectID, model, assistant, c.Pinned, c.Tools, c.Updated.UnixMilli()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chats(id,title,project_id,model,assistant,pinned,tools,updated,folder,archived)
+			VALUES(?,?,nullif(?,''),?,?,?,?,?,?,?)`, c.ID, c.Title, c.ProjectID, model, assistant, c.Pinned, c.Tools, c.Updated.UnixMilli(), c.Folder, c.Archived); err != nil {
 		return err
 	}
 	if err := tx.QueryRowContext(ctx, "INSERT INTO branches(chat_id) VALUES (?) RETURNING id", c.ID).Scan(&c.BranchID); err != nil {
@@ -201,10 +201,11 @@ func (s *Store) Topics(ctx context.Context, chatID string, before int64) ([]Topi
 
 func (s *Store) ForkChat(ctx context.Context, source workspace.Chat, through int64, title string) (workspace.Chat, error) {
 	c := source
+	c.Archived = false
 	c.ID, c.Title, c.Pinned, c.Updated = rand.Text(), title, false, time.Now()
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chats(id,title,project_id,model,assistant,tools,updated)
-			SELECT ?,?,project_id,model,assistant,tools,? FROM chats WHERE id=?`, c.ID, c.Title, c.Updated.UnixMilli(), source.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chats(id,title,project_id,model,assistant,tools,updated,folder)
+			SELECT ?,?,project_id,model,assistant,tools,?,folder FROM chats WHERE id=?`, c.ID, c.Title, c.Updated.UnixMilli(), source.ID); err != nil {
 			return err
 		}
 		branch, err := fork(ctx, tx, c.ID, source.BranchID, through)

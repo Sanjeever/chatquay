@@ -53,6 +53,18 @@ func (a *app) chatMenu(menu *ui.Menu, current *conversation, compact bool) {
 		label = a.words("Unpin conversation", "取消置顶")
 	}
 	menu.Item(label).OnClick(func() { chat.Pinned = !chat.Pinned; a.updateChat(current, chat) })
+	archive := !chat.Archived
+	archiveLabel := a.words("Archive", "归档")
+	if !archive {
+		archiveLabel = a.words("Unarchive", "取消归档")
+	}
+	menu.Item(archiveLabel).OnClick(func() { a.organize([]string{chat.ID}, nil, &archive, current.notice, nil) })
+	menu.Item(a.words("Move to folder…", "移至文件夹…")).OnClick(func() {
+		a.textDialog(a.words("Folder name (blank to remove)", "文件夹名称（留空移出）"), chat.Folder, func(value string) {
+			folder := strings.TrimSpace(value)
+			a.organize([]string{chat.ID}, &folder, nil, current.notice, nil)
+		})
+	})
 	blocked := current.busy.Peek() || current.queueWrite.Peek() || current.summarizing.Peek()
 	menu.Item(a.words("New topic", "新话题")).Disabled(blocked || len(current.rows.Peek()) == 0).OnClick(func() { a.switchBranch(current, 0) })
 	menu.Item(a.words("Topics and branches…", "话题与分支…")).Disabled(blocked).OnClick(func() {
