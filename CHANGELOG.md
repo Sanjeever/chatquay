@@ -6,6 +6,8 @@
 
 ### Added
 
+- Review token usage by model, reclaim unused space and copy privacy-preserving diagnostics.
+
 - Record or clear app shortcuts, check for conflicts and restore default bindings.
 
 - Record voice drafts locally and send audio to a selected transcription model after confirmation.
