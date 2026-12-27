@@ -141,6 +141,20 @@ func (s *Store) HasLater(ctx context.Context, branch, position int64) (bool, err
 	return exists, err
 }
 
+func (s *Store) AdjacentPrompt(ctx context.Context, branch, position int64, next bool) (workspace.Anchor, error) {
+	order := "bm.position<? ORDER BY bm.position DESC"
+	if next {
+		order = "bm.position>? ORDER BY bm.position"
+	}
+	var anchor workspace.Anchor
+	err := s.db.QueryRowContext(ctx, `SELECT bm.message_id,bm.position FROM branch_messages bm
+		JOIN messages m ON m.id=bm.message_id WHERE bm.branch_id=? AND m.role='user' AND `+order+" LIMIT 1", branch, position).Scan(&anchor.MessageID, &anchor.Position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return workspace.Anchor{}, nil
+	}
+	return anchor, err
+}
+
 func (s *Store) Message(ctx context.Context, branch, position int64) (workspace.Message, error) {
 	m, err := scanMessage(s.db.QueryRowContext(ctx, "SELECT "+messageColumns+`
 		FROM branch_messages bm JOIN messages m ON m.id=bm.message_id WHERE bm.branch_id=? AND bm.position=?`, branch, position))

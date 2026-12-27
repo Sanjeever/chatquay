@@ -231,6 +231,7 @@ func (a *app) deleteMessages(current *conversation, chat workspace.Chat, message
 			return
 		}
 		current.anchor, current.panelAnchor = workspace.Anchor{}, workspace.Anchor{}
+		current.liveReply = nil
 		current.rows.Set(nil)
 		current.more.Set(false)
 		current.newer.Set(false)
@@ -418,6 +419,7 @@ func (a *app) switchBranch(current *conversation, branch int64) {
 		}
 		chat := current.chat.Peek()
 		chat.BranchID = data.chat.BranchID
+		current.liveReply = nil
 		current.chat.Set(chat)
 		a.upsertChat(chat)
 		page := data.page

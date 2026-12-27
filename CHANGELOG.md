@@ -6,6 +6,8 @@
 
 ### Added
 
+- Navigate between questions and load later messages while reading history. Jumping back to a streaming reply shows its latest text.
+
 - Attach web page text and review model requests to read public pages.
 
 - Review token usage by model, reclaim unused space and copy privacy-preserving diagnostics.

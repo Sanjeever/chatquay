@@ -42,13 +42,37 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 		}).FollowEnd().EstimatedRowHeight(112).Overscan(2)
 		list.Label(a.words("Messages", "消息记录")).Hidden(empty).TrackScroll(scroll).
 			Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
-		ui.Row().Style(contentWidth, s.Justify(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(contentWidth, s.Justify(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+			ui.Show(func() bool { return len(current.rows.Get()) > 4 || current.more.Get() || current.newer.Get() }, func() {
+				navigate := func(next bool) {
+					rows := current.rows.Peek()
+					first, _ := list.Visible()
+					if first >= 0 && first < len(rows) {
+						a.adjacentPrompt(current, rows[first].message.Peek().Position, next)
+					}
+				}
+				iconButton(a.words("Previous question", "上一问"), backIcon).Disabled(current.paging).OnClick(func() { navigate(false) })
+				iconButton(a.words("Next question", "下一问"), nextIcon).Disabled(current.paging).OnClick(func() { navigate(true) })
+			})
 			ui.Show(current.more, func() {
 				ui.Button(a.words("Earlier messages", "更早消息")).Style(quiet).Disabled(current.paging).
 					OnClick(func() { a.loadEarlier(current) })
 			})
+			ui.Show(current.newer, func() {
+				ui.Button(a.words("Later messages", "后续消息")).Style(quiet).Disabled(current.paging).OnClick(func() {
+					rows := current.rows.Peek()
+					if len(rows) > 0 {
+						a.showPosition(current, workspace.Anchor{Position: rows[len(rows)-1].message.Peek().Position + 1})
+					}
+				})
+			})
 			ui.Show(func() bool { return current.newer.Get() || (len(current.rows.Get()) > 0 && !list.AtEnd()) }, func() {
-				ui.Button(a.words("Jump to latest", "跳到最新")).Style(quiet).OnClick(func() { a.newest(current) })
+				ui.Button(func() string {
+					if current.busy.Get() {
+						return a.words("Generating · Jump to latest", "生成中 · 跳到最新")
+					}
+					return a.words("Jump to latest", "跳到最新")
+				}).Style(quiet).OnClick(func() { a.newest(current) })
 			})
 		})
 	})

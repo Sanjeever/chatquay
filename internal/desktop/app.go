@@ -100,6 +100,8 @@ type conversation struct {
 	anchor      workspace.Anchor
 	panelAnchor workspace.Anchor
 	visited     uint64
+	liveReply   *messageRow
+	pageRequest uint64
 }
 
 type messageRow struct {

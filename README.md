@@ -19,6 +19,8 @@ pnpm smoke   # verify the packaged app
 
 ## Chat
 
+In long conversations, the arrows below the transcript jump between questions. **Earlier messages** and **Later messages** page through history. While you read, **Jump to latest** returns to the live reply.
+
 In **Settings → Shortcuts**, click a command’s shortcut and press a new combination. Clear unwanted bindings or restore defaults, then choose **Apply shortcuts**. Quick Chat’s system-wide shortcut is in Preferences.
 
 For voice input, select an OpenAI-compatible transcription model in **Settings → Default models**. Use the microphone button to record up to two minutes. **Transcribe** sends the recording to the displayed endpoint and inserts editable text into the draft. **Cancel** discards the recording. Audio stays in memory and is excluded from workspace backups.

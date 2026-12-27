@@ -75,13 +75,11 @@ func (a *app) loadConversation(ctx context.Context, chat workspace.Chat, positio
 func (a *app) selectChat(chat workspace.Chat, hit workspace.Anchor) {
 	a.navigation++
 	order := a.navigation
-	if current := a.sessions[chat.ID]; current != nil && hit.Position == 0 {
+	if current := a.sessions[chat.ID]; current != nil {
 		a.activate(current)
-		return
-	}
-	if cached := a.sessions[chat.ID]; cached != nil && (cached.busy.Peek() || cached.queueWrite.Peek()) {
-		a.activate(cached)
-		cached.jump.Set(hit)
+		if hit.Position > 0 {
+			a.showPosition(current, hit)
+		}
 		return
 	}
 	runJob(a, a.notice, func(ctx context.Context) (conversationData, error) {
@@ -99,11 +97,6 @@ func (a *app) selectChat(chat workspace.Chat, hit workspace.Anchor) {
 			return
 		}
 		current := data.mount()
-		if previous := a.sessions[chat.ID]; previous != nil && previous.draftDirty {
-			current.draft.Set(previous.draft.Peek())
-			current.attachments.Set(previous.attachments.Peek())
-			current.draftDirty = true
-		}
 		a.sessions[current.id] = current
 		if hit.MessageID != 0 {
 			current.anchor, current.panelAnchor = hit, hit
@@ -236,10 +229,15 @@ func (a *app) loadEarlier(current *conversation) {
 	}
 	chat := current.chat.Peek()
 	before := rows[0].message.Peek().Position
+	current.pageRequest++
+	request := current.pageRequest
 	current.paging.Set(true)
 	runJob(a, current.notice, func(ctx context.Context) ([]workspace.Message, error) {
 		return a.store.Page(ctx, chat.BranchID, before, storage.PageSize)
 	}, func(messages []workspace.Message, err error) {
+		if request != current.pageRequest {
+			return
+		}
 		current.paging.Set(false)
 		if current.chat.Peek().BranchID != chat.BranchID {
 			return
@@ -265,9 +263,17 @@ func (a *app) loadEarlier(current *conversation) {
 
 func (a *app) newest(current *conversation) {
 	chat := current.chat.Peek()
+	liveAtStart := current.liveReply
+	current.pageRequest++
+	request := current.pageRequest
+	current.paging.Set(true)
 	runJob(a, current.notice, func(ctx context.Context) ([]workspace.Message, error) {
 		return a.store.Page(ctx, chat.BranchID, 0, storage.PageSize)
 	}, func(page []workspace.Message, err error) {
+		if request != current.pageRequest {
+			return
+		}
+		current.paging.Set(false)
 		if current.chat.Peek().BranchID != chat.BranchID {
 			return
 		}
@@ -275,14 +281,10 @@ func (a *app) newest(current *conversation) {
 			current.notice.Set(a.words("Could not load messages", "无法加载消息"))
 			return
 		}
-		old := current.rows.Peek()
-		rows := make([]*messageRow, 0, len(page))
-		for _, m := range page {
-			if i := slices.IndexFunc(old, func(row *messageRow) bool { return row.id == m.ID }); i >= 0 {
-				rows = append(rows, old[i])
-			} else {
-				rows = append(rows, newRow(m))
-			}
+		rows := current.windowRows(page)
+		if current.liveReply != nil && current.liveReply != liveAtStart && (len(rows) == 0 || current.liveReply.message.Peek().Position > rows[len(rows)-1].message.Peek().Position) {
+			a.newest(current)
+			return
 		}
 		current.more.Set(len(rows) > 0 && page[0].Position > 1)
 		current.newer.Set(false)
@@ -382,10 +384,20 @@ func (a *app) startTurn(current *conversation, model workspace.Model, prompt *wo
 }
 
 func (a *app) receive(current *conversation, update generation.Update, cutoff *int64, model workspace.Model, pending int64) {
+	if live := current.liveReply; live != nil && live.id == update.Reply.ID {
+		wasGenerating := live.message.Peek().Status == workspace.Generating
+		live.message.Set(update.Reply)
+		if wasGenerating && cutoff == nil && update.Reply.Status == workspace.Complete {
+			a.suggestTitle(current, update.Reply)
+			a.maybeAutoSummary(current, update.Reply)
+		}
+		return
+	}
 	chat := current.chat.Peek()
 	chat.Model = model
 	rows := current.rows.Peek()
 	if chat.BranchID != update.Branch {
+		current.newer.Set(false)
 		chat.BranchID = update.Branch
 		rows = slices.DeleteFunc(slices.Clone(rows), func(row *messageRow) bool {
 			return row.message.Peek().Position >= update.Reply.Position
@@ -394,16 +406,11 @@ func (a *app) receive(current *conversation, update generation.Update, cutoff *i
 			rows = slices.DeleteFunc(rows, func(row *messageRow) bool { return row.message.Peek().Position >= update.Prompt.Position })
 		}
 	}
-	if i := slices.IndexFunc(rows, func(row *messageRow) bool { return row.id == update.Reply.ID }); i >= 0 {
-		wasGenerating := rows[i].message.Peek().Status == workspace.Generating
-		rows[i].message.Set(update.Reply)
-		if wasGenerating && cutoff == nil && update.Reply.Status == workspace.Complete {
-			a.suggestTitle(current, update.Reply)
-			a.maybeAutoSummary(current, update.Reply)
-		}
-		return
-	}
-	changed := slices.Clone(rows)
+	current.liveReply = newRow(update.Reply)
+	// A concurrent tail read can already contain the durable placeholder.
+	changed := slices.DeleteFunc(slices.Clone(rows), func(row *messageRow) bool {
+		return row.id == update.Reply.ID || update.Prompt != nil && row.id == update.Prompt.ID
+	})
 	if update.Prompt != nil {
 		changed = append(changed, newRow(*update.Prompt))
 		if pending != 0 {
@@ -426,11 +433,17 @@ func (a *app) receive(current *conversation, update generation.Update, cutoff *i
 	chat.Updated = time.Now()
 	current.chat.Set(chat)
 	a.upsertChat(chat)
-	changed = append(changed, newRow(update.Reply))
+	current.preparing.Set(false)
+	if current.newer.Peek() && cutoff == nil {
+		return
+	}
+	changed = append(changed, current.liveReply)
 	if len(changed) > storage.MaxPage {
 		changed = changed[len(changed)-storage.MaxPage:]
 		current.more.Set(true)
 	}
 	current.rows.Set(changed)
-	current.preparing.Set(false)
+	if cutoff != nil {
+		current.jump.Set(workspace.Anchor{MessageID: -time.Now().UnixNano()})
+	}
 }
