@@ -60,6 +60,10 @@ func (a *app) pasteImage(current *conversation) {
 }
 
 func (a *app) receiveAttachments(current *conversation, files []workspace.Attachment, err error) {
+	if errors.Is(err, rich.ErrOffice) {
+		current.notice.Set(a.words("Could not extract Office text. Check the document format, size and encryption.", "无法提取 Office 正文，请检查格式、大小和加密状态。"))
+		return
+	}
 	if errors.Is(err, rich.ErrPDF) {
 		current.notice.Set(a.words("Could not extract PDF text. Check for scans, encryption or more than 1,000 pages.", "无法提取 PDF 文字，请检查是否为扫描件、加密文件或超过 1,000 页。"))
 		return

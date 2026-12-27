@@ -46,7 +46,11 @@ func ReadAttachment(ctx context.Context, path string) (workspace.Attachment, err
 		return out, errors.New("attachment exceeds 16 MiB")
 	}
 	out = workspace.Attachment{Name: filepath.Base(path), Data: raw, MIME: "text/plain"}
-	if strings.EqualFold(filepath.Ext(path), ".pdf") {
+	switch ext := strings.ToLower(filepath.Ext(path)); ext {
+	case ".docx", ".pptx", ".xlsx":
+		out.Data, err = officeText(ctx, raw, ext)
+		return out, err
+	case ".pdf":
 		out.Data, err = readPDF(ctx, raw)
 		return out, err
 	}

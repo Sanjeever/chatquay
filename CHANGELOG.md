@@ -6,6 +6,8 @@
 
 ### Added
 
+- Extract DOCX paragraphs, PPTX slides and XLSX cell values locally for messages and project documents.
+
 - Attach text-based PDFs to messages and projects with local, page-numbered text extraction.
 
 - Connect to MCP services over Streamable HTTP with optional bearer tokens, JSON and event stream responses.

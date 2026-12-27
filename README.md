@@ -43,6 +43,8 @@ Use ⌘K or Ctrl+K to search conversations, messages and commands. **Quick Chat*
 
 ## Workspace
 
+DOCX, PPTX and XLSX attachments are converted to plain text locally. Slides and worksheets follow their numbered file parts. Spreadsheet entries include cell references and stored values. Formulas are never evaluated. Check the source for sensitive content, including hidden sheets, before sharing. Legacy binary Office documents require conversion first.
+
 Attach a text-based PDF in the composer or add it to a project. ChatQuay extracts text locally with page numbers. Sending a message shares the extracted text with the selected model. Scanned pages need OCR before import. PDF limits are 16 MiB, 1,000 pages and 15 seconds of processing per file.
 
 For a remote MCP service, choose **Settings → Tools → Add MCP server → Streamable HTTP** and enter an HTTP(S) endpoint without credentials or query parameters. Enter an optional bearer token separately. Save the server and the Tools page. Tokens are stored in system credentials for that endpoint and excluded from configuration exports. Select permitted services in **Conversation settings**. Tool discovery runs when you start generation with tools enabled.
