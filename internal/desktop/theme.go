@@ -75,12 +75,15 @@ func (a *app) words(en, zh string) string {
 	return en
 }
 
-func (a *app) applyAppearance() {
-	source := mygo.ThemeSource(a.theme.Peek())
+func applyTheme(value string) {
+	source := mygo.ThemeSource(value)
 	if source == "" {
 		source = mygo.ThemeSystem
 	}
 	mygo.Theme.SetSource(source)
+}
+
+func (a *app) applyLanguage() {
 	language := a.language.Peek()
 	if language == "" {
 		language = "en"
@@ -91,6 +94,5 @@ func (a *app) applyAppearance() {
 
 func (a *app) setTheme(value string) {
 	a.theme.Set(value)
-	a.applyAppearance()
 	a.savePreference("theme", value)
 }

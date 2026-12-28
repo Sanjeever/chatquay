@@ -364,6 +364,35 @@ func TestReadingPreferences(t *testing.T) {
 	}
 }
 
+func TestThemeChoicesPersistWithoutLosingDraft(t *testing.T) {
+	a, err := loadNativeTestApp(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.active.Peek().draft.Set("unsent")
+	a.settings.Set(true)
+	a.configPage.Set("preferences")
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 620, 480)
+	defer tt.Close()
+	for _, mode := range []string{"Dark", "Light", "System"} {
+		if err := tt.Click(mode); err != nil {
+			t.Fatal(err)
+		}
+		for len(a.work) > 0 {
+			job := <-a.work
+			job()
+			tt.Frame()
+		}
+		reopened, err := loadApp(t.Context(), a.store, testSecrets{})
+		if err != nil || reopened.theme.Peek() != strings.ToLower(mode) {
+			t.Fatalf("theme %q did not survive reopening: %v", mode, err)
+		}
+		if a.active.Peek().draft.Peek() != "unsent" || !a.settings.Peek() {
+			t.Fatal("theme change interrupted the current workspace")
+		}
+	}
+}
+
 func TestSettingsPagesRender(t *testing.T) {
 	store, err := storage.Open(t.Context(), filepath.Join(t.TempDir(), "test.sqlite"), true)
 	if err != nil {

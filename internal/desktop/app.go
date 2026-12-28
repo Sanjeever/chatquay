@@ -213,8 +213,9 @@ func Run(path string, smoke bool) error {
 	})
 	var smokeResult <-chan error
 	mygo.App.WhenReady(func() {
+		applyTheme(a.theme.Peek())
 		a.openMain()
-		a.applyAppearance()
+		a.applyLanguage()
 		a.setupTray()
 		if smoke {
 			smokeResult = checkNativeWindow(a.main)
@@ -480,6 +481,7 @@ func (a *app) openMain() {
 		TrafficLightPosition: &mygo.Point{X: 16, Y: 22},
 		Content: ui.View(func() {
 			a.mainContext = ui.Current()
+			watchEdits(a.theme, applyTheme)
 			a.view(false)
 		}),
 	})

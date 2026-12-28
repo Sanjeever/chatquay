@@ -40,6 +40,15 @@ var (
 	copyIcon      = lineIcon(`<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/>`)
 	retryIcon     = lineIcon(`<path d="M19 10a7.2 7.2 0 1 0-.9 6.3M19 5v5h-5"/>`)
 	infoIcon      = lineIcon(`<circle cx="12" cy="12" r="8.4"/><path d="M12 11v5m0-8h.01"/>`)
+	keyboardIcon  = lineIcon(`<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/>`)
+	typeIcon      = lineIcon(`<path d="M4 8V4h16v4M12 4v16m-4 0h8"/>`)
+	plugIcon      = lineIcon(`<path d="M8 3v5m8-5v5M5 8h14v2a7 7 0 0 1-14 0zM12 17v4"/>`)
+	usageIcon     = lineIcon(`<path d="M4 20V10m8 10V4m8 16v-7"/>`)
+	assistantIcon = lineIcon(`<circle cx="12" cy="8" r="4"/><path d="M4 20a8 6 0 0 1 16 0"/>`)
+	memoryIcon    = lineIcon(`<path d="M5 6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v15l-7-5-7 5z"/>`)
+	skillIcon     = lineIcon(`<path d="M13 2 4 14h7l-1 8 10-13h-8z"/>`)
+	toolsIcon     = lineIcon(`<path d="M8 6 2 12l6 6m8-12 6 6-6 6M14 3l-4 18"/>`)
+	databaseIcon  = lineIcon(`<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13a8 3 0 0 0 16 0v-13M4 12a8 3 0 0 0 16 0"/>`)
 )
 
 func lineIcon(shape string) *ui.SVG {

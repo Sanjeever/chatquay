@@ -18,18 +18,34 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type preferencesPage struct{ key, en, zh string }
+type preferencesPage struct {
+	// key identifies the page. A blank key starts a navigation group.
+	key string
+	// en names the page or group in English.
+	en string
+	// zh names the page or group in Simplified Chinese.
+	zh string
+	// icon appears next to selectable pages.
+	icon *ui.SVG
+}
 
 var settingsPages = []preferencesPage{
-	{"providers", "Providers", "服务商"}, {"models", "Default models", "默认模型"}, {"assistants", "Assistants", "助手"},
-	{"projects", "Projects", "项目"}, {"memory", "Memory", "记忆"},
-	{"knowledge", "Knowledge", "知识库"},
-	{"skills", "Skills", "技能"},
-	{"shortcuts", "Shortcuts", "快捷键"},
-	{"reading", "Reading", "阅读"},
-	{"usage", "Usage", "用量"},
-	{"tools", "Tools", "工具"},
-	{"preferences", "Preferences", "偏好"}, {"data", "Data", "数据"},
+	{"", "General", "通用", nil},
+	{"preferences", "Preferences", "偏好", slidersIcon},
+	{"reading", "Reading", "阅读", typeIcon},
+	{"shortcuts", "Shortcuts", "快捷键", keyboardIcon},
+	{"", "Models", "模型", nil},
+	{"providers", "Providers", "服务商", plugIcon},
+	{"models", "Default models", "默认模型", modelIcon},
+	{"usage", "Usage", "用量", usageIcon},
+	{"", "Workspace", "工作区", nil},
+	{"assistants", "Assistants", "助手", assistantIcon},
+	{"projects", "Projects", "项目", folderIcon},
+	{"memory", "Memory", "记忆", memoryIcon},
+	{"knowledge", "Knowledge", "知识库", promptIcon},
+	{"skills", "Skills", "技能", skillIcon},
+	{"tools", "Tools", "工具", toolsIcon},
+	{"data", "Data", "数据", databaseIcon},
 }
 
 func (a *app) settingsView() {
@@ -47,11 +63,15 @@ func (a *app) settingsView() {
 				navButton(a.words("Back to chats", "返回对话"), backIcon, "").Style(s.Width(s.Auto), s.Grow(1)).
 					OnClick(func() { a.settings.Set(false) })
 			})
-			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12), s.Gap(4)).Children(func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(0, 12, 16), s.Gap(2)).Children(func() {
 				for _, page := range settingsPages {
+					if page.key == "" {
+						ui.Text(a.words(page.en, page.zh)).Style(s.Padding(14, 10, 5), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(muted))
+						continue
+					}
 					active := func() bool { return a.configPage.Get() == page.key }
-					ui.Button(a.words(page.en, page.zh)).AccessSelected(active).
-						Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.When(active, s.Background(selected))).
+					navButton(a.words(page.en, page.zh), page.icon, "").AccessSelected(active).
+						Style(s.When(active, s.Background(selected), s.FontWeight(s.Medium), s.Hover(s.Background(selected)))).
 						OnClick(func() { a.configPage.Set(page.key); a.notice.Set("") })
 				}
 			})
@@ -72,7 +92,7 @@ func (a *app) settingsView() {
 								}
 							}
 							return ""
-						}).Style(s.FontSize(22), s.FontWeight(s.Semibold))
+						}).Role(ui.RoleHeading).Level(1).Style(s.FontSize(24), s.LetterSpacing(-0.6), s.FontWeight(s.Semibold), s.Margin(0, 0, 8))
 						ui.Show(func() bool { return a.notice.Get() != "" }, func() {
 							ui.Text(a.notice).Style(s.TextColor(danger))
 						})
@@ -152,7 +172,7 @@ func (a *app) memoryPage() {
 
 func (a *app) providersPage() {
 	editor := ui.NewSignal[*workspace.Provider](nil)
-	ui.Button(a.words("Add provider", "添加服务商")).Style(s.AlignSelf(s.Start)).
+	ui.PrimaryButton(a.words("Add provider", "添加服务商")).Style(filledButton, s.AlignSelf(s.Start)).
 		OnClick(func() { editor.Set(&workspace.Provider{API: workspace.ChatCompletions}) })
 	ui.For(a.providers, func(p workspace.Provider) string { return p.ID }, func(p workspace.Provider) {
 		settingsRow(p.Name, func() {
@@ -557,17 +577,16 @@ func watchEdits[T comparable](signal *ui.Signal[T], edited func(T)) {
 }
 
 func (a *app) preferencesPage() {
-	a.desktopPreferences()
 	settingsRow(a.words("Theme", "主题"), func() {
-		items := []string{a.words("System", "系统"), a.words("Light", "浅色"), a.words("Dark", "深色")}
 		values := []string{"system", "light", "dark"}
-		signal := ui.NewSignal(items[max(0, slices.Index(values, a.theme.Peek()))])
-		ui.Select(signal, items).Label(a.words("Theme", "主题"))
-		watchEdits(signal, func(value string) {
-			if i := slices.Index(items, value); i >= 0 {
-				a.setTheme(values[i])
-			}
-		})
+		choice := ui.NewSignal(max(0, slices.Index(values, a.theme.Peek())))
+		group := ui.Segmented(choice, a.words("System", "系统"), a.words("Light", "浅色"), a.words("Dark", "深色"))
+		group.Label(a.words("Theme", "主题")).Style(s.BorderColor(line), s.Radius(8))
+		for i := range values {
+			group.Choice(i).Style(feedback, s.Padding(5, 10), s.FontSize(13), s.Radius(6), s.TextColor(muted),
+				s.Checked(s.TextColor(ink), s.FontWeight(s.Medium)))
+		}
+		watchEdits(choice, func(i int) { a.setTheme(values[i]) })
 	})
 	settingsRow(a.words("Language", "语言"), func() {
 		values := []string{"English", "简体中文"}
@@ -578,10 +597,11 @@ func (a *app) preferencesPage() {
 			if i := slices.Index(values, value); i >= 0 {
 				a.savePreference("language", choices[i])
 				a.language.Set(choices[i])
-				a.applyAppearance()
+				a.applyLanguage()
 			}
 		})
 	})
+	a.desktopPreferences()
 	settingsRow(a.words("Send with Enter", "按 Enter 发送"), func() {
 		ui.Switch(a.sendWithEnter, "").Label(a.words("Send with Enter", "按 Enter 发送"))
 		watchEdits(a.sendWithEnter, func(current bool) {
