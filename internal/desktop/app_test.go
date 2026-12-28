@@ -102,6 +102,51 @@ func TestComposerSharesDraftAcrossWindows(t *testing.T) {
 	}
 }
 
+func TestComposerKeepsDraftThroughSetupAndFirstMessage(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		t.Run(language, func(t *testing.T) {
+			a, err := loadNativeTestApp(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.language.Set(language)
+			a.quitting = true
+			current := a.active.Peek()
+			tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 620, 480)
+			defer tt.Close()
+			tt.SetReduceMotion(true)
+			message := a.words("Message", "消息")
+			initial, ok := tt.Find(message)
+			if !ok || initial.Y < 120 || initial.Y > 280 {
+				t.Fatalf("empty chat composer is outside the center of the window: %+v", initial)
+			}
+			if err := tt.Click(message); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("A draft")
+			if err := tt.Click(a.words("Send message", "发送消息")); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tt.Find(a.words("Base URL", "基础 URL")); !ok || current.busy.Peek() {
+				t.Fatal("sending without a provider should open setup")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if err := tt.Click(message); err != nil {
+				t.Fatal(err)
+			}
+			current.rows.Set([]*messageRow{newRow(workspace.Message{ID: 1, Position: 1, Role: workspace.User, Text: "First message"})})
+			tt.Frame()
+			docked, ok := tt.Find(message)
+			if !ok || docked.Y < 330 || !tt.Focused(message) || current.draft.Peek() != "A draft" {
+				t.Fatalf("composer did not dock with focus and draft intact: %+v", docked)
+			}
+			if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+				t.Fatal(tt.Untracked(), tt.StaticEffects())
+			}
+		})
+	}
+}
+
 func TestNarrowComposerKeepsActionsVisible(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {
 		a, err := loadNativeTestApp(t)

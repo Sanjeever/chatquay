@@ -196,13 +196,24 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 		if !compact {
 			bar = windowBar(func() bool { return !railVisible() }, true, 16)
 		}
-		ui.Row().DragWindow().Style(bar, s.BorderWidth(0, 0, 1, 0), s.BorderColor(line)).Children(func() {
+		untitled := func() bool {
+			current := a.active.Get()
+			return !compact && current != nil && current.chat.Get().Title == "" && len(current.rows.Get()) == 0
+		}
+		ui.Row().DragWindow().Style(bar, s.BorderWidth(0, 0, 1, 0), s.BorderColor(line),
+			s.When(untitled, s.BorderWidth(0))).Children(func() {
 			if !compact {
 				ui.Show(func() bool { return !railVisible() }, func() {
 					iconButton(a.words("Chats", "对话"), sidebarIcon).OnClick(openRail)
 				})
 			}
 			ui.Text(func() string {
+				if untitled() {
+					if !railVisible() {
+						return "ChatQuay"
+					}
+					return ""
+				}
 				if current := a.active.Get(); current != nil {
 					return a.chatTitle(current.chat.Get().Title)
 				}
@@ -255,6 +266,11 @@ func (a *app) chatView(compact bool, railVisible func() bool, openRail, search f
 							}
 						})
 						a.composer(current, compact)
+						if !compact {
+							ui.Show(func() bool { return len(current.rows.Get()) == 0 }, func() {
+								ui.Box().Style(s.Grow(1.25), s.MinHeight(0))
+							})
+						}
 					}
 				})
 			})
@@ -296,7 +312,15 @@ func (a *app) composer(current *conversation, compact bool) {
 			a.persistDraft(current, false)
 		}
 	})
-	gutter, bottom := float32(32), float32(24)
+	var addProvider func()
+	if !compact {
+		editor := ui.NewSignal(false)
+		addProvider = func() { editor.Set(true) }
+		ui.Dialog(editor, func(panel ui.Element) {
+			a.providerForm(panel, workspace.Provider{API: workspace.ChatCompletions}, func() { editor.Set(false) })
+		})
+	}
+	gutter, bottom := float32(32), float32(28)
 	if compact {
 		gutter, bottom = 16, 12
 	}
@@ -344,19 +368,31 @@ func (a *app) composer(current *conversation, compact bool) {
 		})
 		a.agentBar(current)
 		ui.Column().OnFileDrop(func(paths []string) { a.dropAttachments(current, paths) }).
-			Style(contentWidth, s.Gap(4), s.Padding(4, 8), s.Background(canvas),
-				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(10)).Children(func() {
+			Style(contentWidth, feedback, s.Gap(6), s.Padding(8, 10, 10), s.Background(canvas),
+				s.BorderWidth(1), s.BorderColor(controlLine), s.Radius(16),
+				s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colors("#0000000A", "#00000040")}),
+				s.FocusWithin(s.BorderColor(colors("#A3A3A3", "#666666")),
+					s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: colors("#0000000D", "#00000060")},
+						s.BoxShadow{Y: 1, Blur: 3, Color: colors("#0000000A", "#00000040")}))).Children(func() {
 			a.draftAttachments(current)
+			submit := func() {
+				if !current.busy.Peek() && addProvider != nil && len(a.providers.Peek()) == 0 &&
+					(strings.TrimSpace(current.draft.Peek()) != "" || len(current.attachments.Peek()) > 0) {
+					addProvider()
+					return
+				}
+				a.send(current)
+			}
 			send := func() {
 				if current.busy.Peek() {
 					a.enqueue(current)
 				} else {
-					a.send(current)
+					submit()
 				}
 			}
 			input := ui.TextArea(current.draft).Lines(1, 8).Placeholder(a.words("Message ChatQuay", "给 ChatQuay 发消息")).
 				OnSubmit(send).ReadOnly(current.preparing)
-			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(38), s.MaxHeight(inputHeight), s.Padding(8, 8, 4),
+			input.Label(a.words("Message", "消息")).Style(s.Width(s.Fill), s.MinHeight(42), s.MaxHeight(inputHeight), s.Padding(8, 8, 4),
 				s.FontSize(a.chatSize), s.BorderWidth(0), s.Background(s.Transparent), s.Radius(8))
 			input.OnPaste(func(text string) bool {
 				if input.Composing() || current.preparing.Peek() {
@@ -396,7 +432,7 @@ func (a *app) composer(current *conversation, compact bool) {
 				a.promptLibrary(current, input)
 				a.voiceInput(current, input)
 				ui.Box().Style(s.Grow(1))
-				a.composerModel(current)
+				a.composerModel(current, addProvider)
 				ui.Show(current.busy, func() {
 					iconButton(a.words("Queue message", "加入队列"), sendIcon).Disabled(func() bool {
 						return current.preparing.Get() || current.queueWrite.Get() || (strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
@@ -409,20 +445,20 @@ func (a *app) composer(current *conversation, compact bool) {
 					return a.words("Send message", "发送消息")
 				}
 				ui.ButtonBase().Label(label).Tooltip(label).
-					Style(filledButton, s.Width(34), s.Height(34), s.NoShrink(true),
-						s.Disabled(s.Background(surface), s.TextColor(muted))).
+					Style(filledButton, s.Width(34), s.Height(34), s.Radius(17), s.NoShrink(true),
+						s.Pressed(s.Scale(0.92)), s.Disabled(s.Background(selected), s.TextColor(muted), s.Opacity(1))).
 					Disabled(func() bool {
 						if current.busy.Get() {
 							return current.preparing.Get()
 						}
 						return current.summarizing.Get() || current.savingModel.Get() > 0 || (strings.TrimSpace(current.draft.Get()) == "" && len(current.attachments.Get()) == 0)
-					}).OnClick(func() { a.send(current) }).Children(func() {
+					}).OnClick(submit).Children(func() {
 					ui.Icon(func() *ui.SVG {
 						if current.busy.Get() {
 							return stopIcon
 						}
 						return sendIcon
-					}).Style(s.Width(18), s.Height(18))
+					}).Style(s.Width(20), s.Height(20))
 				})
 			})
 		})

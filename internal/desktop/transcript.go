@@ -19,20 +19,17 @@ func (a *app) transcript(current *conversation, compact bool, showDetails func(*
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center)).Children(func() {
 		empty := func() bool { return len(current.rows.Get()) == 0 }
 		ui.Show(empty, func() {
-			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center),
-				s.Gap(12)).Children(func() {
-				brandMark(36, filled, onFilled)
-				if !compact {
-					ui.Show(func() bool { return len(a.providers.Get()) == 0 }, func() {
-						editor := ui.NewSignal[*workspace.Provider](nil)
-						ui.Button(a.words("Add your first provider", "添加首个服务商")).OnClick(func() {
-							editor.Set(&workspace.Provider{API: workspace.ChatCompletions})
-						})
-						ui.DialogFor(editor, func(p *workspace.Provider, panel ui.Element) {
-							a.providerForm(panel, *p, func() { editor.Set(nil) })
-						})
-					})
+			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Overflow(s.Clip),
+				s.Align(s.Center), s.Justify(s.End)).Children(func() {
+				if compact {
+					ui.Box().Style(s.Grow(1))
+					brandMark(32, filled, onFilled)
+					ui.Box().Style(s.Grow(1))
+					return
 				}
+				ui.Text(a.words("What can I help with?", "有什么可以帮你的？")).Role(ui.RoleHeading).Level(1).
+					Style(s.FontSize(30), s.FontWeight(s.Semibold), s.LetterSpacing(-0.9), s.Margin(0, 0, 18),
+						feedback, s.Enter(s.Opacity(0), s.Y(4)))
 			})
 		})
 		list = ui.List(current.rows, func(row *messageRow) int64 { return row.id }, func(row *messageRow, r ui.ListRow) {
@@ -176,7 +173,7 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
 					a.messageActions(c, current, row, true)
 					ui.Column().Style(s.MaxWidth(s.Percent(80)), s.Background(surface),
-						s.Radius(8), s.Padding(12, 16), s.Gap(8)).Children(func() {
+						s.Radius(16, 16, 5, 16), s.Padding(10, 16), s.Gap(8)).Children(func() {
 						ui.Show(func() bool { return row.message.Get().Text != "" }, func() {
 							ui.Column().Selectable().Children(func() {
 								ui.Text(func() string { return row.message.Get().Text }).Style(s.FontSize(a.chatSize), s.LineHeight(1.6))
@@ -190,13 +187,13 @@ func (a *app) messageView(current *conversation, row *messageRow, compact bool, 
 				})
 			} else {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 6)).Children(func() {
-					brandMark(28, surface, ink)
+					brandMark(24, filled, onFilled)
 					ui.Text(func() string {
 						if model := row.message.Get().Model; model != "" {
 							return model
 						}
 						return "ChatQuay"
-					}).Style(s.FontWeight(s.Semibold), s.MaxWidth(s.Percent(72)), s.NoWrap(true)).TooltipTruncated()
+					}).Style(s.FontWeight(s.Medium), s.MaxWidth(s.Percent(72)), s.SingleLine(true)).TooltipTruncated()
 					iconButton(a.words("Reply details", "回复详情"), infoIcon).
 						Style(s.Width(30), s.Height(30), s.MinHeight(30)).OnClick(func() { showDetails(row) })
 				})
@@ -263,7 +260,7 @@ func (a *app) messageActions(c *ui.Context, current *conversation, row *messageR
 		}
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(2), s.Justify(s.Start), s.Align(s.Center),
-		s.When(user, s.Width(s.Auto), s.NoShrink(true), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))).Children(func() {
+		s.When(user, feedback, s.Width(s.Auto), s.NoShrink(true), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))).Children(func() {
 		if !user {
 			ui.Show(func() bool { return a.reading.Get().Timestamps && row.message.Get().Created != 0 }, func() {
 				ui.Text(func() string { return time.UnixMilli(row.message.Get().Created).Format("15:04") }).Style(s.FontSize(12), s.TextColor(muted), s.Padding(0, 6))

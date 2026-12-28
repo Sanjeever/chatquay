@@ -72,11 +72,15 @@ func (a *app) toggleFavorite(model workspace.Model) {
 	})
 }
 
-func (a *app) composerModel(current *conversation) {
+func (a *app) composerModel(current *conversation, addProvider func()) {
 	open := ui.NewSignal(false)
 	manual := ui.NewSignal(false)
+	setup := func() bool { return addProvider != nil && len(a.providers.Get()) == 0 }
 	value := func() workspace.Model { return current.chat.Get().Model }
 	label := func() string {
+		if setup() {
+			return a.words("Add your first provider", "添加首个服务商")
+		}
 		if model := value(); model.ID != "" {
 			return model.ID
 		}
@@ -91,13 +95,25 @@ func (a *app) composerModel(current *conversation) {
 	}
 	disabled := func() bool { return current.preparing.Get() || current.savingModel.Get() > 0 }
 	trigger := ui.ButtonBase().Label(label).Tooltip(label).
-		Style(quiet, s.MaxWidth(200), s.MinWidth(64), s.Padding(0, 8), s.Gap(6), s.Shrink(1), s.Overflow(s.Clip),
+		Style(quiet, s.MaxWidth(220), s.MinWidth(64), s.Padding(0, 10), s.Gap(6), s.Shrink(1), s.Overflow(s.Clip),
+			s.FontSize(13), s.FontWeight(s.Medium), s.When(setup, s.Background(surface), s.BorderColor(line), s.BorderWidth(1)),
 			s.When(open, s.Background(hover))).
-		Disabled(disabled).OnClick(func() { open.Set(!open.Peek()) }).
+		Disabled(disabled).OnClick(func() {
+		if ui.Untrack(setup) {
+			addProvider()
+			return
+		}
+		open.Set(!open.Peek())
+	}).
 		Children(func() {
-			ui.Icon(modelIcon).Style(s.Width(16), s.Height(16), s.TextColor(muted), s.NoShrink(true))
+			ui.Icon(func() *ui.SVG {
+				if setup() {
+					return addIcon
+				}
+				return modelIcon
+			}).Style(s.Width(16), s.Height(16), s.NoShrink(true))
 			ui.Text(label).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
-			ui.Icon(chevronIcon).Style(s.Width(13), s.Height(13), s.TextColor(muted), s.NoShrink(true))
+			ui.Icon(chevronIcon).Hidden(setup).Style(s.Width(14), s.Height(14), s.TextColor(muted), s.NoShrink(true))
 		})
 	a.bindShortcut(keyModel, func() {
 		if !ui.Untrack(disabled) {
