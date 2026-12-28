@@ -34,7 +34,7 @@ func (a *app) conversationDetails(current *conversation, reply *ui.Signal[*messa
 		return a.words("Conversation details", "对话详情")
 	}
 	ui.Column().Label(title).Style(s.Width(270), s.Height(s.Fill), s.NoShrink(true), s.Background(sidebar),
-		s.BorderWidth(0, 0, 0, 1), s.BorderColor(line),
+		s.BorderWidth(0, 0, 0, 1), s.BorderColor(line), feedback, s.Enter(s.X(12), s.Opacity(0)),
 		s.When(overlay, s.Position(s.Absolute), s.Top(0), s.Right(0), s.ZIndex(2))).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(8, 12, 8, 16), s.Gap(4)).Children(func() {
 			ui.Text(title).Role(ui.RoleHeading).Level(2).Style(s.Grow(1), s.FontWeight(s.Semibold))

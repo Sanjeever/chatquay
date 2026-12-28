@@ -13,29 +13,34 @@ func colors(light, dark string) s.Color {
 }
 
 var (
-	canvas       = colors("#FFFFFF", "#101010")
-	sidebar      = colors("#FAFAFA", "#171717")
-	surface      = colors("#F5F5F5", "#212121")
-	hover        = colors("#F0F0F0", "#292929")
-	selected     = colors("#E9E9E9", "#333333")
-	line         = colors("#E7E7E7", "#303030")
-	controlLine  = colors("#CECECE", "#494949")
+	canvas       = colors("#FFFFFF", "#0A0A0A")
+	sidebar      = colors("#FAFAFA", "#111111")
+	surface      = colors("#F5F5F5", "#1A1A1A")
+	hover        = colors("#F0F0F0", "#222222")
+	selected     = colors("#EAEAEA", "#2B2B2B")
+	line         = colors("#EAEAEA", "#292929")
+	controlLine  = colors("#D4D4D4", "#404040")
 	ink          = colors("#171717", "#EDEDED")
-	muted        = colors("#606060", "#ABABAB")
+	muted        = colors("#666666", "#A1A1A1")
 	focus        = colors("#005FCC", "#83B7FF")
-	danger       = colors("#A53535", "#F89796")
+	danger       = colors("#C01C28", "#FF8088")
 	filled       = ink
 	onFilled     = canvas
-	scrim        = colors("#222B3752", "#090C1299")
-	contentWidth = s.Of(s.Width(s.Fill), s.MaxWidth(688))
-	action       = s.Of(s.MinHeight(34), s.Radius(6))
-	quiet        = s.Of(action, s.Background(s.Transparent), s.BorderWidth(0),
+	scrim        = colors("#00000045", "#00000099")
+	contentWidth = s.Of(s.Width(s.Fill), s.MaxWidth(720))
+	feedback     = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 110 * time.Millisecond, Ease: ui.EaseOut},
+		Colors: true, Opacity: true, Pose: true, Shadow: true})
+	action = s.Of(s.MinHeight(34), s.Radius(7), feedback)
+	quiet  = s.Of(action, s.Background(s.Transparent), s.BorderWidth(0),
 		s.Hover(s.Background(hover)), s.Pressed(s.Background(selected)))
 	popupPanel = s.Of(s.Background(canvas), s.BorderColor(line), s.BorderWidth(1),
-		s.Radius(8), s.Padding(6), s.Gap(4), s.Shadow(s.BoxShadow{}))
+		s.Radius(12), s.Padding(6), s.Gap(3),
+		s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: colors("#00000014", "#00000070")},
+			s.BoxShadow{Y: 1, Blur: 4, Color: colors("#0000000A", "#00000040")}))
 	filledButton = s.Of(action, s.Background(filled), s.TextColor(onFilled),
-		s.Hover(s.Background(colors("#343434", "#D2D2D2"))), s.Pressed(s.Background(muted)))
-	overlayMotion = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Opacity: true, Pose: true}
+		s.Hover(s.Background(colors("#333333", "#D4D4D4"))), s.Pressed(s.Background(colors("#444444", "#BFBFBF"))))
+	overlayMotion = &ui.Transition{Animation: ui.Animation{Duration: 145 * time.Millisecond, Ease: ui.EaseOut},
+		Opacity: true, Pose: true, Flip: true, ExitDuration: 90 * time.Millisecond}
 )
 
 func popupMotion() s.Attr {
@@ -44,7 +49,7 @@ func popupMotion() s.Attr {
 		if c.Preferences().ReduceMotion {
 			return s.Of()
 		}
-		return s.Of(ui.Animate(overlayMotion), s.Enter(s.Opacity(0), s.Y(-3)))
+		return s.Of(ui.Animate(overlayMotion), s.Enter(s.Opacity(0), s.Y(-5)), s.Exit(s.Opacity(0)))
 	})
 }
 
@@ -52,13 +57,13 @@ func setupThemes(c *ui.Context) {
 	light := ui.LightTheme().WithAccent(s.Hex("#171717"))
 	dark := ui.DarkTheme().WithAccent(s.Hex("#EDEDED"))
 	light.Focus, dark.Focus = s.Hex("#005FCC"), s.Hex("#83B7FF")
-	light.AccentText, dark.AccentText = s.Hex("#FFFFFF"), s.Hex("#101010")
+	light.AccentText, dark.AccentText = s.Hex("#FFFFFF"), s.Hex("#0A0A0A")
 	for _, t := range []*ui.Theme{light, dark} {
 		t.Background, t.Surface, t.SurfaceHover, t.SurfacePressed = canvas, surface, hover, selected
 		t.Text, t.TextMuted, t.Border, t.Danger = ink, muted, controlLine, danger
 		t.Selection = selected
 		t.Font, t.FontSize, t.Radius = "Geist", 14, 6
-		t.TooltipDelay = 800 * time.Millisecond
+		t.TooltipDelay = 450 * time.Millisecond
 	}
 	c.SetThemes(light, dark)
 }

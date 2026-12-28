@@ -103,21 +103,27 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 	}
 	ui.Column().Style(s.Width(sidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Background(sidebar),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
-		ui.Row().DragWindow().Style(windowBar(func() bool { return true }, false, 14)).Children(func() {
-			brandMark(28, filled, onFilled)
-			ui.Text("ChatQuay").Style(s.Grow(1), s.MinWidth(0), s.FontSize(15), s.FontWeight(s.Semibold), s.NoWrap(true))
+		ui.Row().DragWindow().Style(windowBar(func() bool { return true }, false, 16)).Children(func() {
+			brandMark(26, filled, onFilled)
+			ui.Text("ChatQuay").Style(s.Grow(1), s.MinWidth(0), s.FontSize(16), s.LetterSpacing(-0.4), s.FontWeight(s.Semibold), s.SingleLine(true))
 			iconButton(a.words("Hide sidebar", "收起侧栏"), sidebarIcon).OnClick(collapse)
 		})
-		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12, 16), s.Gap(2)).Children(func() {
-			navButton(a.words("New chat", "新对话"), editIcon, "").OnClick(run(func() { a.newChat("", workspace.Assistant{}) }))
+		ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12, 12), s.Gap(2)).Children(func() {
 			ui.Dynamic(func() {
-				key := a.shortcuts.Get()[keySearch]
-				button := navButton(a.words("Search", "搜索"), searchIcon, key.String()).OnClick(run(search))
-				if !key.IsZero() {
-					button.KeyShortcuts(key.Mods, key.Key)
+				keys := a.shortcuts.Get()
+				command := func(index int, image *ui.SVG, activate func()) ui.Element {
+					cmd, key := commands[index], keys[index]
+					button := navButton(a.words(cmd.en, cmd.zh), image, key.String()).OnClick(run(activate))
+					if !key.IsZero() {
+						button.KeyShortcuts(key.Mods, key.Key)
+					}
+					return button
 				}
+				command(keyNewChat, addIcon, func() { a.newChat("", workspace.Assistant{}) }).
+					Style(filledButton, s.Height(36), s.Margin(0, 0, 6), s.Pressed(s.Scale(0.985)))
+				command(keySearch, searchIcon, search)
+				command(keyImages, imageIcon, func() { a.images.open.Set(true) })
 			})
-			navButton(a.words("Images", "图片"), imageIcon, "").OnClick(run(func() { a.images.open.Set(true) }))
 		})
 		a.sidebarList(run)
 		navButton(a.words("Manage chats", "管理对话"), folderIcon, "").Style(s.Margin(0, 12, 6), s.Width(s.Auto), s.AlignSelf(s.Stretch)).
@@ -133,12 +139,11 @@ func (a *app) navigationView(search, collapse, afterSelect func()) {
 
 func navButton(label string, image *ui.SVG, shortcut string) ui.Element {
 	return ui.ButtonBase().Label(label).TooltipTruncated().Style(quiet, s.Width(s.Fill), s.Justify(s.Start),
-		s.Padding(0, 8), s.Gap(8), s.TextColor(muted)).Children(func() {
-		ui.Icon(image).Style(s.Width(16), s.Height(16), s.NoShrink(true))
-		ui.Text(label).Style(s.Grow(1), s.SingleLine(true), s.TextColor(ink))
+		s.Padding(0, 10), s.Gap(10), s.TextColor(ink)).Children(func() {
+		ui.Icon(image).Style(s.Width(17), s.Height(17), s.NoShrink(true))
+		ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		if shortcut != "" {
-			ui.Text(shortcut).Style(s.NoShrink(true), s.TextColor(muted), s.FontSize(11), s.Padding(1, 4),
-				s.BorderWidth(1), s.BorderColor(line), s.Radius(4))
+			ui.Text(shortcut).Style(s.NoShrink(true), s.Opacity(0.72), s.FontSize(11), s.Font("Geist Mono"))
 		}
 	})
 }
@@ -166,10 +171,6 @@ func (a *app) appearanceMenu() {
 				OnClick(func() { a.setTheme(choice.key) })
 		}
 	}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideTop, Align: s.End}, Panel: popupPanel})
-}
-
-func (a *app) navLabel(en, zh string) {
-	ui.Text(a.words(en, zh)).Style(s.TextColor(muted), s.FontSize(12), s.Padding(12, 8, 3))
 }
 
 func (a *app) chatTitle(title string) string {

@@ -85,17 +85,15 @@ func (a *app) sidebarList(run func(func()) func()) {
 				menu.Item(a.words("Project settings", "项目设置")).OnClick(run(func() { a.openSettings("projects") }))
 			}).Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.SingleLine(true))
 		case item.Chat != "":
-			icon := chatIcon
-			if item.Pinned {
-				icon = pinIcon
-			}
 			active := func() bool { return a.active.Get() != nil && a.active.Get().id == item.Chat }
 			ui.ButtonBase().Label(item.Label).AccessSelected(active).
-				Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.Padding(0, 8), s.Gap(8), s.TextColor(muted),
-					s.When(active, s.Background(selected), s.TextColor(focus), s.Hover(s.Background(selected)))).
+				Style(quiet, s.Width(s.Fill), s.Justify(s.Start), s.Padding(0, 10), s.Gap(8), s.TextColor(ink),
+					s.When(active, s.Background(selected), s.FontWeight(s.Medium), s.Hover(s.Background(selected)))).
 				OnClick(run(func() { a.selectChat(workspace.Chat{ID: item.Chat}, workspace.Anchor{}) })).Children(func() {
-				ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
-				ui.Text(item.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.TextColor(ink)).TooltipTruncated()
+				if item.Pinned {
+					ui.Icon(pinIcon).Style(s.Width(15), s.Height(15), s.NoShrink(true), s.TextColor(muted))
+				}
+				ui.Text(item.Label).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 				ui.Show(func() bool { return a.running.Has(item.Chat) }, func() {
 					current := a.sessions[item.Chat]
 					ui.Text(func() string {
@@ -110,7 +108,7 @@ func (a *app) sidebarList(run func(func()) func()) {
 				})
 			})
 		default:
-			ui.Text(item.Label).Style(s.TextColor(muted), s.FontSize(12), s.Padding(12, 8, 3), s.SingleLine(true)).TooltipTruncated()
+			ui.Text(item.Label).Style(s.TextColor(muted), s.FontSize(12), s.FontWeight(s.Medium), s.Padding(12, 10, 4), s.SingleLine(true)).TooltipTruncated()
 		}
 	}).RowHeight(36)
 	list.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
