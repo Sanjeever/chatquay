@@ -20,6 +20,8 @@ Discovery adds IDs to the saved list. Star models in the picker or choose **Ente
 
 ## Conversations and writing
 
+Press **Ctrl+K** on Windows or **Cmd+K** on macOS to search. Type a settings page name such as **Reading**, choose a result with the arrow keys and press Enter. The selection stays in place as matching conversations load.
+
 **Manage chats** filters by title and folder. Select chats to archive or move them together. A blank folder removes the grouping. Check **Archived** to restore chats. Search includes archived conversations. Pinned chats appear above folders.
 
 **New topic** keeps the draft, settings and project while starting a fresh message history and summary. Use **Topics and branches** to return. The message menu offers quoting, editing and resending, retrying with another model, reply versions and branching. Delete a message, earlier messages or the selected message and everything after it. Other branches keep shared messages. Summaries covering deleted messages are cleared.

@@ -3,12 +3,43 @@ package desktop
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Sanjeever/chatquay/internal/generation"
 	"github.com/Sanjeever/chatquay/internal/storage"
 	"github.com/Sanjeever/chatquay/internal/workspace"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestSearchKeepsSelectedSettingsPageWhenHistoryArrives(t *testing.T) {
+	a, err := loadNativeTestApp(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.CreateChat(t.Context(), workspace.Chat{Title: "Reading notes"}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() { a.mainContext = ui.Current(); a.view(false) }, 960, 690)
+	defer tt.Close()
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("reading")
+	if !tt.HasExactText("Reading") {
+		t.Fatal("settings pages should be searchable immediately")
+	}
+	tt.Advance(200 * time.Millisecond)
+	a.workers.Wait()
+	tt.Frame()
+	if !tt.HasExactText("Reading notes") {
+		t.Fatal("expected a matching chat alongside the settings page")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !a.settings.Peek() || a.configPage.Peek() != "reading" || !tt.HasExactText("Message font size") {
+		t.Fatal("history displaced the selected settings page")
+	}
+	if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+		t.Fatal(tt.Untracked(), tt.StaticEffects())
+	}
+}
 
 func TestReadingDuringGeneration(t *testing.T) {
 	a, err := loadNativeTestApp(t)

@@ -34,6 +34,7 @@ var (
 	stopIcon      = lineIcon(`<rect x="7" y="7" width="10" height="10" rx="1.5" fill="#000" stroke="none"/>`)
 	modelIcon     = lineIcon(`<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/>`)
 	checkIcon     = lineIcon(`<path d="m5 12 4 4 10-10"/>`)
+	enterIcon     = lineIcon(`<path d="M20 5v8a2 2 0 0 1-2 2H4m5-5-5 5 5 5"/>`)
 	addIcon       = lineIcon(`<path d="M12 5v14M5 12h14"/>`)
 	closeIcon     = lineIcon(`<path d="m6 6 12 12m0-12L6 18"/>`)
 	inspectorIcon = lineIcon(`<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M15 5v14"/>`)

@@ -27,20 +27,33 @@ func (a *app) searchDialog(compact bool) func() {
 		backdrop.Style(s.Background(scrim), s.Justify(s.Start), s.Dynamic(func() s.Attr {
 			return s.Padding(min(110, c.Size().Get().Height*0.14), 12, 12)
 		}))
-		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(510), s.MaxWidth(s.Fill), s.Padding(0), s.Gap(0))
+		panel.Label(label).Style(popupPanel, popupMotion(), s.Width(560), s.MaxWidth(s.Fill), s.Padding(0), s.Gap(0))
 		query := ui.NewSignal("")
 		selected := ui.NewSignal("")
 		searching := ui.NewSignal(false)
 		searchFailed := ui.NewSignal(false)
 		results := ui.NewSignalFunc[[]paletteItem](nil, nil)
 		var list *ui.ListElement[paletteItem, string]
+		settings := func(key string) func() {
+			return func() {
+				if compact {
+					a.companion.Hide()
+					a.openMain()
+				}
+				a.configPage.Set(key)
+				a.notice.Set("")
+				a.settings.Set(true)
+			}
+		}
 		commands := []paletteItem{
-			{id: "new", title: a.words("New chat", "新对话"), icon: editIcon, run: func() { a.newChat("", workspace.Assistant{}) }},
-			{id: "settings", title: a.words("Settings", "设置"), icon: settingsIcon, run: func() { a.openSettings("preferences") }},
-			{id: "project", title: a.words("Manage projects", "管理项目"), icon: settingsIcon, run: func() { a.openSettings("projects") }},
+			{id: "new", title: a.words("New chat", "新对话"), icon: addIcon, run: func() { a.newChat("", workspace.Assistant{}) }},
+			{id: "settings", title: a.words("Settings", "设置"), icon: settingsIcon, run: settings("preferences")},
 		}
 		if !compact {
-			commands = append(commands, paletteItem{id: "quick", title: a.words("Quick Chat", "快捷聊天"), icon: quickIcon, run: a.toggleCompanion})
+			commands = append(commands,
+				paletteItem{id: "quick", title: a.words("Quick Chat", "快捷聊天"), icon: quickIcon, run: a.toggleCompanion},
+				paletteItem{id: "images", title: a.words("Images", "图片"), icon: imageIcon, run: func() { a.images.open.Set(true) }},
+				paletteItem{id: "manage", title: a.words("Manage chats", "管理对话"), icon: folderIcon, run: func() { a.manageChats.Set(true) }})
 		}
 		for _, assistant := range a.assistants.Peek() {
 			commands = append(commands, paletteItem{id: "assistant/" + assistant.ID,
@@ -49,6 +62,13 @@ func (a *app) searchDialog(compact bool) func() {
 		}
 		for i := range commands {
 			commands[i].group = a.words("Commands", "命令")
+		}
+		defaultCommands := commands
+		for _, page := range settingsPages {
+			if page.key != "" {
+				commands = append(commands, paletteItem{id: "settings/" + page.key, group: a.words("Settings", "设置"),
+					title: a.words(page.en, page.zh), icon: page.icon, run: settings(page.key)})
+			}
 		}
 		pick := func() {
 			key := selected.Peek()
@@ -60,13 +80,19 @@ func (a *app) searchDialog(compact bool) func() {
 				}
 			}
 		}
-		show := func(items []paletteItem) {
+		show := func(items []paletteItem, keep string) {
 			group := ""
 			for i := range items {
 				items[i].firstInGroup = group != items[i].group
 				group = items[i].group
 			}
 			results.Set(items)
+			if keep != "" {
+				if i := slices.IndexFunc(items, func(item paletteItem) bool { return item.id == keep }); i >= 0 {
+					list.Reveal(i, 0, paletteRowHeight(items[i]))
+					return
+				}
+			}
 			if len(items) > 0 {
 				selected.Set(items[0].id)
 				if list != nil {
@@ -95,7 +121,6 @@ func (a *app) searchDialog(compact bool) func() {
 			recents = append(recents, paletteItem{id: chat.ID, group: a.words("Conversations", "对话"), title: a.chatTitle(chat.Title),
 				icon: image, run: selectChat(chat.ID, workspace.Anchor{})})
 		}
-		show(append(slices.Clone(recents), commands...))
 		var debounce func()
 		var cancel context.CancelFunc
 		ui.OnCleanup(func() {
@@ -117,17 +142,18 @@ func (a *app) searchDialog(compact bool) func() {
 			searchFailed.Set(false)
 			if term == "" {
 				searching.Set(false)
-				show(append(slices.Clone(recents), commands...))
+				show(append(slices.Clone(recents), defaultCommands...), "")
 				return
 			}
 			var matchingCommands []paletteItem
+			lower := strings.ToLower(term)
 			for _, item := range commands {
-				if strings.Contains(strings.ToLower(item.title), strings.ToLower(term)) {
+				if strings.Contains(strings.ToLower(item.title), lower) {
 					matchingCommands = append(matchingCommands, item)
 				}
 			}
 			searching.Set(true)
-			show(slices.Clone(matchingCommands))
+			show(slices.Clone(matchingCommands), "")
 			debounce = c.After(130*time.Millisecond, func() {
 				ct, stop := context.WithCancel(a.ctx)
 				cancel = stop
@@ -153,7 +179,7 @@ func (a *app) searchDialog(compact bool) func() {
 								title: a.chatTitle(hit.Title), detail: hit.Excerpt, icon: chatIcon,
 								run: selectChat(hit.ChatID, workspace.Anchor{MessageID: hit.MessageID, Position: hit.Position})})
 						}
-						show(append(items, matchingCommands...))
+						show(append(items, matchingCommands...), selected.Peek())
 					})
 				})
 			})
@@ -190,22 +216,24 @@ func (a *app) searchDialog(compact bool) func() {
 			return true
 		})
 		list = ui.List(results, func(item paletteItem) string { return item.id }, func(item paletteItem, row ui.ListRow) {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(3, 10)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(2, 8)).Children(func() {
 				if item.firstInGroup {
-					ui.Text(item.group).Style(s.FontSize(12), s.TextColor(muted), s.Padding(3, 8))
+					ui.Text(item.group).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(muted), s.Padding(7, 10, 5))
 				}
-				ui.Row().Style(s.Width(s.Fill), s.MinHeight(30), s.Align(s.Center), s.Gap(8), s.Padding(0, 8)).Children(func() {
-					ui.Icon(item.icon).Style(s.Width(16), s.Height(16), s.TextColor(muted))
+				ui.Row().Style(s.Width(s.Fill), s.MinHeight(34), s.Align(s.Center), s.Gap(10), s.Padding(0, 10),
+					s.Radius(7), s.Hover(s.Background(surface)), s.When(row.Selected, s.Background(hover), s.Hover(s.Background(hover)))).Children(func() {
+					ui.Icon(item.icon).Style(s.Width(17), s.Height(17), s.TextColor(muted))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-						ui.Text(item.title).Style(s.NoWrap(true))
+						ui.Text(item.title).Style(s.SingleLine(true))
 						if item.detail != "" {
-							ui.Text(item.detail).Style(s.NoWrap(true), s.FontSize(12), s.TextColor(muted))
+							ui.Text(item.detail).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(muted))
 						}
 					})
+					ui.Icon(enterIcon).Style(s.Width(15), s.Height(15), s.TextColor(muted), s.Opacity(0), s.When(row.Selected, s.Opacity(1)))
 				})
 			})
 			row.Element().OnClick(func() { selected.Set(item.id); pick() })
-		}).Select(selected).EstimatedRowHeight(42).OnActivate(func(item paletteItem) { selected.Set(item.id); pick() })
+		}).Select(selected).SelectionColor(s.Transparent).EstimatedRowHeight(42).OnActivate(func(item paletteItem) { selected.Set(item.id); pick() })
 		list.Hidden(func() bool { return len(results.Get()) == 0 }).Style(s.Width(s.Fill), s.Height(func() float32 {
 			var height float32
 			for _, result := range results.Get() {
@@ -233,12 +261,12 @@ func (a *app) searchDialog(compact bool) func() {
 }
 
 func paletteRowHeight(item paletteItem) float32 {
-	height := float32(36)
+	height := float32(38)
 	if item.firstInGroup {
-		height += 22
+		height += 28
 	}
 	if item.detail != "" {
-		height += 7
+		height += 3
 	}
 	return height
 }
