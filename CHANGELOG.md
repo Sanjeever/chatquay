@@ -26,7 +26,9 @@
 
 - The composer turns pastes over 16 KiB into text attachments by default. Preferences can restore inline insertion.
 - Project reference files now travel as user attachments within the input budget. Automatic summaries preserve the newest two exchanges.
-- Light and dark themes use neutral grays and compact controls. New users can add a provider from an empty chat.
+- The app and tray share a new Q icon. Light and dark themes use higher contrast for primary actions, with short transitions for controls and panels.
+- New chats start with a centered composer that moves below the first message. Add your first provider directly from the composer. Reasoning effort is now under Advanced request options.
+- Settings are grouped by General, Models and Workspace. Switch themes directly in Preferences or search for a settings page by name. Search keeps your selection while matching messages load.
 - Virtualized chat lists and compact history records reduce work when opening large workspaces and preparing long requests.
 
 ### Fixed
