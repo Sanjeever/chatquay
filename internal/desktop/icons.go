@@ -14,7 +14,7 @@ var (
 	imageIcon     = lineIcon(`<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 18 5-5 3 3 5-6 4 5"/>`)
 	nextIcon      = lineIcon(`<path d="m10 6 6 6-6 6"/>`)
 	promptIcon    = lineIcon(`<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v18H7.5A2.5 2.5 0 0 1 5 18.5zM5 18.5A2.5 2.5 0 0 1 7.5 16H19M9 7h6m-6 4h4"/>`)
-	brandIcon     = lineIcon(`<path d="M5 13.5V11a7 7 0 1 1 14 0v2.5M3 15.5c2.1 0 2.1-1.7 4.2-1.7s2.2 1.7 4.3 1.7 2.2-1.7 4.3-1.7 2.1 1.7 4.2 1.7M6 19c2.1 0 2.1-1.5 4.2-1.5s2.1 1.5 4.2 1.5 2.1-1.5 4.2-1.5"/>`)
+	brandIcon     = lineIcon(`<path stroke="none" fill="#000" d="M19.8 14.6A9.5 9.5 0 1 0 14.6 19.8L11.1 16.7A5.7 5.7 0 1 1 16.7 11.1ZM10 12.5h5.2l7.6 9.1h-5.2Z"/>`)
 	sidebarIcon   = lineIcon(`<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 5v14"/>`)
 	editIcon      = lineIcon(`<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l.6-3.3 7.6-7.6 2.7 2.7-7.6 7.6z"/>`)
 	searchIcon    = lineIcon(`<circle cx="10.7" cy="10.7" r="5.7"/><path d="m15 15 4 4"/>`)
@@ -53,7 +53,7 @@ func iconButton(label string, image *ui.SVG) ui.Element {
 
 func brandMark(size float32, background, color s.Color) {
 	ui.Row().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(background), s.TextColor(color), s.Radius(8)).Children(func() {
-		ui.Icon(brandIcon).Style(s.Width(size*0.72), s.Height(size*0.72))
+		s.Background(background), s.TextColor(color), s.Radius(size*0.23)).Children(func() {
+		ui.Icon(brandIcon).Style(s.Width(size*0.75), s.Height(size*0.75))
 	})
 }
