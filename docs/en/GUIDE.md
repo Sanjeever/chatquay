@@ -14,7 +14,7 @@ Open **Settings → Providers**. Presets reset unsaved form values. Use an HTTP 
 | Azure OpenAI | Enter your resource URL ending in `/openai/v1`. Enter deployment names as model IDs. The preset uses Responses and the `api-key` header. Switch to Chat Completions if required. |
 | Ollama | The preset uses `http://127.0.0.1:11434`. Discovery lists installed models without downloading weights. For supported models enter `true`, `false` or a thinking level. |
 
-Leave effort blank for the provider default. Turn off **Stream replies** for complete JSON responses. **Advanced request options** accepts custom headers, body fields, key header and prefix, and per-model capabilities. For example, `{"local-model":{"context":32768,"vision":true,"tools":true}}` describes one model. Keep credentials in the dedicated key fields.
+Open **Advanced request options** to set **Reasoning effort**. Leave it blank for the provider default. You can also set custom headers, body fields, key header and prefix, and per-model capabilities. For example, `{"local-model":{"context":32768,"vision":true,"tools":true}}` describes one model. Keep credentials in the dedicated key fields. Turn off **Stream replies** for complete JSON responses.
 
 Discovery adds IDs to the saved list. Star models in the picker or choose **Enter model ID**. **Settings → Default models** separates new chats, titles, summaries, writing, transcription, images and embeddings. An assistant’s preferred model takes precedence for its new chats. Titles and summaries send excerpts to the selected providers. Turn off **Generate titles** for local titles.
 

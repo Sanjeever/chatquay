@@ -144,17 +144,17 @@ func settingsRow(label string, contents func()) {
 func inputField(label, placeholder string, value *ui.Signal[string]) *ui.TextInputElement {
 	var field *ui.TextInputElement
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-		ui.Text(label).Style(s.TextColor(muted))
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Medium))
 		field = ui.TextInput(value).Placeholder(placeholder)
-		field.Label(label).Style(s.Width(s.Fill))
+		field.Label(label).Style(s.Width(s.Fill), s.Background(canvas), s.Hover(s.BorderColor(muted)), feedback)
 	})
 	return field
 }
 
 func textField(label string, value *ui.Signal[string], minLines, maxLines int) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-		ui.Text(label).Style(s.TextColor(muted))
-		ui.TextArea(value).Lines(minLines, maxLines).Label(label).Style(s.Width(s.Fill), s.MinHeight(0))
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Medium))
+		ui.TextArea(value).Lines(minLines, maxLines).Label(label).Style(s.Width(s.Fill), s.MinHeight(0), s.Background(canvas), s.Hover(s.BorderColor(muted)), feedback)
 	})
 }
 
@@ -214,7 +214,14 @@ var providerPresets = []workspace.Provider{
 }
 
 func (a *app) providerForm(panel ui.Element, original workspace.Provider, close func()) {
-	panel.Label(a.words("Provider", "服务商")).Style(s.Width(540), s.MaxHeight(s.Percent(93)), s.Gap(8))
+	title := a.words("Edit provider", "编辑服务商")
+	if original.ID == "" {
+		title = a.words("Add provider", "添加服务商")
+	}
+	size := ui.Current().Size()
+	short := func() bool { return size.Get().Height < 600 }
+	panel.Label(title).Style(popupMotion(), s.Width(560), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(93)), s.Gap(14), s.Radius(14),
+		s.When(short, s.Gap(8), s.Padding(12, 16)))
 	name := ui.NewSignal(original.Name)
 	endpoint := ui.NewSignal(original.Endpoint)
 	effort := ui.NewSignal(original.Effort)
@@ -322,8 +329,9 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			})
 		})
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-		ui.Text(a.words("Provider", "服务商")).Style(s.FontSize(18), s.FontWeight(s.Semibold), s.Grow(1))
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Icon(plugIcon).Style(s.Width(20), s.Height(20))
+		ui.Text(title).Role(ui.RoleHeading).Level(2).Style(s.FontSize(18), s.LetterSpacing(-0.4), s.FontWeight(s.Semibold), s.Grow(1))
 		if original.ID == "" {
 			ui.MenuButton(a.words("Presets", "预设"), func(menu *ui.Menu) {
 				for _, preset := range providerPresets {
@@ -348,20 +356,28 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 		}
 	})
 	ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2)).Children(func() {
-			inputField(a.words("Name", "名称"), "", name).Focus()
-			settingsRow(a.words("Protocol", "协议"), func() { ui.Select(protocol, protocols).Label(a.words("Protocol", "协议")) })
+		ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(3), s.When(short, s.Gap(8))).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.End)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					inputField(a.words("Name", "名称"), "", name).Focus()
+				})
+				ui.Column().Style(s.Width(206), s.Gap(4)).Children(func() {
+					label := a.words("Protocol", "协议")
+					ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Medium))
+					ui.Select(protocol, protocols).Label(label).Style(s.Width(s.Fill), s.Background(canvas))
+				})
+			})
 			inputField(a.words("Base URL", "基础 URL"), "https://api.example.com/v1", endpoint)
 			ui.Show(func() bool { return keyHeader.Get() == "api-key" }, func() {
 				ui.Text(a.words("For Azure, use https://<resource>.openai.azure.com/openai/v1 and enter deployment names as model IDs.",
 					"Azure 地址为 https://<资源名>.openai.azure.com/openai/v1，模型 ID 填部署名称。")).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(muted))
 			})
 			inputField(a.words("API key", "API 密钥"), a.words("Optional", "可选"), key).Password(true)
-			inputField(a.words("Reasoning effort", "推理强度"), a.words("Default", "默认"), effort)
-			textField(a.words("Model IDs, one per line", "模型 ID，每行一个"), models, 3, 6)
+			textField(a.words("Model IDs, one per line", "模型 ID，每行一个"), models, 2, 6)
 			ui.Checkbox(stream, a.words("Stream replies", "流式回复"))
 			ui.Collapsible(a.words("Advanced request options", "高级请求选项"), advanced, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					inputField(a.words("Reasoning effort", "推理强度"), a.words("Default", "默认"), effort)
 					textField(a.words("Model capabilities (JSON)", "模型能力（JSON）"), capabilities, 3, 7)
 					ui.Text(`{"model-id": {"context": 128000, "vision": true}}`).Style(s.FontSize(11), s.TextColor(muted))
 					textField(a.words("Additional headers (JSON)", "附加请求头（JSON）"), headers, 2, 5)
@@ -376,9 +392,10 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 	})
 	ui.Show(func() bool { return status.Get() != "" }, func() { ui.Text(status).Style(s.TextColor(danger)) })
 	ui.Show(func() bool { return resultText.Get() != "" }, func() { ui.Text(resultText).Style(s.TextColor(muted), s.SingleLine(true)).TooltipTruncated() })
-	ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Width(s.Fill)).Children(func() {
-		ui.Button(a.words("Discover models", "发现模型")).Disabled(busy).OnClick(func() { probe(false) })
-		ui.Button(a.words("Test model", "测试模型")).Disabled(busy).
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Width(s.Fill), s.Padding(14, 0, 0), s.When(short, s.Padding(6, 0, 0)),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(line)).Children(func() {
+		ui.Button(a.words("Discover models", "发现模型")).Style(action).Disabled(busy).OnClick(func() { probe(false) })
+		ui.Button(a.words("Test model", "测试模型")).Style(quiet).Disabled(busy).
 			Tooltip(a.words("Send a short test to the first model. Usage charges may apply.", "向首个模型发送简短测试，可能产生费用。")).
 			OnClick(func() { probe(true) })
 		if original.ID != "" {
@@ -408,8 +425,8 @@ func (a *app) providerForm(panel ui.Element, original workspace.Provider, close 
 			}).Label(a.words("Provider actions", "服务商操作")).Disabled(busy)
 		}
 		ui.Box().Style(s.Grow(1))
-		ui.Button(a.words("Cancel", "取消")).OnClick(close)
-		ui.PrimaryButton(a.words("Save", "保存")).Disabled(busy).OnClick(func() {
+		ui.Button(a.words("Cancel", "取消")).Style(quiet).OnClick(close)
+		ui.PrimaryButton(a.words("Save", "保存")).Style(filledButton).Disabled(busy).OnClick(func() {
 			cfg, parseErr := read()
 			if parseErr != nil || cfg.Name == "" {
 				status.Set(a.words("Check the name and advanced JSON", "请检查名称和高级 JSON"))
